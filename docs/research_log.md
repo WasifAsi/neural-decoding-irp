@@ -100,3 +100,40 @@ Template:
 **Thesis section affected:** Implementation (data pipeline, testing), Preprocessing (5.2)
 **Open questions:**
 - Budget grid: with 15–16 trials in the smallest direction of the source sessions (and only the first half of each target session as calibration pool), check feasibility of 64-trial × 2-direction cells in the audit.
+
+## 2026-12-08 — Audit of all sessions, budget feasibility, session roles
+**Step:** B3 (plan 7)
+**What I did:** `scripts/run_audit.py` runs `irp.data.load_session` on all 23 sessions and writes `results/audit/audit.csv` (channels, missing electrodes, label shift + R², trials dropped at each filter, median reaction time, mean firing rate, velocity SD, kept trials per direction for the whole session and each chronological half), `budget_feasibility.csv` + `budget_summary.csv` (16/32/64 trials × 2/4/8 directions, from the calibration half), `session_roles.csv` (proposed roles vs Methodology v5 Table 4), and the heatmap `docs/figures/audit_trials_per_direction.png`.
+**Why:** Methodology §5.2.1: the audit fixes eligible sessions, common channels and feasible calibration budgets before any outcome is computed.
+**What I found:**
+- **No session excluded**; no time gaps; no window outside its trial. Kept trials: Chewie 148–214, Mihili 154–217 per session (Table 3 says "roughly 200").
+- Dropped as mislabelled: Chewie 288 (19–27 per session), Mihili 180. Dropped for no label after the +1 shift (next trial aborted): Mihili 27. No valid onset: Chewie 3, Mihili 25.
+- Median reaction time: Chewie 295–309 ms, Mihili 338–387 ms. Mean firing rate (common channels, window bins): Chewie 8.1–15.6 Hz, Mihili 4.5–9.0 Hz, so the rate changes a lot between sessions. Velocity SD (stored units): Chewie 0.34–0.36, Mihili 7.6–8.4.
+- Smallest direction count: whole session 14–22; **calibration half 6–11**; test half 5–12 (Chewie 1007 has 5 trials at 90° in its test half).
+- **Budget cells** (a cell is "any" if every direction has ≥ T/k calibration trials, so every arrangement works; "some" if at least k directions do):
+
+  | Cell (T × k → per direction) | Chewie final (6): any / some | Mihili final (10): any / some |
+  |---|---|---|
+  | 16×2 → 8 | 5 / 6 | 7 / 10 |
+  | 16×4 → 4 | **6 / 6** | **10 / 10** |
+  | 16×8 → 2 | **6 / 6** | **10 / 10** |
+  | 32×2 → 16 | 0 / 0 | 0 / 0 |
+  | 32×4 → 8 | 5 / 6 | 7 / 10 |
+  | 32×8 → 4 | **6 / 6** | **10 / 10** |
+  | 64×2 → 32 | 0 / 0 | 0 / 0 |
+  | 64×4 → 16 | 0 / 0 | 0 / 0 |
+  | 64×8 → 8 | 5 / 6 | 7 / 7 |
+
+  Feasible for every direction arrangement in every final session: **16×4, 16×8, 32×8**. All 5 Chewie development sessions: every cell that needs ≤ 8 per direction.
+- **Roles:** proposed roles match Table 4 exactly (Chewie: source 09-27, development 09-28 … 10-07 (5), final 10-11 … 11-04 (6); Mihili: source 02-03, final 02-11 … 03-07 (10)). Flags: Mihili source 02-03 needs the +1 label correction; Chewie 10-07 (development) lacks 4 electrodes, which alone reduces Chewie's common channel set from 95 to 92; calibration-half minimum per direction is 6–7 in Chewie 09-27, 11-02 and Mihili 02-03, 02-11, 02-17, 02-25.
+**Decision:** none on the budget grid yet. Options for Wasif + supervisor (grid not changed by Claude):
+  - **A. Keep the grid and drop infeasible cells:** remove 32×2, 64×2, 64×4 (never feasible); run 16×2, 32×4, 64×8 only in sessions where they are feasible, or only with direction sets that fit. Unequal numbers of sessions per cell, and "spread"/"adjacent" may not always be drawable.
+  - **B. Re-define the grid by trials per direction**, capped at what every final calibration half allows (minimum 6): e.g. {2, 4, 6} per direction × {2, 4, 8} directions (totals 4–48). Balanced and fully feasible, but differs from the 16/32/64 stated in the methodology.
+  - **C. Keep only the always-feasible cells (16×4, 16×8, 32×8)** plus coverage contrasts at a matched total (e.g. 16 trials as 2×8, 4×4, 8×2 with 16×2 run only where feasible). Fewer cells; the coverage question (RQ1) is mainly answered at T = 16.
+  - **D. Change the split** (e.g. calibration pool = first 60–67% of trials instead of 50%) to raise per-direction counts. Test block shrinks (the test half already has as few as 5 in one direction), and it changes Methodology §5.2.3.
+**Evidence:** commit "audit: add run_audit.py, budget feasibility and session roles"; `results/audit/{audit,budget_feasibility,budget_summary,session_roles}.csv`; figure `docs/figures/audit_trials_per_direction.png`
+**Thesis section affected:** Data (Table 3: trial counts, channels), Preprocessing (5.2.1 audit, 5.2.4 calibration conditions), Data splits (Table 4 confirmed)
+**Open questions:**
+- Budget grid: choose A / B / C / D (with supervisor).
+- Keep 92 Chewie channels (strict rule), or exclude development session 10-07 from the channel intersection (95)? Current rule: 92.
+- Chewie firing rate varies 8–16 Hz between sessions; check in `drift.py` whether this is one channel subset or global.

@@ -82,4 +82,5 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] `.venv` set up, `pip install -e .`, `pytest` passes
 - [x] `feat/data-audit`: file structure inspected (`inspect_mat.py`); cursor/labels checked on all 23 sessions (`plot_reaches.py`)
 - [x] Direction units, channel matching, block-of-8 cause and movement onset checked (`check_trials_channels.py`, `check_onset.py`); cleaning decisions 1–6 recorded above
-- [ ] **Now:** write `src/irp/data.py` + `tests/test_data.py`, then `scripts/run_audit.py`
+- [x] `src/irp/data.py` + `tests/test_data.py` (13 tests pass); `scripts/run_audit.py` → `results/audit/` (audit, budget feasibility, session roles)
+- [ ] **Now:** Wasif + supervisor decide the budget grid (options in `docs/research_log.md`, 2026-12-08 audit entry); then write it and the session split into CLAUDE.md and merge `feat/data-audit`
