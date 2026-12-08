@@ -176,3 +176,19 @@ Template:
 **Open questions:**
 - Switch the loader to `tgtID`? (decision for Wasif / supervisor; affects decisions 2–3, audit counts and the budget feasibility, likely raising per-direction counts by ~2–3 per session half.)
 - If yes, turn the comparison into a committed check (`scripts/checks/check_tgtid.py`) so the evidence is reproducible.
+
+## 2026-12-08 — Committed tgtID check (supersedes parts of the TCLA entry)
+**Step:** B3 (side check, merged into `feat/data-audit`)
+**What I did:** Merged `check/tcla-labels` into `feat/data-audit` and deleted it (local only). Turned the scratchpad comparison into `scripts/checks/check_tgtid.py`: for every rewarded, non-bump trial in all 23 sessions it compares `tgtID` (mapped `dir = (2 − tgtID) mod 8`), `tgtDir` (with the loader's label shift) and the reached direction, using `irp.data` for every rule; writes `results/tgtid_check/tgtid_check.csv` (one row per session + TOTAL, with the IDs of disagreeing trials). Inspected every trial where `tgtID` and `tgtDir` disagree but the loader keeps the trial.
+**Why:** Make the TCLA finding reproducible from the repo before deciding whether to switch the loader's label source.
+**What I found:**
+- **Reproduced:** `tgtID` agrees with the reach in **4,697 / 4,704** trials; `tgtID` is never NaN; the loader drops **468** trials as mislabelled and **27** for no label.
+- **Supersedes** "carries correct labels for all 468": `tgtID` gives a reach-consistent label to **466 of the 468** mislabelled trials plus all **27** no-label trials (**493** recoverable). The other 2 (one each in Chewie 09-30 and Mihili 03-03) fit neither label and stay dropped either way.
+- **Supersedes** "the 7 exceptions are single odd reaches": of the 7 trials where `tgtID` disagrees with the reach, **5 are `tgtID` errors** where `tgtDir` is right — Chewie 10-11 #34 (`tgtID` 61.5° off, `tgtDir` 16.5°), Chewie 11-04 #122 (53.5° vs 8.5°), Mihili 03-06 #24 (134.8° vs 0.2°), #172 (129.3° vs 5.7°), #252 (44.5° vs 0.5°) — and **2** fit neither label.
+- `tgtDir` wrong but kept by the loader: **8** trials = the 5 above (here `tgtDir` is actually right) + the 3 borderline first-of-block trials (Chewie 09-29 #247, 10-07 #81, #137), where `tgtID` is right (13–19° from the reach) and `tgtDir` is 26–32° off.
+- So: `tgtDir` has ~470 errors (first-of-block + shift); `tgtID` has 5. Neither field is perfect, so the reach-vs-label check must stay as a safety net whichever field is used.
+**Decision:** none; loader unchanged (Step 1 only). If the loader switches to `tgtID`, keeping the reach check would drop 7 trials instead of 468 + 27 (5 `tgtID` errors + 2 odd reaches).
+**Evidence:** commit "checks: add check_tgtid.py (tgtID vs tgtDir vs reach)"; `scripts/checks/check_tgtid.py`; `results/tgtid_check/tgtid_check.csv`
+**Thesis section affected:** Data 4.2 (label sources and their error rates), Limitations
+**Open questions:**
+- Switch the loader's label source to `tgtID` + reach check? (Wasif / supervisor; affects decisions 2–3, audit counts, budget feasibility.)
