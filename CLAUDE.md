@@ -98,5 +98,5 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] Direction units, channel matching, block-of-8 cause and movement onset checked (`check_trials_channels.py`, `check_onset.py`); cleaning decisions 1–6 recorded above
 - [x] `src/irp/data.py` + `tests/test_data.py` (13 tests pass); `scripts/run_audit.py` → `results/audit/` (audit, budget feasibility, session roles)
 - [x] B3 cleanup pass: checks moved to `scripts/checks/` and import from `irp.data`; ruff added; README updated
-- [x] Label source switched to `tgtID` + reach check (decisions 2–3); audit **not yet re-run** with the new loader
-- [ ] **Now:** re-run the audit (`results/audit/` is still from the tgtDir loader); Wasif + supervisor decide the budget grid (options in `docs/research_log.md`, 2026-12-08 audit entry); then write it and the session split into CLAUDE.md and merge `feat/data-audit`
+- [x] Label source switched to `tgtID` + reach check (decisions 2–3); audit re-run with the new loader (research log, "Audit re-run with tgtID labels")
+- [ ] **Now:** Wasif + supervisor decide the budget grid (new feasibility tables in the research log); then write it and the session split into CLAUDE.md and merge `feat/data-audit` (options in `docs/research_log.md`, 2026-12-08 audit entry); then write it and the session split into CLAUDE.md and merge `feat/data-audit`

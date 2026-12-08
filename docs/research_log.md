@@ -223,3 +223,46 @@ Template:
 **Open questions:**
 - Re-run `scripts/run_audit.py`: all audit counts, the budget feasibility and the heatmap are still from the `tgtDir` loader (expect ~+20 trials per session; the calibration-half minimum rose 7 → 10 for Chewie 0927).
 - `docs/explained/01_data_preprocessing.md` still describes the `tgtDir` rules (Wasif's file).
+
+## 2026-12-08 — Audit re-run with tgtID labels
+**Step:** B3 (Step 3 of the tgtID change)
+**What I did:** Re-ran `scripts/run_audit.py` (new loader: `tgtID` labels + reach check) on all 23 sessions; regenerated `results/audit/*.csv` and `docs/figures/audit_trials_per_direction.png`. Compared with the previous audit (`tgtDir` loader). Computed budget feasibility for the final sessions on the original grid and on a per-direction grid. Grid not changed.
+**Why:** The previous audit, budget tables and heatmap came from the `tgtDir` loader. This entry supersedes the numbers in "Audit of all sessions, budget feasibility, session roles" where they differ.
+**What I found:**
+- **No session excluded**; reach-vs-`tgtID` fit R² 0.94–0.99 in every session. Session roles still match Methodology Table 4 exactly.
+- **Kept trials per session:** Chewie 148–214 → **167–239** (total 2,198 → 2,483; +19 to +27 per session); Mihili 154–217 → **173–224** (total 1,983 → 2,185; +7 to +25).
+- **Dropped by reason (old → new):** Chewie — not rewarded 493 → 493, bump 5 → 5, no label 0 → 0, wrong label (old: `tgtDir` mislabelled; new: reach ≠ `tgtID`) **288 → 3**, no valid onset 3 → 3. Mihili — not rewarded 503 → 503, bump 0 → 0, no label **27 → 0**, wrong label **180 → 4**, no valid onset 25 → 26 (one recovered trial has no valid onset). No window outside a trial, no time gaps. The 7 label mismatches are the expected ones: Chewie 09-30, 10-11, 11-04 (1 each), Mihili 03-03 (1), 03-06 (3).
+- **Smallest direction count** (range over sessions): calibration half Chewie 7–11 → **9–13**, Mihili 6–10 → **6–11**; test half Chewie 5–10 → **7–12**, Mihili 8–12 → **9–12**. Final sessions only, calibration-half minimum: Chewie 7 → **9** (per session 12, 12, 13, 9, 11, 11); Mihili 6 → **6** (02-11 has 6 at 45°; every other Mihili final session has ≥ 8).
+- **(a) Original grid, final sessions** — sessions where a cell works for *any* direction arrangement (every direction has ≥ T/k calibration trials), old → new:
+
+  | Cell (T × k → per dir) | Chewie (6) | Mihili (10) |
+  |---|---|---|
+  | 16×2 → 8 | 5 → **6** | 7 → 9 |
+  | 16×4 → 4 | 6 → **6** | 10 → **10** |
+  | 16×8 → 2 | 6 → **6** | 10 → **10** |
+  | 32×2 → 16 | 0 → 0 (some arrangement: 3) | 0 → 0 (some: 1) |
+  | 32×4 → 8 | 5 → **6** | 7 → 9 |
+  | 32×8 → 4 | 6 → **6** | 10 → **10** |
+  | 64×2 → 32 | 0 → 0 | 0 → 0 |
+  | 64×4 → 16 | 0 → 0 (some: 1) | 0 → 0 |
+  | 64×8 → 8 | 5 → **6** | 7 → 9 |
+
+  Cells feasible in **every** final session (any arrangement): Chewie **3 → 6 of 9** (16×2, 16×4, 16×8, 32×4, 32×8, 64×8); Mihili **3 → 3 of 9** (16×4, 16×8, 32×8). Mihili's three 8-per-direction cells (16×2, 32×4, 64×8) fail only because of 02-11 (and 64×8 also in a second session where some direction has < 8; 9/10 sessions pass).
+- **(b) Per-direction grid {1, 2, 4, 6, 8} per direction × {2, 4, 8} directions, feasible in every final session:**
+
+  | Per direction | Chewie: 2 / 4 / 8 directions | Mihili: 2 / 4 / 8 directions |
+  |---|---|---|
+  | 1 (totals 2 / 4 / 8) | any / any / any | any / any / any |
+  | 2 (4 / 8 / 16) | any / any / any | any / any / any |
+  | 4 (8 / 16 / 32) | any / any / any | any / any / any |
+  | 6 (12 / 24 / 48) | any / any / any | any / any / any |
+  | 8 (16 / 32 / 64) | any / any / any | some / some / **no** |
+
+  ("any" = every direction arrangement works in every final session; "some" = only arrangements avoiding Mihili 02-11's 45° direction.)
+- **Largest trials per direction that every final calibration half can supply** (any arrangement): **Chewie 9, Mihili 6** (both monkeys together: **6**). For some arrangement, with k = 2 / 4 / 8 directions: Chewie 13 / 12 / 9, Mihili 12 / 11 / 6.
+**Decision:** none on the grid (Wasif + supervisor). With `tgtID` labels, the full per-direction grid {1, 2, 4, 6} × {2, 4, 8} is feasible for any arrangement in every final session of both monkeys; 8 per direction is feasible for Chewie but not for Mihili 02-11.
+**Evidence:** commit "audit: re-run with tgtID labels"; `results/audit/{audit,budget_feasibility,budget_summary,session_roles}.csv`; figure `docs/figures/audit_trials_per_direction.png`; previous (`tgtDir`) audit CSVs compared from a temporary copy.
+**Thesis section affected:** Data (Table 3: trials per session), Preprocessing 5.2.1 (audit), 5.2.4 (calibration conditions)
+**Open questions:**
+- Budget grid choice (options A–D in the earlier audit entry still apply; the per-direction grid up to 6 per direction is now fully feasible).
+- Mihili 02-11 alone limits 8-per-direction cells for Mihili: keep it, or allow cells that fail in one session?
