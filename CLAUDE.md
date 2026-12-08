@@ -24,6 +24,15 @@
 - Data lives **outside the repo**: path is in `configs/paths.local.yaml` (`data_root`), read via `irp.paths.load_paths()`. Never copy data into the repo and never commit `.mat`/`.npy`/results.
 - Split sessions **chronologically** (earlier = development, later = final test). Final-test sessions are not touched until settings are frozen in `FROZEN.md`.
 
+### Data-cleaning decisions (numbering = `docs/research_log.md`, 2026-12-08)
+Evidence: `scripts/plot_reaches.py`, `scripts/check_trials_channels.py`, `scripts/check_onset.py` → `results/reach_check/`, `results/trial_channel_check/`, `results/onset_check/`.
+1. **Velocity target:** decode `curs_v` ("cursor velocity") in stored units for both monkeys (Chewie's frame is mirrored/rotated and ~1/25 scale; Mihili is cm; units unknown, not in `meta` or README). Metrics: RMSE normalised by the source session's velocity SD, plus R².
+2. **Label shift:** per session, test shifts −2..+2 between the reach after go cue *i* and `trial_target_dir[i+shift]`. Use the best shift only if its R² > 0.5, otherwise exclude the session. Store `label_shift` and its R² in the audit. (Found: Mihili 0203, 0218, 0228 need +1; all others 0. Result codes are never shifted.)
+3. **Mislabelled trials: drop them** and count them in the audit. A trial is mislabelled if its reach, mapped into the target frame with the session's fitted 2×2 map, is > 33.75° from its label. Cause (checked): targets are block-randomised in blocks of 8 trials; in the 20 shift-0 sessions the label of the first trial of each block is wrong (466/471 mislabelled reaches go to exactly the direction missing from their block).
+4. **Trials:** keep only rewarded (`'R'`) trials with a valid movement onset; drop bump trials (`bumpTime` not NaN); use `tgtDir`, not `tgtCtr` (`tgtCtr` can hold garbage, e.g. −1e34 in Mihili 0227). `tgtDir` is in **radians** (README says degrees; wrong for these files): convert `deg = rad·180/π`, round to the nearest 45°, take mod 360 → direction index 0–7 (0 = 0°, counter-clockwise). Detect jumps or gaps in `time_frame` and drop trials that span one; count them in the audit.
+5. **Channels:** match across sessions by electrode name (`unit_names`), never by column index. Zero-spike electrodes are skipped when files are written, so sessions differ. Keep electrodes present in every session: Chewie 92 (drop elec8, 17, 38, 70), Mihili 94 (drop elec79, 92). Then drop very low-firing channels (threshold set on source).
+6. **Bins and window (Methodology v5):** 50 ms bins (configurable). Fixed window around movement onset, never crossing trial boundaries. *Proposed, awaiting confirmation:* onset = last time before peak speed (peak searched in [go, go+1 s]) where speed < 20% of that peak; valid if peak ≥ 30% of session median peak and onset − go in [100, 700] ms. Window = [onset − 300 ms, onset + 700 ms] = 20 bins, plus ≤ 3 past-only history bins.
+
 ## Environment
 - Windows laptop, VS Code, PowerShell. Python 3.11 in `.venv` (`.venv\Scripts\activate`). Package installed editable: `pip install -e .` so `import irp` works.
 - Laptop: Ryzen 7, 16 GB RAM, RTX 3050 Ti 4 GB. Keep memory use modest (load one session at a time).
@@ -45,7 +54,7 @@ Rule: **make the simple linear/regression pipeline work completely before any de
 
 | Step | Module | Goal | Done when |
 |---|---|---|---|
-| 3 / plan 7 | `data.py`, `scripts/run_audit.py` | Load a session: binned spikes, hand velocity, target direction, trial times. Audit all sessions. | `results/audit/audit.csv` with date, trials per direction, channels, bin size for every session; budget grid and session split written down |
+| 3 / plan 7 | `data.py`, `scripts/run_audit.py` | Load a session: binned spikes, cursor velocity (`curs_v`), target direction, trial times. Audit all sessions. | `results/audit/audit.csv` with date, trials per direction, channels, bin size for every session; budget grid and session split written down |
 | plan 9 | `simulate.py` | Synthetic data with controlled excitation and known drift; check the harm formula | **Gate A:** weakly excited components give measurable harm matching the formula |
 | plan 11 | `calib.py` | Calibration subsets: budgets 16/32/64 trials × 2/4/8 directions, adjacent/spread, 3 paired seeds | Subsets saved to disk and reused, never regenerated |
 | plan 12 | `model.py` | Source preprocessing + PCA + ridge velocity decoder | Within-session R² reasonable; "no adaptation" baseline table across sessions shows cross-session degradation |
@@ -59,6 +68,10 @@ Rule: **make the simple linear/regression pipeline work completely before any de
 
 Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC with a pre-specified session-level bootstrap test, drift-stratified results.
 
+## Research log (every step)
+- At the end of every step (and after any finding or decision), append an entry to `docs/research_log.md` using the template at its top: What I did / Why / What I found (numbers) / Decision / Evidence (commit, script, figure/CSV path) / Thesis section affected / Open questions. Newest at the bottom.
+- Copy the key figures for that entry from `results/...` into `docs/figures/` (results are git-ignored; `docs/figures/` is committed) and reference them from the log.
+
 ## Git workflow
 - One branch per step (`feat/data-audit`, `feat/simulation`, ...). Small commits with clear messages (`data: add h5py loader for Chewie`). Merge to `main` when the step's "done when" is met and `pytest` passes.
 - Tag a release at each gate (`gate-A`, `gate-B`, `gate-C`).
@@ -67,4 +80,6 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 ## Current status
 - [x] Repo created, scaffold committed and pushed (commit a0b74a4)
 - [x] `.venv` set up, `pip install -e .`, `pytest` passes
-- [ ] **Now:** branch `feat/data-audit` — run `scripts/inspect_mat.py` on one Chewie and one Mihili file, then write `src/irp/data.py` + `tests/test_data.py` + `scripts/run_audit.py`
+- [x] `feat/data-audit`: file structure inspected (`inspect_mat.py`); cursor/labels checked on all 23 sessions (`plot_reaches.py`)
+- [x] Direction units, channel matching, block-of-8 cause and movement onset checked (`check_trials_channels.py`, `check_onset.py`); cleaning decisions 1–6 recorded above
+- [ ] **Now:** confirm the onset/window proposal (decision 6), then write `src/irp/data.py` + `tests/test_data.py` + `scripts/run_audit.py`
