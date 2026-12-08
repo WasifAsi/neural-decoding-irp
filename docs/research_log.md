@@ -247,7 +247,7 @@ Template:
   | 64×4 → 16 | 0 → 0 (some: 1) | 0 → 0 |
   | 64×8 → 8 | 5 → **6** | 7 → 9 |
 
-  Cells feasible in **every** final session (any arrangement): Chewie **3 → 6 of 9** (16×2, 16×4, 16×8, 32×4, 32×8, 64×8); Mihili **3 → 3 of 9** (16×4, 16×8, 32×8). Mihili's three 8-per-direction cells (16×2, 32×4, 64×8) fail only because of 02-11 (and 64×8 also in a second session where some direction has < 8; 9/10 sessions pass).
+  Cells feasible in **every** final session (any arrangement): Chewie **3 → 6 of 9** (16×2, 16×4, 16×8, 32×4, 32×8, 64×8); Mihili **3 → 3 of 9** (16×4, 16×8, 32×8). Mihili's three 8-per-direction cells (16×2, 32×4, 64×8) fail only because of 02-11 (9/10 final sessions pass each).
 - **(b) Per-direction grid {1, 2, 4, 6, 8} per direction × {2, 4, 8} directions, feasible in every final session:**
 
   | Per direction | Chewie: 2 / 4 / 8 directions | Mihili: 2 / 4 / 8 directions |
