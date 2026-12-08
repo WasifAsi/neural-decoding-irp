@@ -1,0 +1,30 @@
+# Data (public dataset, kept locally only)
+*.mat
+*.h5
+*.hdf5
+*.npz
+*.npy
+dataset/
+data/
+
+# Experiment outputs (one folder per run, kept locally)
+results/*
+!results/.gitkeep
+
+# Local machine settings (paths to your data)
+configs/paths.local.yaml
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
