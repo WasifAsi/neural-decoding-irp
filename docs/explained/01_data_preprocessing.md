@@ -43,7 +43,7 @@ What this showed:
 In every block of 8 trials, the directions actually reached cover all 8 once. Of the 471 mislabelled trials, **468 are the first trial of a block**, and **466 reached exactly the direction missing from that block**. So the bug is precise: *the first trial of each shuffled block got the wrong label written in the file.* The movements are fine; only the name tags are wrong.
 
 ### Step 5 — Chose movement onset and the time window
-Monkeys react at different speeds (Chewie ~300 ms after the go cue, Mihili ~370 ms). So I align each trial on the moment the hand actually starts moving (**onset = speed first passes 20% of its peak**). Aligned this way, all reaches line up tightly (see figure). The window is **300 ms before to 700 ms after onset**: before, because the brain fires before the hand moves; until +700 ms, because 98–100% of reaches finish by then.
+Monkeys react at different speeds (Chewie ~300 ms after the go cue, Mihili ~370 ms). So I align each trial on the moment the hand actually starts moving. **Onset rule:** find the peak speed in the first second after the go cue, then go back from the peak to the **last moment the speed was below 20% of that peak**. (Going back from the peak, instead of forward from the go cue, means a small early twitch of the hand is ignored.) Aligned this way, all reaches line up tightly (see figure). The window is **300 ms before to 700 ms after onset**: before, because the brain fires before the hand moves; until +700 ms, because 98–100% of reaches finish by then.
 
 ![Onset alignment, Chewie](../figures/onset_Chewie_20160927.png)
 
@@ -83,7 +83,7 @@ One function, `load_session`, applies every rule and returns a `Session`:
 2. Fix labels (shift test; drop first-of-block mislabelled trials)
 3. Keep good trials (rewarded, no bump, valid movement onset)
 4. Match electrodes by name (Chewie 92, Mihili 94)
-5. Find movement onset (20% of peak speed)
+5. Find movement onset (last point before the peak where speed < 20% of peak)
 6. Cut the window (−300 … +700 ms) and bin into 50 ms (+3 history bins)
 7. Output the Session (X, V, direction, is_movement)
 

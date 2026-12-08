@@ -64,7 +64,7 @@ Template:
 4. Drop bump trials; use `tgtDir` not `tgtCtr`; convert radians; drop trials spanning time gaps.
 5. Match channels across sessions by electrode name (`unit_names`).
 6. Follow Methodology v5: 50 ms bins, fixed window around movement onset.
-**Thesis section affected:** see `Neural_Movement_Decoding\Claude outputs\Thesis_Change_Log.md`
+**Thesis section affected:** see `Neural_Movement_Decoding\Thesis_Change_Log.md`
 **Open questions:**
 - What are Chewie's cursor units? (ask supervisor / dataset author xuan.ma1@northwestern.edu)
 - Is the block-of-8 explanation correct? (Claude Code to check)
