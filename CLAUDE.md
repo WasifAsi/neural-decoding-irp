@@ -72,6 +72,11 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - At the end of every step (and after any finding or decision), append an entry to `docs/research_log.md` using the template at its top: What I did / Why / What I found (numbers) / Decision / Evidence (commit, script, figure/CSV path) / Thesis section affected / Open questions. Newest at the bottom.
 - Copy the key figures for that entry from `results/...` into `docs/figures/` (results are git-ignored; `docs/figures/` is committed) and reference them from the log.
 
+## Plain-language explanation (every phase)
+- At the end of each phase — **B3 data, B4 simulation, B5 core pipeline, B6 experiments** — write `docs/explained/NN_<phase>.md` (`01_data_preprocessing.md` is the model to copy; next: `02_simulation.md`, `03_core_pipeline.md`, `04_experiments.md`).
+- Same style and sections: (1) big picture in one paragraph; (2) what the data/method is; (3) what was done and why, told as a story in order; (4) problems found (table: problem / how found / reported elsewhere? / what I did); (5) the resulting pipeline or method; (6) what changed from Methodology v5; (7) still open; (8) likely viva questions with answers; (9) a draft thesis paragraph; (10) where the proof is (log, figures, code, tests, commits).
+- Simple language for Wasif's future self, short sentences, analogies where they help, figures embedded from `docs/figures/`. Numbers must match `docs/research_log.md`; the log stays the detailed record.
+
 ## Git workflow
 - One branch per step (`feat/data-audit`, `feat/simulation`, ...). Small commits with clear messages (`data: add h5py loader for Chewie`). Merge to `main` when the step's "done when" is met and `pytest` passes.
 - Tag a release at each gate (`gate-A`, `gate-B`, `gate-C`).
