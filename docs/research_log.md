@@ -137,3 +137,24 @@ Template:
 - Budget grid: choose A / B / C / D (with supervisor).
 - Keep 92 Chewie channels (strict rule), or exclude development session 10-07 from the channel intersection (95)? Current rule: 92.
 - Chewie firing rate varies 8–16 Hz between sessions; check in `drift.py` whether this is one channel subset or global.
+
+## 2026-12-08 — B3 cleanup pass (one source of truth, ruff, README)
+**Step:** B3 (cleanup before merge)
+**What I did:**
+- **One source of truth:** the check scripts now import every rule from `irp.data` instead of keeping copies. New shared helpers in `data.py`: `base_trials`, `find_movement` (onset, peak time, movement end, peak speed; `find_onsets` wraps it), `valid_onsets`, `frame_angles` (`flag_mislabelled` uses it); the robust `to_str` (handles empty cells / structs) moved into `data.py`. Removed copies: `plot_reaches.py` (`to_str`, `load_reaches`, `select_trials`, `endpoints`, `fit_map`), `check_onset.py` (`read_trials`, `find_onsets`, onset constants, inline validity rule), `check_trials_channels.py` (`read_session`, `actual_directions`, hard-coded `LABEL_SHIFT` table, its own electrode sort). Net −79 lines.
+- Moved `inspect_mat.py`, `plot_reaches.py`, `check_trials_channels.py`, `check_onset.py` to `scripts/checks/` (git history kept), each with a header saying what it checks and which log entry it supports. `plot_reaches.py` now defaults to all 23 sessions.
+- Added `requirements-dev.txt` (`ruff==0.17.6`) and pinned the lint rules in `pyproject.toml` (`F`, `E4/E7/E9`, `B023`), because ruff 0.17's own default enables ~40 rule families and would change between versions.
+- README: project summary, status, 7-step pipeline, how to run tests / audit / checks, links to `docs/`. CLAUDE.md: cleanup-pass rule for the end of every phase; layout updated.
+**Why:** The checks are the thesis evidence for the cleaning rules; they must test the rules the loader actually applies.
+**What I found:**
+- Re-ran all four scripts and compared every CSV cell-by-cell with the previous outputs: `reach_check/summary.csv`, `onset_check/onset_stats.csv`, `trial_channel_check/channels.csv` and all four `audit/*.csv` are **identical** (so the `data.py` refactor did not change the loader's output).
+- **One difference — `blocks.csv`:** the old block check used its own rules (rewarded trials *including* bump trials; "mislabelled" = rounded direction ≠ label, i.e. > 22.5°), not the loader's (bump trials excluded; > 33.75°). With the loader's rules: mislabelled trials **467** in the 20 shift-0 sessions (was 471), **464** first-of-block (was 468), **462** reach the block's missing direction (was 466), 419 labels duplicate another in the block (was 422); total with the shift +1 sessions **468**, now equal to the audit's `dropped_mislabelled` (Chewie 288 + Mihili 180). The 4 trials: Chewie 10-07 #169 is a bump trial (correctly excluded); Chewie 09-29 #247, 10-07 #81 and #137 are 25–32° from their label.
+- Those 3 trials sat in slot 0 of their block and reached toward the block's missing direction, so they are probably **mislabelled trials with a short/curved reach that the 33.75° rule keeps** (3 of ~4,200 kept trials).
+- Ruff on the pre-cleanup code: 2 findings, both `check_onset.py:94` (`E731` lambda assigned to a name; `B023` it captured the loop variable `valid`), now fixed. No unused imports or variables anywhere; a usage count of every function and constant found no dead code.
+- `pytest`: 13 passed.
+**Decision:** The block-of-8 numbers in `CLAUDE.md` decision 3 now use the loader's rules (464/467 first-of-block, 462/467 fill the gap). Earlier entries above are left as written (historical record).
+**Evidence:** commits "refactor: checks import shared rules from irp.data; move to scripts/checks" and "chore: add ruff, README, cleanup rule"; `results/*/` CSVs; comparison against the previous CSVs (all identical except `blocks.csv`).
+**Thesis section affected:** Implementation (code structure, testing, linting); Data 4.2 (block-of-8 numbers: use 467 / 464 / 462)
+**Open questions:**
+- `docs/explained/01_data_preprocessing.md` still quotes 471 / 468 / 466 — update to 467 / 464 / 462 (Wasif's file, not edited by Claude).
+- Should the mislabel threshold drop from 33.75° to 22.5°, or should first-of-block trials 25–33.75° off their label also be dropped? Affects 3 trials; current rule kept.

@@ -6,24 +6,70 @@ Code for the individual research project (IRP):
 Author: Wasif Asi Mohamed Akram — BSc (Hons) AI & Data Science, IIT / Robert Gordon University
 Supervisor: Mr. Fouzul Hassan
 
+## Project in one paragraph
+
+A velocity decoder trained on one day's motor-cortex recording loses accuracy on later days, so it is recalibrated with a few new trials. In practice those calibration trials often cover only some reach directions. This project asks whether such incomplete calibration helps the calibrated directions but silently **harms the omitted ones**. It derives a harm estimate from how strongly calibration excites each part of the neural activity, tests whether that estimate predicts omitted-direction harm on held-out sessions (for a linear adapter and for established linear and deep alignment methods), uses it to restrict harmful updates, and, as an extension, to choose which directions to calibrate.
+
+## Status
+
+| Phase | State |
+|---|---|
+| **B3 Data** (audit, cleaning, loader) | **Done**, except the calibration **budget grid**, which waits for a supervisor decision (options in `docs/research_log.md`) |
+| B4 Simulation (Gate A) | Not started |
+| B5 Core pipeline (model, adapters, score, restriction) | Not started |
+| B6 Experiments (RQ1–RQ4, Mihili replication) | Not started |
+
 ## Data
 
-Public macaque motor-cortex centre-out reaching recordings (Miller lab):
-- Chewie CO 2016 (development + primary)
-- Mihili CO 2014 (replication)
+Public macaque motor-cortex centre-out reaching recordings (Miller lab; Ma et al. 2023, Dryad):
+- Chewie CO 2016, 12 sessions (development + primary)
+- Mihili CO 2014, 11 sessions (replication)
 
 The `.mat` files (MATLAB v7.3 / HDF5) are **not** stored in this repo.
 Copy `configs/paths.example.yaml` to `configs/paths.local.yaml` and set `data_root` to your local dataset folder.
+
+## Preprocessing pipeline (`irp.data.load_session`)
+
+1. **Read** one session at 1 ms: spikes per electrode, cursor position/velocity, trial times and targets.
+2. **Fix labels:** test a label shift of −2…+2 trials (applied if R² > 0.5, else the session is excluded); drop trials whose reach disagrees with their label (the first trial of each block of 8).
+3. **Keep good trials:** rewarded, not a bump trial, with a valid movement onset.
+4. **Match electrodes by name** (`unit_names`) and keep those present in every session of the monkey (Chewie 92, Mihili 94).
+5. **Find movement onset:** last point before peak speed where speed < 20 % of the peak.
+6. **Cut and bin:** window from onset − 300 ms to onset + 700 ms in 50 ms bins (20 bins), plus 3 past-only history bins.
+7. **Return a `Session`:** `X` (trials × 23 bins × channels, spike counts), `V` (trials × 20 bins × 2, cursor velocity), `direction` (0–7), onset times and an `is_movement` mask (onset → +500 ms).
+
+Square-root transform, standardisation and low-firing-channel removal are fitted on the source session only, so they belong to `model.py`, not the loader. All rules and the evidence behind them: `CLAUDE.md` (Data-cleaning decisions) and `docs/explained/01_data_preprocessing.md`.
 
 ## Setup
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate        # Windows
+.venv\Scripts\activate             # Windows
 pip install -r requirements.txt
+pip install -r requirements-dev.txt   # ruff (linting)
 pip install -e .
-pytest
 ```
+
+## How to run
+
+```bash
+pytest                                        # tests (synthetic data, < 2 s)
+ruff check .                                  # lint: unused imports/variables, errors
+python scripts/run_audit.py                   # audit all sessions -> results/audit/
+python scripts/checks/inspect_mat.py [file]   # what is inside one .mat file
+python scripts/checks/plot_reaches.py         # reach plots, frame map, label-shift test -> results/reach_check/
+python scripts/checks/check_trials_channels.py  # direction units, electrodes, block-of-8 -> results/trial_channel_check/
+python scripts/checks/check_onset.py          # movement onset and window -> results/onset_check/
+```
+
+The check scripts use the same functions as the loader (`irp.data`), so they always check the rules that are actually applied.
+
+## Documentation
+
+- [docs/explained/](docs/explained/) — plain-language explanation of each phase (start with [01_data_preprocessing.md](docs/explained/01_data_preprocessing.md))
+- [docs/research_log.md](docs/research_log.md) — dated log: what was done, numbers found, decisions, evidence
+- `docs/figures/` — key figures referenced from the log and explanations
+- `CLAUDE.md` — working rules, data-cleaning decisions, build order
 
 ## Layout
 
@@ -31,9 +77,11 @@ pytest
 |---|---|
 | `src/irp/` | Library code: data, calib, model, adapters, score, restrict, drift, planner, simulate, evaluate |
 | `configs/` | One YAML per experiment |
-| `scripts/` | Entry points that run experiments |
+| `scripts/` | Entry points that run audits and experiments |
+| `scripts/checks/` | Data checks that produced the evidence for the cleaning rules |
 | `tests/` | Small checks for each module |
 | `notebooks/` | Exploration only — never the source of reported results |
+| `docs/` | Research log, plain-language explanations, key figures |
 | `results/` | One folder per run (not tracked by git) |
 
 ## Rules

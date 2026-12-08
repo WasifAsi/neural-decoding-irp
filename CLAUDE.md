@@ -25,10 +25,10 @@
 - Split sessions **chronologically** (earlier = development, later = final test). Final-test sessions are not touched until settings are frozen in `FROZEN.md`.
 
 ### Data-cleaning decisions (numbering = `docs/research_log.md`, 2026-12-08)
-Evidence: `scripts/plot_reaches.py`, `scripts/check_trials_channels.py`, `scripts/check_onset.py` → `results/reach_check/`, `results/trial_channel_check/`, `results/onset_check/`.
+Evidence: `scripts/checks/plot_reaches.py`, `scripts/checks/check_trials_channels.py`, `scripts/checks/check_onset.py` → `results/reach_check/`, `results/trial_channel_check/`, `results/onset_check/`.
 1. **Velocity target:** decode `curs_v` ("cursor velocity") in stored units for both monkeys (Chewie's frame is mirrored/rotated and ~1/25 scale; Mihili is cm; units unknown, not in `meta` or README). Metrics: RMSE normalised by the source session's velocity SD, plus R², over the full window. **Pre-specified sensitivity check:** the same RMSE over the movement period only (onset → onset + 500 ms), using the `is_movement` bin mask stored in each `Session`.
 2. **Label shift:** per session, test shifts −2..+2 between the reach after go cue *i* and `trial_target_dir[i+shift]`. Use the best shift only if its R² > 0.5, otherwise exclude the session. Store `label_shift` and its R² in the audit. (Found: Mihili 0203, 0218, 0228 need +1; all others 0. Result codes are never shifted.)
-3. **Mislabelled trials: drop them** and count them in the audit. A trial is mislabelled if its reach, mapped into the target frame with the session's fitted 2×2 map, is > 33.75° from its label. Cause (checked): targets are block-randomised in blocks of 8 trials; in the 20 shift-0 sessions the label of the first trial of each block is wrong (466/471 mislabelled reaches go to exactly the direction missing from their block). Recovering their labels from the block structure is a noted alternative (Limitations), not used.
+3. **Mislabelled trials: drop them** and count them in the audit. A trial is mislabelled if its reach, mapped into the target frame with the session's fitted 2×2 map, is > 33.75° from its label. Cause (checked): targets are block-randomised in blocks of 8 trials; in the 20 shift-0 sessions the label of the first trial of each block is wrong (with the loader's own rules: 464/467 mislabelled trials are first-of-block and 462/467 reach exactly the direction missing from their block; see the B3 cleanup log entry). Recovering their labels from the block structure is a noted alternative (Limitations), not used.
 4. **Trials:** keep only rewarded (`'R'`) trials with a valid movement onset; drop bump trials (`bumpTime` not NaN); use `tgtDir`, not `tgtCtr` (`tgtCtr` can hold garbage, e.g. −1e34 in Mihili 0227). `tgtDir` is in **radians** (README says degrees; wrong for these files): convert `deg = rad·180/π`, round to the nearest 45°, take mod 360 → direction index 0–7 (0 = 0°, counter-clockwise). Detect jumps or gaps in `time_frame` and drop trials that span one; count them in the audit.
 5. **Channels:** use **only electrodes present in every session of that monkey** — Chewie 92 (drops elec8, 17, 38, 70), Mihili 94 (drops elec79, 92) — always matched by electrode name (`unit_names`), never by column index (zero-spike electrodes are skipped when files are written, so column positions differ between sessions). Very low-firing channels are dropped later in `model.py` (threshold fitted on the source session).
 6. **Bins and window (Methodology v5; approved 2026-12-08):** 50 ms bins (configurable). Onset = last time before peak speed (peak searched in [go, go + 1 s]) where speed < 20% of that peak; valid if peak ≥ 30% of the session median peak and onset − go is 100–700 ms. Window = [onset − 300 ms, onset + 700 ms] = 20 bins, plus ≤ 3 past-only history bins; windows never cross trial boundaries.
@@ -36,17 +36,20 @@ Evidence: `scripts/plot_reaches.py`, `scripts/check_trials_channels.py`, `script
 ## Environment
 - Windows laptop, VS Code, PowerShell. Python 3.11 in `.venv` (`.venv\Scripts\activate`). Package installed editable: `pip install -e .` so `import irp` works.
 - Laptop: Ryzen 7, 16 GB RAM, RTX 3050 Ti 4 GB. Keep memory use modest (load one session at a time).
-- Run tests with `pytest`.
+- Run tests with `pytest`; lint with `ruff check .` (dev tools: `pip install -r requirements-dev.txt`; rules pinned in `pyproject.toml`).
 
 ## Repo layout
 ```
-src/irp/      library code (one module per job)
-scripts/      entry points I run (python scripts/xxx.py)
-configs/      YAML settings; paths.local.yaml is private
-tests/        pytest checks, one test file per module
-notebooks/    exploration only, never the source of reported results
-results/      one subfolder per run (git-ignored), config saved alongside
-FROZEN.md     dated, frozen hyperparameters and tests (Step 17)
+src/irp/         library code (one module per job); the single source of truth for every rule
+scripts/         entry points I run (python scripts/xxx.py), e.g. run_audit.py
+scripts/checks/  data checks behind the cleaning decisions; import from irp, never copy its functions
+configs/         YAML settings; paths.local.yaml is private
+tests/           pytest checks, one test file per module
+notebooks/       exploration only, never the source of reported results
+docs/            research_log.md, explained/ (plain-language per phase), figures/
+results/         one subfolder per run (git-ignored), config saved alongside
+FROZEN.md        dated, frozen hyperparameters and tests (Step 17)
+requirements-dev.txt  dev tools (ruff)
 ```
 
 ## Build order (do not skip ahead)
@@ -77,6 +80,12 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - Same style and sections: (1) big picture in one paragraph; (2) what the data/method is; (3) what was done and why, told as a story in order; (4) problems found (table: problem / how found / reported elsewhere? / what I did); (5) the resulting pipeline or method; (6) what changed from Methodology v5; (7) still open; (8) likely viva questions with answers; (9) a draft thesis paragraph; (10) where the proof is (log, figures, code, tests, commits).
 - Simple language for Wasif's future self, short sentences, analogies where they help, figures embedded from `docs/figures/`. Numbers must match `docs/research_log.md`; the log stays the detailed record.
 
+## Cleanup pass (end of every phase, before merging)
+1. **Duplicates:** scripts and checks import shared logic from `src/irp/`; no copied functions or hard-coded rule values. Re-run the affected scripts and confirm their outputs still match the numbers in `docs/research_log.md`; report and log any difference.
+2. **Lint:** `ruff check .` passes; remove unused imports, variables and dead code; show what was removed.
+3. **README.md:** update the project status, pipeline/method summary and the run commands.
+4. Then `pytest`, a research-log entry, commit, and merge.
+
 ## Git workflow
 - One branch per step (`feat/data-audit`, `feat/simulation`, ...). Small commits with clear messages (`data: add h5py loader for Chewie`). Merge to `main` when the step's "done when" is met and `pytest` passes.
 - Tag a release at each gate (`gate-A`, `gate-B`, `gate-C`).
@@ -88,4 +97,5 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] `feat/data-audit`: file structure inspected (`inspect_mat.py`); cursor/labels checked on all 23 sessions (`plot_reaches.py`)
 - [x] Direction units, channel matching, block-of-8 cause and movement onset checked (`check_trials_channels.py`, `check_onset.py`); cleaning decisions 1–6 recorded above
 - [x] `src/irp/data.py` + `tests/test_data.py` (13 tests pass); `scripts/run_audit.py` → `results/audit/` (audit, budget feasibility, session roles)
+- [x] B3 cleanup pass: checks moved to `scripts/checks/` and import from `irp.data`; ruff added; README updated
 - [ ] **Now:** Wasif + supervisor decide the budget grid (options in `docs/research_log.md`, 2026-12-08 audit entry); then write it and the session split into CLAUDE.md and merge `feat/data-audit`
