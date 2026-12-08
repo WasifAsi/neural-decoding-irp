@@ -7,7 +7,7 @@ movement onset" and CLAUDE.md decisions 3, 4 and 5.
   3. Block-of-8: do the directions actually reached form a permutation of all 8 in every
      block of 8 trials, and are the mislabelled trials one fixed slot per block?
 Trial rules, label shift, mislabel flag and the reach direction in the target frame all come
-from irp.data (base_trials, estimate_label_shift, flag_mislabelled, frame_angles), so the
+from irp.data (base_trials, flag_mislabelled, frame_angles) and tgtdir_shift, so the
 mislabelled trials here are exactly the ones the loader drops.
 
 Output: results/trial_channel_check/channels.csv, blocks.csv
@@ -20,6 +20,7 @@ import h5py
 import numpy as np
 
 from irp import data
+import tgtdir_shift
 from irp.paths import load_paths
 
 
@@ -30,8 +31,8 @@ def reach_and_label(path):
     n = len(b["result"])
     _, base = data.base_trials(b)
     disp = data.reach_displacements(b["t"], b["pos"], b["go"])
-    shift, _ = data.estimate_label_shift(b["tdir"], disp, base)
-    lab_i = data.shifted_labels(b["tdir"], shift)
+    shift, _ = tgtdir_shift.estimate_label_shift(b["tdir"], disp, base)
+    lab_i = tgtdir_shift.shifted_labels(b["tdir"], shift)
     idx = np.where(base & (lab_i >= 0) & np.isfinite(disp[:, 0]))[0]
 
     lab = np.where(lab_i >= 0, lab_i, np.nan).astype(float)

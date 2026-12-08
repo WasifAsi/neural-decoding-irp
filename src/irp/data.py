@@ -2,8 +2,9 @@
 
 Pipeline for one .mat file (all rules: CLAUDE.md "Data-cleaning decisions"):
 
-    read_behaviour ─► estimate_label_shift ─► flag_mislabelled ─► find_onsets
-          │              (−2..+2, R² > 0.5)     (> 33.75° off)      (20 % of peak)
+    read_behaviour ─► tgtid_direction ─► reach-vs-label check ─► find_onsets
+          │           (2 − tgtID) mod 8    (> 33.75° off: drop;     (20 % of peak)
+          │                                 session R² ≤ 0.5: exclude)
           ▼
     trial filters ─► window inside trial, no time gap ─► cut + bin spikes / velocity ─► Session
 
@@ -32,17 +33,17 @@ ONSET_FRAC = 0.20        # onset = last point below 20 % of peak speed, before t
 MIN_PEAK_FRAC = 0.30     # peak must be >= 30 % of the session median peak
 RT_MIN_MS, RT_MAX_MS = 100, 700
 SEARCH_MS = 1000         # peak searched in [go, go + 1 s]
-SHIFTS = range(-2, 3)
-MIN_SHIFT_R2 = 0.5
+MIN_LABEL_R2 = 0.5       # session excluded if the reach-vs-label fit is this poor
 MISLABEL_DEG = 33.75     # 1.5 × half the 45° spacing
 
 # Rows of xds.trial_info_table (header: number, startTime, endTime, result, tgtOnTime,
 # goCueTime, tgtID, tgtCorners, tgtDir, tgtCtr, bumpTime, ...)
+ROW_TGT_ID = 6
 ROW_BUMP_TIME = 10
 
 
 class SessionExcluded(Exception):
-    """Raised when a session fails a whole-session check (e.g. no label shift fits)."""
+    """Raised when a session fails a whole-session check (reach-vs-label fit R² <= MIN_LABEL_R2)."""
 
 
 @dataclass
@@ -83,8 +84,19 @@ def parse_name(path) -> tuple:
     return stem, monkey, f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]}"
 
 
+def tgtid_direction(tgt_id) -> np.ndarray:
+    """Target ID (trial table 'tgtID', 0..7) -> direction index 0..7 (0 = 0°, CCW). NaN -> -1.
+
+    tgtID 0 is the 90° target and IDs go clockwise, so dir = (2 - tgtID) mod 8.
+    (Checked against the reached direction in all 23 sessions: scripts/checks/check_tgtid.py.)"""
+    tgt_id = np.asarray(tgt_id, float)
+    idx = (2 - np.nan_to_num(tgt_id).astype(int)) % N_DIRS
+    return np.where(np.isfinite(tgt_id), idx, -1)
+
+
 def direction_index(rad) -> np.ndarray:
-    """Target direction in radians -> index 0..7 (nearest 45°). NaN -> -1."""
+    """Target direction in radians (tgtDir) -> index 0..7 (nearest 45°). NaN -> -1.
+    The loader no longer uses tgtDir (it has label errors); kept for the checks."""
     rad = np.asarray(rad, float)
     deg = np.degrees(np.nan_to_num(rad))
     idx = np.round(deg / (360 / N_DIRS)).astype(int) % N_DIRS
@@ -137,6 +149,7 @@ def read_behaviour(path) -> dict:
             go=x["trial_gocue_time"][0, :],
             end=x["trial_end_time"][0, :],
             tdir=x["trial_target_dir"][0, :],
+            tgt_id=np.array([np.array(f[r]).ravel()[0] for r in table[ROW_TGT_ID, :]]),
             bump=np.array([np.array(f[r]).ravel()[0] for r in table[ROW_BUMP_TIME, :]]),
             unit_names=[to_str(f[r]) for r in x["unit_names"][()].ravel()],
         )
@@ -171,27 +184,6 @@ def fit_frame_map(direction, disp) -> tuple:
     resid = disp - u @ A_T
     r2 = 1 - (resid ** 2).sum() / ((disp - disp.mean(0)) ** 2).sum()
     return A_T.T, float(r2)
-
-
-def shifted_labels(tdir, shift) -> np.ndarray:
-    """Direction index of trial i taken from tdir[i + shift]; -1 if out of range or NaN."""
-    n = len(tdir)
-    src = np.arange(n) + shift
-    ok = (src >= 0) & (src < n)
-    lab = np.full(n, -1)
-    lab[ok] = direction_index(tdir[src[ok]])
-    return lab
-
-
-def estimate_label_shift(tdir, disp, base) -> tuple:
-    """Best shift in SHIFTS and the R² of every shift, using trials in `base`."""
-    r2 = {}
-    for s in SHIFTS:
-        lab = shifted_labels(tdir, s)
-        m = base & (lab >= 0) & np.isfinite(disp[:, 0])
-        r2[s] = fit_frame_map(lab[m], disp[m])[1] if m.sum() >= 2 * N_DIRS else -np.inf
-    best = max(r2, key=r2.get)
-    return best, r2
 
 
 def frame_angles(direction, disp) -> np.ndarray:
@@ -263,7 +255,8 @@ def load_session(path, channels="common", bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=
 
     channels: "common" = electrodes present in every session of this monkey in the same
               folder (by name), or an explicit list of electrode names.
-    Raises SessionExcluded if no label shift reaches R² > MIN_SHIFT_R2."""
+    Labels come from tgtID (tgtid_direction); trials whose reach disagrees with the label are
+    dropped. Raises SessionExcluded if the reach-vs-label fit has R² <= MIN_LABEL_R2."""
     path = Path(path)
     name, monkey, date = parse_name(path)
     if channels == "common":
@@ -290,22 +283,21 @@ def load_session(path, channels="common", bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=
     info["dropped_not_rewarded"] = int((~rewarded).sum())
     info["dropped_bump"] = int((rewarded & ~base).sum())
 
-    # 2. label shift
-    disp = reach_displacements(t, b["pos"], b["go"])
-    shift, r2 = estimate_label_shift(b["tdir"], disp, base)
-    info["label_shift"], info["label_shift_r2"] = int(shift), round(r2[shift], 4)
-    info["label_shift_r2_all"] = {int(k): round(v, 4) for k, v in r2.items()}
-    if r2[shift] <= MIN_SHIFT_R2:
-        raise SessionExcluded(f"{name}: best label shift {shift:+d} has R² {r2[shift]:.2f} <= {MIN_SHIFT_R2}")
-    direction = shifted_labels(b["tdir"], shift)
+    # 2. direction label from tgtID
+    direction = tgtid_direction(b["tgt_id"])
     keep = base & (direction >= 0)
     info["dropped_no_label"] = int((base & (direction < 0)).sum())
 
-    # 3. mislabelled trials (reach disagrees with label)
+    # 3. safety check: reach must agree with the label (whole session, then per trial)
+    disp = reach_displacements(t, b["pos"], b["go"])
     idx = np.where(keep & np.isfinite(disp[:, 0]))[0]
+    _A, r2 = fit_frame_map(direction[idx], disp[idx])
+    info["label_r2"] = round(r2, 4)
+    if r2 <= MIN_LABEL_R2:
+        raise SessionExcluded(f"{name}: reach-vs-tgtID fit R² {r2:.2f} <= {MIN_LABEL_R2}")
     bad = np.zeros(n_all, bool)
     bad[idx] = flag_mislabelled(direction[idx], disp[idx])
-    info["dropped_mislabelled"] = int((keep & bad).sum())
+    info["dropped_label_mismatch"] = int((keep & bad).sum())
     keep &= ~bad
 
     # 4. movement onset (median peak over all rewarded non-bump trials)

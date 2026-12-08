@@ -3,39 +3,30 @@
 Supports research-log entries "2026-12-08 — Do TCLA's labels contain the first-of-block errors?"
 and "2026-12-08 — Committed tgtID check".
 For every rewarded, non-bump trial of all 23 sessions it compares three directions (0..7, 0 = 0°, CCW):
-  tgtID   trial_info_table row 6, mapped with  dir = (2 - tgtID) mod 8   (ID 0 = 90°, then clockwise)
-  tgtDir  trial_target_dir, with the loader's label shift (what irp.data uses today)
+  tgtID   trial_info_table row 6, mapped with  dir = (2 - tgtID) mod 8   (irp.data.tgtid_direction;
+          ID 0 = 90°, then clockwise) — the loader's label source since 2026-12-08
+  tgtDir  trial_target_dir, with the historical label shift (tgtdir_shift; the old label source)
   reached the reach itself, mapped into the target frame (irp.data.frame_angles, fitted with tgtID labels)
-and counts how many trials the loader drops (mislabelled / no label) that tgtID would label correctly.
-Trial rules, label shift and mislabel flag come from irp.data; only the tgtID field is read here
-(the loader does not use it yet).
+and counts how many trials the old tgtDir loader dropped (mislabelled / no label) that tgtID labels correctly.
+Trial rules and the mislabel flag come from irp.data; the tgtDir shift test from tgtdir_shift.
 
 Output: results/tgtid_check/tgtid_check.csv (one row per session + TOTAL)
 Usage:  python scripts/checks/check_tgtid.py
 """
 import csv
 
-import h5py
 import numpy as np
 
 from irp import data
+import tgtdir_shift
 from irp.paths import load_paths
-
-ROW_TGT_ID = 6          # trial_info_table row "tgtID"
-
-
-def tgtid_direction(path) -> np.ndarray:
-    """Direction index 0..7 from tgtID (dir = (2 - tgtID) mod 8); -1 where tgtID is NaN."""
-    with h5py.File(path, "r") as f:
-        tid = np.array([np.array(f[r]).ravel()[0] for r in f["xds/trial_info_table"][ROW_TGT_ID, :]])
-    return np.where(np.isfinite(tid), (2 - np.nan_to_num(tid).astype(int)) % data.N_DIRS, -1)
 
 
 def check_session(path) -> dict:
     b = data.read_behaviour(path)
     _, base = data.base_trials(b)
     disp = data.reach_displacements(b["t"], b["pos"], b["go"])
-    tid_dir = tgtid_direction(path)
+    tid_dir = data.tgtid_direction(b["tgt_id"])
 
     # tgtID vs the reached direction (frame map fitted with tgtID labels, independent of tgtDir)
     idx = np.where(base & (tid_dir >= 0) & np.isfinite(disp[:, 0]))[0]
@@ -43,9 +34,9 @@ def check_session(path) -> dict:
     err = np.degrees(np.angle(np.exp(1j * (ang - tid_dir[idx] * np.pi / 4))))
     disagree = idx[np.abs(err) > data.MISLABEL_DEG]
 
-    # what the loader does today with tgtDir
-    shift, r2 = data.estimate_label_shift(b["tdir"], disp, base)
-    lab = data.shifted_labels(b["tdir"], shift)
+    # what the old tgtDir-based loader did (label shift + mislabel flag)
+    shift, r2 = tgtdir_shift.estimate_label_shift(b["tdir"], disp, base)
+    lab = tgtdir_shift.shifted_labels(b["tdir"], shift)
     j = np.where(base & (lab >= 0) & np.isfinite(disp[:, 0]))[0]
     flagged = set(j[data.flag_mislabelled(lab[j], disp[j])].tolist())
     no_label = [i for i in idx if lab[i] < 0]

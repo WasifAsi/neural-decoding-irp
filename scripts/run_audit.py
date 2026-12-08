@@ -71,10 +71,10 @@ def audit_session(path, union):
     row.update(
         excluded="",
         channels_used=i["n_channels"],
-        label_shift=i["label_shift"], label_shift_r2=i["label_shift_r2"],
+        label_r2=i["label_r2"],
         n_trials_file=i["n_trials"],
         drop_not_rewarded=i["dropped_not_rewarded"], drop_bump=i["dropped_bump"],
-        drop_no_label=i["dropped_no_label"], drop_mislabelled=i["dropped_mislabelled"],
+        drop_no_label=i["dropped_no_label"], drop_label_mismatch=i["dropped_label_mismatch"],
         drop_no_onset=i["dropped_no_onset"], drop_outside_trial=i["dropped_window_outside_trial"],
         n_time_gaps=i["n_time_discontinuities"], drop_time_gap=i["dropped_time_gap"],
         n_kept=n, n_calib_half=len(calib), n_test_half=len(test),
@@ -111,8 +111,8 @@ def propose_roles(rows):
                 prop = "final"
             t4 = table4_role(monkey, r["date"])
             notes = []
-            if r.get("label_shift"):
-                notes.append(f"labels shifted {r['label_shift']:+d} (corrected)")
+            if r.get("drop_label_mismatch"):
+                notes.append(f"{r['drop_label_mismatch']} trial(s) dropped: reach disagrees with tgtID")
             if r["missing_electrodes"] != "-":
                 notes.append(f"missing {r['missing_electrodes']}")
             if not r.get("excluded") and r["min_dir_calib"] < 8:
@@ -213,7 +213,7 @@ def main():
         rows.append(row)
         if cc is not None:
             calib_counts[row["session"]] = cc
-        print(f"{row['session']}: kept {row.get('n_kept', 'EXCLUDED')}, shift {row.get('label_shift')}, "
+        print(f"{row['session']}: kept {row.get('n_kept', 'EXCLUDED')}, label R² {row.get('label_r2')}, "
               f"min/dir all {row.get('min_dir_all')} calib {row.get('min_dir_calib')}")
 
     roles = propose_roles(rows)

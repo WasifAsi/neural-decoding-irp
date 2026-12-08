@@ -2,6 +2,8 @@
 
 Each fake trial (3 s): start ─1 s─ go ─0.3 s─ reach starts (min-jerk, 0.5 s, 8 units) ─ hold ─ end (go + 1.5 s).
 Directions are block-randomised in blocks of 8, as in the real data.
+Labels are written twice, like the real files: tgtID (trial table row 6; the loader's label source,
+dir = (2 - tgtID) mod 8) and tgtDir (radians; the old source, with planted errors it must ignore).
 """
 import h5py
 import numpy as np
@@ -12,12 +14,14 @@ from irp import data
 DT = 0.001
 TRIAL_S, GO_AFTER_START, MOVE_AFTER_GO, MOVE_S, END_AFTER_GO = 3.0, 1.0, 0.3, 0.5, 1.5
 NAMES = ["elec1", "elec2", "elec3", "elec4"]
+CHEWIE_LIKE = 0.033 * np.array([[np.cos(np.radians(132)), np.sin(np.radians(132))],
+                                [np.sin(np.radians(132)), -np.cos(np.radians(132))]])  # rotate + mirror
 
 
 # ---------------------------------------------------------------- fake file builder
-def make_session(path, n_blocks=6, shift=0, mislabel_first_of_block=False, random_labels=False,
-                 bump=(), abort=(), gap_before_go_of=None, frame=None, names=NAMES,
-                 col_order=None, seed=0):
+def make_session(path, n_blocks=6, tgtdir_shift=0, tgtdir_first_of_block_wrong=False,
+                 tgtid_wrong=(), random_tgtid=False, bump=(), abort=(), gap_before_go_of=None,
+                 frame=None, names=NAMES, col_order=None, seed=0):
     """Write a fake session and return the ground truth as a dict."""
     rng = np.random.default_rng(seed)
     n = 8 * n_blocks
@@ -44,22 +48,28 @@ def make_session(path, n_blocks=6, shift=0, mislabel_first_of_block=False, rando
 
     spikes = (rng.random((len(NAMES), T)) < 0.02).astype(float)
 
-    # stored labels (radians), with planted problems
-    stored = np.full(n, np.nan)
+    # tgtID: correct unless planted errors (90° off) or fully random
+    tgt_id_dir = true_dir.copy()
+    for i in tgtid_wrong:
+        tgt_id_dir[i] = (tgt_id_dir[i] + 2) % 8
+    if random_tgtid:
+        tgt_id_dir = rng.integers(0, 8, n)
+    tgt_id = ((2 - tgt_id_dir) % 8).astype(float)
+
+    # tgtDir (radians), with the real files' errors: first-of-block wrong and/or shifted by trials
     lab = true_dir.copy()
-    if mislabel_first_of_block:
-        lab[::8] = (lab[::8] + 2) % 8                      # 90° off
-    if random_labels:
-        lab = rng.integers(0, 8, n)
-    for i in range(n):                                     # trial i's label sits at i + shift
-        if 0 <= i + shift < n:
-            stored[i + shift] = lab[i] * np.pi / 4
+    if tgtdir_first_of_block_wrong:
+        lab[::8] = (lab[::8] + 2) % 8
+    stored = np.full(n, np.nan)
+    for i in range(n):                                     # trial i's tgtDir sits at i + shift
+        if 0 <= i + tgtdir_shift < n:
+            stored[i + tgtdir_shift] = lab[i] * np.pi / 4
     stored = np.angle(np.exp(1j * stored))                 # wrap to (−π, π] like the real files
 
     result = np.array(["R"] * n)
     go_stored = go.copy()
     for i in abort:
-        result[i], go_stored[i], stored[i] = "A", np.nan, np.nan
+        result[i], go_stored[i], stored[i], tgt_id[i] = "A", np.nan, np.nan, np.nan
     bump_t = np.full(n, np.nan)
     for i in bump:
         bump_t[i] = go[i] + 0.1
@@ -97,6 +107,7 @@ def make_session(path, n_blocks=6, shift=0, mislabel_first_of_block=False, rando
         dummy = num_ref(0.0, "dummy")
         table = np.full((14, n), dummy, dtype=h5py.ref_dtype)
         for i in range(n):
+            table[data.ROW_TGT_ID, i] = num_ref(tgt_id[i], f"tid{i}")
             table[data.ROW_BUMP_TIME, i] = num_ref(bump_t[i], f"bump{i}")
         x["trial_info_table"] = table
 
@@ -110,6 +121,11 @@ def fake(tmp_path):
 
 
 # ---------------------------------------------------------------- unit helpers
+def test_tgtid_direction_mapping():
+    # tgtID 0 = 90°, then clockwise; NaN -> -1
+    assert data.tgtid_direction([0, 1, 2, 3, 4, 5, 6, 7, np.nan]).tolist() == [2, 1, 0, 7, 6, 5, 4, 3, -1]
+
+
 def test_direction_index_radians_to_0_7():
     rad = np.array([0.0008, 0.7858, 1.5708, 2.359, -3.1392, 3.1416, -2.3542, -1.5692, -0.7842, np.nan])
     assert data.direction_index(rad).tolist() == [0, 1, 2, 3, 4, 4, 5, 6, 7, -1]
@@ -131,7 +147,7 @@ def test_clean_session_shapes_and_labels(fake):
     assert s.is_movement.shape == (20,)
     assert np.where(s.is_movement)[0].tolist() == list(range(6, 16))   # 0 … 500 ms
     assert (s.direction == truth["true_dir"]).all()
-    assert s.info["label_shift"] == 0 and s.info["dropped_mislabelled"] == 0
+    assert s.info["dropped_label_mismatch"] == 0 and s.info["label_r2"] > 0.95
     assert s.info["trials_per_direction"] == [6] * 8
 
 
@@ -153,33 +169,35 @@ def test_binning_matches_raw_data(fake):
         assert np.allclose(s.V[k], expect_v, atol=1e-5)
 
 
-# ---------------------------------------------------------------- planted problems
-def test_label_shift_plus_one_is_found_and_applied(tmp_path):
+# ---------------------------------------------------------------- labels
+def test_tgtdir_errors_do_not_affect_labels(tmp_path):
+    """The real files' tgtDir errors (+1 shift, wrong first-of-block) must change nothing."""
     path = tmp_path / "Mihili_20140101_001.mat"
-    truth = make_session(path, shift=1)
+    truth = make_session(path, tgtdir_shift=1, tgtdir_first_of_block_wrong=True, frame=CHEWIE_LIKE)
     s = data.load_session(path)
-    assert s.info["label_shift"] == 1 and s.info["label_shift_r2"] > 0.95
+    assert len(s.trial_id) == truth["n"]
+    assert s.info["dropped_label_mismatch"] == 0 and s.info["dropped_no_label"] == 0
+    assert (s.direction == truth["true_dir"]).all()
+
+
+def test_tgtid_errors_caught_by_reach_check_in_mirrored_frame(tmp_path):
+    path = tmp_path / "Chewie_20160101_001.mat"
+    wrong = (5, 17, 30)
+    truth = make_session(path, tgtid_wrong=wrong, frame=CHEWIE_LIKE)
+    s = data.load_session(path)
+    assert s.info["dropped_label_mismatch"] == len(wrong)
+    assert not np.isin(wrong, s.trial_id).any()
     assert (s.direction == truth["true_dir"][s.trial_id]).all()
 
 
-def test_mislabelled_trials_dropped_in_mirrored_scaled_frame(tmp_path):
+def test_random_tgtid_excludes_session(tmp_path):
     path = tmp_path / "Chewie_20160101_001.mat"
-    c, sn = np.cos(np.radians(132)), np.sin(np.radians(132))
-    chewie_like = 0.033 * np.array([[c, sn], [sn, -c]])        # rotation + mirror, tiny scale
-    truth = make_session(path, mislabel_first_of_block=True, frame=chewie_like)
-    s = data.load_session(path)
-    assert s.info["dropped_mislabelled"] == truth["n"] // 8
-    assert not np.isin(np.arange(0, truth["n"], 8), s.trial_id).any()
-    assert (s.direction == truth["true_dir"][s.trial_id]).all()
-
-
-def test_random_labels_exclude_session(tmp_path):
-    path = tmp_path / "Chewie_20160101_001.mat"
-    make_session(path, random_labels=True)
+    make_session(path, random_tgtid=True)
     with pytest.raises(data.SessionExcluded):
         data.load_session(path)
 
 
+# ---------------------------------------------------------------- other trial filters
 def test_bump_and_aborted_trials_dropped(tmp_path):
     path = tmp_path / "Chewie_20160101_001.mat"
     make_session(path, bump=(3, 20), abort=(10,))

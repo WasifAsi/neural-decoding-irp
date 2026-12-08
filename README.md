@@ -31,7 +31,7 @@ Copy `configs/paths.example.yaml` to `configs/paths.local.yaml` and set `data_ro
 ## Preprocessing pipeline (`irp.data.load_session`)
 
 1. **Read** one session at 1 ms: spikes per electrode, cursor position/velocity, trial times and targets.
-2. **Fix labels:** test a label shift of −2…+2 trials (applied if R² > 0.5, else the session is excluded); drop trials whose reach disagrees with their label (the first trial of each block of 8).
+2. **Labels:** direction from the trial table's `tgtID` (`dir = (2 − tgtID) mod 8`), not from `tgtDir` (which has shifted and first-of-block errors); drop the few trials whose reach disagrees with the label (> 33.75°), and exclude a session if the reach-vs-label fit has R² ≤ 0.5.
 3. **Keep good trials:** rewarded, not a bump trial, with a valid movement onset.
 4. **Match electrodes by name** (`unit_names`) and keep those present in every session of the monkey (Chewie 92, Mihili 94).
 5. **Find movement onset:** last point before peak speed where speed < 20 % of the peak.
@@ -60,6 +60,7 @@ python scripts/checks/inspect_mat.py [file]   # what is inside one .mat file
 python scripts/checks/plot_reaches.py         # reach plots, frame map, label-shift test -> results/reach_check/
 python scripts/checks/check_trials_channels.py  # direction units, electrodes, block-of-8 -> results/trial_channel_check/
 python scripts/checks/check_onset.py          # movement onset and window -> results/onset_check/
+python scripts/checks/check_tgtid.py          # tgtID vs tgtDir vs reached direction -> results/tgtid_check/
 ```
 
 The check scripts use the same functions as the loader (`irp.data`), so they always check the rules that are actually applied.

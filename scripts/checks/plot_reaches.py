@@ -6,7 +6,7 @@ For each session it
   * plots cursor position from go cue to go cue + 1 s (one colour per stored direction),
   * plots mean speed over time per direction,
   * fits the 2x2 frame map (irp.data.fit_frame_map) and reports scale / rotation / flip,
-  * runs the label-shift test (irp.data.estimate_label_shift),
+  * runs the historical tgtDir label-shift test (tgtdir_shift.estimate_label_shift),
   * checks that curs_v is the time-derivative of curs_p.
 All trial rules come from irp.data, so this check uses exactly the loader's logic.
 
@@ -26,6 +26,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from irp import data
+import tgtdir_shift
 from irp.paths import load_paths
 
 WINDOW_S = 1.0          # seconds after go cue (same as data.SEARCH_MS)
@@ -142,11 +143,11 @@ def main():
 
         _, base = data.base_trials(b)
         disp_all = data.reach_displacements(b["t"], b["pos"], b["go"])
-        best_shift, shift_r2 = data.estimate_label_shift(b["tdir"], disp_all, base)
+        best_shift, shift_r2 = tgtdir_shift.estimate_label_shift(b["tdir"], disp_all, base)
         print("  R² by label shift:", {k: round(float(v), 2) for k, v in shift_r2.items()})
 
         # main fit and figure use the labels as stored (shift 0)
-        direction = data.shifted_labels(b["tdir"], 0)
+        direction = tgtdir_shift.shifted_labels(b["tdir"], 0)
         idx = np.where(base & (direction >= 0))[0]
         n = int(round(WINDOW_S / b["dt"]))
         idx = idx[np.searchsorted(b["t"], b["go"][idx]) + n <= b["t"].size]

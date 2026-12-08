@@ -192,3 +192,34 @@ Template:
 **Thesis section affected:** Data 4.2 (label sources and their error rates), Limitations
 **Open questions:**
 - Switch the loader's label source to `tgtID` + reach check? (Wasif / supervisor; affects decisions 2–3, audit counts, budget feasibility.)
+
+## 2026-12-08 — Loader switched to tgtID labels
+**Step:** B3 (Step 2 of the tgtID change; audit not re-run yet)
+**What I did:**
+- `irp.data`: new `ROW_TGT_ID = 6`, `read_behaviour` returns `tgt_id`, new `tgtid_direction()` (`dir = (2 − tgtID) mod 8`). `load_session` takes labels from `tgtID`; the label-shift step is removed. The reach-vs-label check stays (same 33.75° rule): mismatching trials are dropped as `dropped_label_mismatch`; a session is excluded if the reach-vs-label fit has R² ≤ 0.5 (`label_r2` stored; this keeps the old whole-session guard). Info keys `label_shift*` and `dropped_mislabelled` are gone.
+- The `tgtDir` shift test (`shifted_labels`, `estimate_label_shift`) moved from `irp.data` to `scripts/checks/tgtdir_shift.py`, used only by the historical checks (`plot_reaches.py`, `check_trials_channels.py`, `check_tgtid.py`); `check_tgtid.py` now uses `data.tgtid_direction`.
+- Tests: the fake files now also write `tgtID`. New/changed tests: `tgtID` mapping; `tgtDir` errors (+1 shift and wrong first-of-block, in a mirrored frame) change nothing; planted `tgtID` errors are caught by the reach check; random `tgtID` excludes the session. The old shift test was removed. Mutation check: using `tgtDir` again, removing the reach check, or removing the session guard each makes its own test fail.
+- `run_audit.py` uses the new info keys (`label_r2`, `drop_label_mismatch`); smoke-tested on one session, not re-run.
+- `CLAUDE.md` decisions 2–3 (and the `tgtDir` sentence in 4) describe the new rule; README pipeline step 2 and run commands updated.
+**Why:** `tgtDir` has ~470 label errors; `tgtID` has 5, and the reach check catches those.
+**What I found** (old loader = `results/audit/audit.csv`, new = `load_session` now):
+
+| | Chewie 2016-09-27 before → after | Mihili 2014-02-03 before → after |
+|---|---|---|
+| Trials in file | 241 → 241 | 245 → 245 |
+| Not rewarded / bump | 50 / 2 → 50 / 2 | 63 / 0 → 63 / 0 |
+| No label | 0 → 0 | **9 → 0** |
+| Label wrong (old: `tgtDir` mislabelled; new: reach ≠ `tgtID`) | **22 → 0** | 0 → 0 |
+| No valid onset | 0 → 0 | 2 → 2 |
+| **Kept** | **167 → 189** | **171 → 180** |
+| Trials per direction | [21, 23, 15, 24, 20, 24, 21, 19] → [23, 25, 22, 26, 21, 26, 23, 23] | [16, 24, 19, 25, 22, 19, 23, 23] → [17, 24, 22, 25, 22, 20, 24, 26] |
+| Min per direction: whole / calibration half | 15 / 7 → **21 / 10** | 16 / 7 → 17 / 8 |
+| Label fit R² | 0.70 (`tgtDir`) → **0.97** (`tgtID`) | 0.99 (`tgtDir` +1) → 0.99 (`tgtID`) |
+
+- `pytest`: 14 passed; `ruff check .`: clean.
+**Decision:** Label source = `tgtID` with the reach check (decisions 2–3 rewritten; the old wording is in this log). Supersedes the label-shift rule (2026-12-08 "Checked against documentation and literature", decision 2) and the mislabelled-trial rule (decision 3).
+**Evidence:** commit "data: take direction labels from tgtID; keep reach check"; `src/irp/data.py`, `tests/test_data.py`, `scripts/checks/tgtdir_shift.py`
+**Thesis section affected:** Data 4.2 (label source), Preprocessing 5.2 (trial filters), Implementation (tests)
+**Open questions:**
+- Re-run `scripts/run_audit.py`: all audit counts, the budget feasibility and the heatmap are still from the `tgtDir` loader (expect ~+20 trials per session; the calibration-half minimum rose 7 → 10 for Chewie 0927).
+- `docs/explained/01_data_preprocessing.md` still describes the `tgtDir` rules (Wasif's file).
