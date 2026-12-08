@@ -66,8 +66,14 @@ class Session:
 
 # ---------------------------------------------------------------- small helpers
 def to_str(ds) -> str:
-    """MATLAB char dataset (uint16 codes) -> str."""
-    return "".join(chr(c) for c in np.array(ds).ravel())
+    """MATLAB char dataset (uint16 codes) -> str. Empty -> ''; non-char -> '<class: values>'."""
+    if ds.attrs.get("MATLAB_empty", 0):
+        return ""
+    arr = np.array(ds).ravel()
+    if arr.dtype.kind in "iu":
+        return "".join(chr(c) for c in arr)
+    cls = ds.attrs.get("MATLAB_class", b"?")
+    return f"<{cls.decode() if isinstance(cls, bytes) else cls}: {arr.tolist()}>"
 
 
 def parse_name(path) -> tuple:
@@ -136,6 +142,13 @@ def read_behaviour(path) -> dict:
         )
 
 
+def base_trials(b) -> tuple:
+    """(rewarded, base) masks from read_behaviour output.
+    rewarded = result 'R' with a go cue; base = rewarded and not a bump trial."""
+    rewarded = (b["result"] == "R") & np.isfinite(b["go"])
+    return rewarded, rewarded & np.isnan(b["bump"])
+
+
 def reach_displacements(t, pos, go, search_ms=SEARCH_MS) -> np.ndarray:
     """(n, 2) displacement from the go-cue position to the farthest point within search_ms."""
     dt = t[1] - t[0]
@@ -181,9 +194,11 @@ def estimate_label_shift(tdir, disp, base) -> tuple:
     return best, r2
 
 
-def flag_mislabelled(direction, disp) -> np.ndarray:
-    """True where the reach, mapped into the target frame, is > MISLABEL_DEG from its label.
-    The map is fitted on all trials, then refitted on the agreeing ones."""
+def frame_angles(direction, disp) -> np.ndarray:
+    """Angle (rad) of each reach after mapping it back into the target frame.
+
+    The 2x2 frame map is fitted on all trials, then refitted on the trials within
+    MISLABEL_DEG of their label, so mislabelled trials do not distort the map."""
     good = np.ones(len(direction), bool)
     for _ in range(2):
         A, _r2 = fit_frame_map(direction[good], disp[good])
@@ -191,29 +206,54 @@ def flag_mislabelled(direction, disp) -> np.ndarray:
         ang = np.arctan2(mapped[:, 1], mapped[:, 0])
         err = np.angle(np.exp(1j * (ang - direction * 2 * np.pi / N_DIRS)))
         good = np.abs(np.degrees(err)) <= MISLABEL_DEG
-    return ~good
+    return ang
 
 
-def find_onsets(t, vel, go) -> tuple:
-    """Movement onset (s) and peak speed per trial; NaN where not found.
+def flag_mislabelled(direction, disp) -> np.ndarray:
+    """True where the reach, mapped into the target frame, is > MISLABEL_DEG from its label."""
+    err = np.angle(np.exp(1j * (frame_angles(direction, disp) - direction * 2 * np.pi / N_DIRS)))
+    return np.abs(np.degrees(err)) > MISLABEL_DEG
+
+
+def find_movement(t, vel, go, frac=ONSET_FRAC) -> dict:
+    """Per trial: onset, peak time, movement end (s) and peak speed; NaN where not found.
 
     peak  = max speed in [go, go + SEARCH_MS]
-    onset = last time before the peak where speed < ONSET_FRAC * peak"""
+    onset = last time before the peak where speed < frac * peak
+    end   = first time after the peak where speed < frac * peak (window end if never)"""
     dt = t[1] - t[0]
     n = int(round(SEARCH_MS / 1000 / dt))
     speed = np.hypot(*vel)
-    onset = np.full(len(go), np.nan)
-    peak = np.full(len(go), np.nan)
+    out = {k: np.full(len(go), np.nan) for k in ("onset", "peak_time", "end", "peak")}
     for i, s in enumerate(np.searchsorted(t, go)):
         seg = speed[s:s + n]
         if seg.size < n:
             continue
         p = int(np.argmax(seg))
-        below = np.where(seg[:p] < ONSET_FRAC * seg[p])[0]
-        if below.size:
-            onset[i] = t[s + below[-1] + 1]
-            peak[i] = seg[p]
-    return onset, peak
+        thr = frac * seg[p]
+        below = np.where(seg[:p] < thr)[0]
+        if below.size == 0:
+            continue
+        after = np.where(seg[p:] < thr)[0]
+        out["onset"][i] = t[s + below[-1] + 1]
+        out["peak_time"][i] = t[s + p]
+        out["end"][i] = t[s + (p + after[0] if after.size else n - 1)]
+        out["peak"][i] = seg[p]
+    return out
+
+
+def find_onsets(t, vel, go, frac=ONSET_FRAC) -> tuple:
+    """Movement onset (s) and peak speed per trial (see find_movement)."""
+    m = find_movement(t, vel, go, frac)
+    return m["onset"], m["peak"]
+
+
+def valid_onsets(onset, peak, go, ref) -> np.ndarray:
+    """Onset is valid if found, the peak is >= MIN_PEAK_FRAC of the median peak over the
+    reference trials `ref` (bool mask), and onset - go is RT_MIN_MS..RT_MAX_MS."""
+    rt_ms = (onset - go) * 1000
+    return (np.isfinite(onset) & (peak >= MIN_PEAK_FRAC * np.nanmedian(peak[ref]))
+            & (rt_ms >= RT_MIN_MS) & (rt_ms <= RT_MAX_MS))
 
 
 # ---------------------------------------------------------------- main entry
@@ -246,8 +286,7 @@ def load_session(path, channels="common", bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=
     info = dict(n_trials=n_all)
 
     # 1. rewarded, with a go cue, not a bump trial
-    rewarded = (b["result"] == "R") & np.isfinite(b["go"])
-    base = rewarded & np.isnan(b["bump"])
+    rewarded, base = base_trials(b)
     info["dropped_not_rewarded"] = int((~rewarded).sum())
     info["dropped_bump"] = int((rewarded & ~base).sum())
 
@@ -271,9 +310,7 @@ def load_session(path, channels="common", bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=
 
     # 4. movement onset (median peak over all rewarded non-bump trials)
     onset, peak = find_onsets(t, b["vel"], b["go"])
-    rt_ms = (onset - b["go"]) * 1000
-    valid = (np.isfinite(onset) & (peak >= MIN_PEAK_FRAC * np.nanmedian(peak[base]))
-             & (rt_ms >= RT_MIN_MS) & (rt_ms <= RT_MAX_MS))
+    valid = valid_onsets(onset, peak, b["go"], base)
     info["dropped_no_onset"] = int((keep & ~valid).sum())
     keep &= valid
 

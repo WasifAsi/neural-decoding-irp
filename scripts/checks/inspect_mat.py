@@ -1,8 +1,13 @@
-"""Print the internal structure of one MATLAB v7.3 (.mat / HDF5) file.
+"""CHECK: what is inside one MATLAB v7.3 (.mat / HDF5) file?
+
+Supports research-log entry "2026-12-08 — Look inside the data files".
+Prints the tree of groups and datasets (shape, dtype, MATLAB class), small values, and
+follows the first object reference of each cell array. Generic HDF5 walker; it does not
+use irp.data because it is meant for files whose layout is not known yet.
 
 Usage:
-    python scripts/inspect_mat.py                 # first Chewie session
-    python scripts/inspect_mat.py path/to/file.mat
+    python scripts/checks/inspect_mat.py                 # first Chewie session
+    python scripts/checks/inspect_mat.py path/to/file.mat
 """
 import sys
 from pathlib import Path
