@@ -85,3 +85,18 @@ Template:
 - Confirm the onset rule and window (decision 6).
 - Relabelling from the block structure would recover ~11% of trials without using kinematics; not used (decision 3 drops them), but worth a sentence in Limitations.
 - Chewie cursor units (still open).
+
+## 2026-12-08 — Session loader `irp.data`
+**Step:** B3
+**What I did:** Approved decision 6 (onset rule, window [onset − 300, onset + 700] ms, 20 × 50 ms bins, ≤ 3 history bins). Added to `CLAUDE.md`: channels = electrodes present in every session of the monkey, matched by name; movement-period RMSE (onset → +500 ms) as a pre-specified sensitivity check. Wrote `src/irp/data.py` (`load_session` → `Session`) and `tests/test_data.py` (13 tests on synthetic xds-like HDF5 files with planted label shift, mislabelled block-first trials in a mirrored/scaled frame, bump/aborted trials, a time gap, shuffled channel columns).
+**Why:** One tested function that applies every cleaning decision, so all later steps use identical data.
+**What I found:**
+- All tests pass; mutation check: removing channel-name matching, the mislabel filter or the gap check each makes exactly its own test fail.
+- Session shapes (n trials, 3 history + 20 window bins, channels): Chewie 0927 `X (167, 23, 92)`, `V (167, 20, 2)`; Mihili 0203 `X (171, 23, 94)`, `V (171, 20, 2)`. `is_movement` = window bins 6–15 (0–500 ms). Load time ~0.6 s, ~1.5 MB per session.
+- Chewie 0927: 241 → 167 trials (50 not rewarded, 2 bump, 22 mislabelled). Mihili 0203: 245 → 171 (63 not rewarded, 9 without label because the next trial — where a +1-shifted label is stored — was aborted and holds NaN, 2 without valid onset).
+- Fewest trials per direction: Chewie 0927 has 15 at 90°; Mihili 0203 has 16 at 0°.
+**Decision:** `X` holds history + window bins, `V` and `is_movement` window bins only, so `model.py` can choose 0–3 history bins without reloading. Low-firing channel removal happens in `model.py` (fitted on source).
+**Evidence:** commit "data: add session loader irp.data with tests"; `src/irp/data.py`, `tests/test_data.py`
+**Thesis section affected:** Implementation (data pipeline, testing), Preprocessing (5.2)
+**Open questions:**
+- Budget grid: with 15–16 trials in the smallest direction of the source sessions (and only the first half of each target session as calibration pool), check feasibility of 64-trial × 2-direction cells in the audit.

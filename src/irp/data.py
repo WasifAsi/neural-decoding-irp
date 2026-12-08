@@ -1,0 +1,320 @@
+"""Load one centre-out session into onset-aligned, binned trials.
+
+Pipeline for one .mat file (all rules: CLAUDE.md "Data-cleaning decisions"):
+
+    read_behaviour ─► estimate_label_shift ─► flag_mislabelled ─► find_onsets
+          │              (−2..+2, R² > 0.5)     (> 33.75° off)      (20 % of peak)
+          ▼
+    trial filters ─► window inside trial, no time gap ─► cut + bin spikes / velocity ─► Session
+
+Shapes of a Session (n = kept trials, H = history bins, W = window bins, C = channels):
+
+    X            (n, H + W, C)   spike counts per 50 ms bin; first H bins are past-only history
+    V            (n, W, 2)       mean curs_v per bin (window bins only)
+    is_movement  (W,)            True for bins inside [onset, onset + 500 ms]
+    bin_start_ms (H + W,)        bin start relative to onset, e.g. −450, −400, …, 650
+"""
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import h5py
+import numpy as np
+
+N_DIRS = 8
+
+# Approved settings (CLAUDE.md decision 6)
+BIN_MS = 50
+PRE_MS = 300
+POST_MS = 700
+HIST_BINS = 3
+MOVE_MS = 500            # movement period for the sensitivity metric
+ONSET_FRAC = 0.20        # onset = last point below 20 % of peak speed, before the peak
+MIN_PEAK_FRAC = 0.30     # peak must be >= 30 % of the session median peak
+RT_MIN_MS, RT_MAX_MS = 100, 700
+SEARCH_MS = 1000         # peak searched in [go, go + 1 s]
+SHIFTS = range(-2, 3)
+MIN_SHIFT_R2 = 0.5
+MISLABEL_DEG = 33.75     # 1.5 × half the 45° spacing
+
+# Rows of xds.trial_info_table (header: number, startTime, endTime, result, tgtOnTime,
+# goCueTime, tgtID, tgtCorners, tgtDir, tgtCtr, bumpTime, ...)
+ROW_BUMP_TIME = 10
+
+
+class SessionExcluded(Exception):
+    """Raised when a session fails a whole-session check (e.g. no label shift fits)."""
+
+
+@dataclass
+class Session:
+    """Onset-aligned, binned trials of one session. See module docstring for shapes."""
+    name: str
+    monkey: str
+    date: str
+    X: np.ndarray
+    V: np.ndarray
+    direction: np.ndarray        # (n,) int 0..7, 0 = 0°, counter-clockwise
+    trial_id: np.ndarray         # (n,) index into the original trial arrays
+    go_time: np.ndarray          # (n,) s
+    onset_time: np.ndarray       # (n,) s
+    is_movement: np.ndarray      # (W,) bool
+    bin_start_ms: np.ndarray     # (H + W,)
+    n_hist: int
+    channels: list
+    info: dict = field(default_factory=dict)
+
+
+# ---------------------------------------------------------------- small helpers
+def to_str(ds) -> str:
+    """MATLAB char dataset (uint16 codes) -> str."""
+    return "".join(chr(c) for c in np.array(ds).ravel())
+
+
+def parse_name(path) -> tuple:
+    """'Chewie_20160927_001.mat' -> ('Chewie_20160927_001', 'Chewie', '2016-09-27')."""
+    stem = Path(path).stem
+    monkey, ymd = stem.split("_")[:2]
+    return stem, monkey, f"{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]}"
+
+
+def direction_index(rad) -> np.ndarray:
+    """Target direction in radians -> index 0..7 (nearest 45°). NaN -> -1."""
+    rad = np.asarray(rad, float)
+    deg = np.degrees(np.nan_to_num(rad))
+    idx = np.round(deg / (360 / N_DIRS)).astype(int) % N_DIRS
+    return np.where(np.isfinite(rad), idx, -1)
+
+
+def electrode_number(name: str) -> int:
+    """'elec78' -> 78 (for sorting)."""
+    digits = "".join(c for c in name if c.isdigit())
+    return int(digits) if digits else -1
+
+
+def find_discontinuities(t, dt, tol=1e-6) -> np.ndarray:
+    """Indices i where t[i+1] - t[i] is not one sample step (jump or gap)."""
+    return np.where(np.abs(np.diff(t) - dt) > tol)[0]
+
+
+# ---------------------------------------------------------------- channels
+def read_unit_names(path) -> list:
+    with h5py.File(path, "r") as f:
+        return [to_str(f[r]) for r in f["xds/unit_names"][()].ravel()]
+
+
+def common_channels(paths) -> list:
+    """Electrode names present in every given session, sorted by electrode number."""
+    sets = [set(read_unit_names(p)) for p in paths]
+    return sorted(set.intersection(*sets), key=electrode_number)
+
+
+def sibling_sessions(path) -> list:
+    """All sessions of the same monkey in the same folder."""
+    path = Path(path)
+    _, monkey, _ = parse_name(path)
+    return sorted(path.parent.glob(f"{monkey}_*.mat"))
+
+
+# ---------------------------------------------------------------- behaviour
+def read_behaviour(path) -> dict:
+    """Everything except spikes: 1 ms time, cursor, trial arrays, unit names."""
+    with h5py.File(path, "r") as f:
+        x = f["xds"]
+        table = x["trial_info_table"]
+        return dict(
+            t=x["time_frame"][0, :],
+            dt=float(x["bin_width"][0, 0]),
+            pos=x["curs_p"][()],
+            vel=x["curs_v"][()],
+            result=np.array(list(to_str(x["trial_result"]))),
+            start=x["trial_start_time"][0, :],
+            go=x["trial_gocue_time"][0, :],
+            end=x["trial_end_time"][0, :],
+            tdir=x["trial_target_dir"][0, :],
+            bump=np.array([np.array(f[r]).ravel()[0] for r in table[ROW_BUMP_TIME, :]]),
+            unit_names=[to_str(f[r]) for r in x["unit_names"][()].ravel()],
+        )
+
+
+def reach_displacements(t, pos, go, search_ms=SEARCH_MS) -> np.ndarray:
+    """(n, 2) displacement from the go-cue position to the farthest point within search_ms."""
+    dt = t[1] - t[0]
+    n = int(round(search_ms / 1000 / dt))
+    out = np.full((len(go), 2), np.nan)
+    for i, s in enumerate(np.searchsorted(t, go)):
+        seg = pos[:, s:s + n] - pos[:, s:s + 1]
+        if seg.shape[1]:
+            out[i] = seg[:, np.argmax(np.hypot(*seg))]
+    return out
+
+
+def fit_frame_map(direction, disp) -> tuple:
+    """Least-squares 2x2 map A with disp ≈ A @ unit_target. Returns (A, R²).
+
+    Handles each monkey's cursor frame (Chewie: mirrored, rotated, scaled)."""
+    ang = direction * 2 * np.pi / N_DIRS
+    u = np.column_stack([np.cos(ang), np.sin(ang)])
+    A_T, *_ = np.linalg.lstsq(u, disp, rcond=None)
+    resid = disp - u @ A_T
+    r2 = 1 - (resid ** 2).sum() / ((disp - disp.mean(0)) ** 2).sum()
+    return A_T.T, float(r2)
+
+
+def shifted_labels(tdir, shift) -> np.ndarray:
+    """Direction index of trial i taken from tdir[i + shift]; -1 if out of range or NaN."""
+    n = len(tdir)
+    src = np.arange(n) + shift
+    ok = (src >= 0) & (src < n)
+    lab = np.full(n, -1)
+    lab[ok] = direction_index(tdir[src[ok]])
+    return lab
+
+
+def estimate_label_shift(tdir, disp, base) -> tuple:
+    """Best shift in SHIFTS and the R² of every shift, using trials in `base`."""
+    r2 = {}
+    for s in SHIFTS:
+        lab = shifted_labels(tdir, s)
+        m = base & (lab >= 0) & np.isfinite(disp[:, 0])
+        r2[s] = fit_frame_map(lab[m], disp[m])[1] if m.sum() >= 2 * N_DIRS else -np.inf
+    best = max(r2, key=r2.get)
+    return best, r2
+
+
+def flag_mislabelled(direction, disp) -> np.ndarray:
+    """True where the reach, mapped into the target frame, is > MISLABEL_DEG from its label.
+    The map is fitted on all trials, then refitted on the agreeing ones."""
+    good = np.ones(len(direction), bool)
+    for _ in range(2):
+        A, _r2 = fit_frame_map(direction[good], disp[good])
+        mapped = disp @ np.linalg.inv(A).T
+        ang = np.arctan2(mapped[:, 1], mapped[:, 0])
+        err = np.angle(np.exp(1j * (ang - direction * 2 * np.pi / N_DIRS)))
+        good = np.abs(np.degrees(err)) <= MISLABEL_DEG
+    return ~good
+
+
+def find_onsets(t, vel, go) -> tuple:
+    """Movement onset (s) and peak speed per trial; NaN where not found.
+
+    peak  = max speed in [go, go + SEARCH_MS]
+    onset = last time before the peak where speed < ONSET_FRAC * peak"""
+    dt = t[1] - t[0]
+    n = int(round(SEARCH_MS / 1000 / dt))
+    speed = np.hypot(*vel)
+    onset = np.full(len(go), np.nan)
+    peak = np.full(len(go), np.nan)
+    for i, s in enumerate(np.searchsorted(t, go)):
+        seg = speed[s:s + n]
+        if seg.size < n:
+            continue
+        p = int(np.argmax(seg))
+        below = np.where(seg[:p] < ONSET_FRAC * seg[p])[0]
+        if below.size:
+            onset[i] = t[s + below[-1] + 1]
+            peak[i] = seg[p]
+    return onset, peak
+
+
+# ---------------------------------------------------------------- main entry
+def load_session(path, channels="common", bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=POST_MS,
+                 hist_bins=HIST_BINS) -> Session:
+    """Load one session as onset-aligned binned trials.
+
+    channels: "common" = electrodes present in every session of this monkey in the same
+              folder (by name), or an explicit list of electrode names.
+    Raises SessionExcluded if no label shift reaches R² > MIN_SHIFT_R2."""
+    path = Path(path)
+    name, monkey, date = parse_name(path)
+    if channels == "common":
+        channels = common_channels(sibling_sessions(path))
+    channels = list(channels)
+
+    b = read_behaviour(path)
+    t, dt = b["t"], b["dt"]
+    step = int(round(bin_ms / 1000 / dt))
+    if not np.isclose(step * dt, bin_ms / 1000):
+        raise ValueError(f"bin_ms={bin_ms} is not a multiple of the {dt * 1000:g} ms sample")
+    if pre_ms % bin_ms or post_ms % bin_ms:
+        raise ValueError("pre_ms and post_ms must be multiples of bin_ms")
+    missing = [c for c in channels if c not in b["unit_names"]]
+    if missing:
+        raise KeyError(f"{name}: channels not in file: {missing}")
+    col = np.array([b["unit_names"].index(c) for c in channels])
+
+    n_all = len(b["result"])
+    info = dict(n_trials=n_all)
+
+    # 1. rewarded, with a go cue, not a bump trial
+    rewarded = (b["result"] == "R") & np.isfinite(b["go"])
+    base = rewarded & np.isnan(b["bump"])
+    info["dropped_not_rewarded"] = int((~rewarded).sum())
+    info["dropped_bump"] = int((rewarded & ~base).sum())
+
+    # 2. label shift
+    disp = reach_displacements(t, b["pos"], b["go"])
+    shift, r2 = estimate_label_shift(b["tdir"], disp, base)
+    info["label_shift"], info["label_shift_r2"] = int(shift), round(r2[shift], 4)
+    info["label_shift_r2_all"] = {int(k): round(v, 4) for k, v in r2.items()}
+    if r2[shift] <= MIN_SHIFT_R2:
+        raise SessionExcluded(f"{name}: best label shift {shift:+d} has R² {r2[shift]:.2f} <= {MIN_SHIFT_R2}")
+    direction = shifted_labels(b["tdir"], shift)
+    keep = base & (direction >= 0)
+    info["dropped_no_label"] = int((base & (direction < 0)).sum())
+
+    # 3. mislabelled trials (reach disagrees with label)
+    idx = np.where(keep & np.isfinite(disp[:, 0]))[0]
+    bad = np.zeros(n_all, bool)
+    bad[idx] = flag_mislabelled(direction[idx], disp[idx])
+    info["dropped_mislabelled"] = int((keep & bad).sum())
+    keep &= ~bad
+
+    # 4. movement onset (median peak over all rewarded non-bump trials)
+    onset, peak = find_onsets(t, b["vel"], b["go"])
+    rt_ms = (onset - b["go"]) * 1000
+    valid = (np.isfinite(onset) & (peak >= MIN_PEAK_FRAC * np.nanmedian(peak[base]))
+             & (rt_ms >= RT_MIN_MS) & (rt_ms <= RT_MAX_MS))
+    info["dropped_no_onset"] = int((keep & ~valid).sum())
+    keep &= valid
+
+    # 5. window (with history) inside the trial, and no time discontinuity inside it
+    n_hist, n_win = hist_bins, (pre_ms + post_ms) // bin_ms
+    lead = n_hist * step + pre_ms * step // bin_ms           # samples before onset
+    length = (n_hist + n_win) * step
+    s0 = np.searchsorted(t, np.nan_to_num(onset)) - lead
+    w_start = t[np.clip(s0, 0, len(t) - 1)]
+    w_end = w_start + length * dt
+    inside = (s0 >= 0) & (s0 + length <= len(t)) & (w_start >= b["start"]) & (w_end <= b["end"])
+    info["dropped_window_outside_trial"] = int((keep & ~inside).sum())
+    keep &= inside
+    gaps = find_discontinuities(t, dt)
+    info["n_time_discontinuities"] = int(len(gaps))
+    spans_gap = np.array([np.any((gaps >= s) & (gaps < s + length - 1)) for s in s0])
+    info["dropped_time_gap"] = int((keep & spans_gap).sum())
+    keep &= ~spans_gap
+
+    # 6. cut and bin
+    ids = np.where(keep)[0]
+    n_bins = n_hist + n_win
+    X = np.zeros((len(ids), n_bins, len(channels)), np.float32)
+    V = np.zeros((len(ids), n_win, 2), np.float32)
+    with h5py.File(path, "r") as f:
+        spikes = f["xds/spike_counts"]
+        for k, i in enumerate(ids):
+            a = s0[i]
+            raw = spikes[:, a:a + length][col]                         # (C, length)
+            X[k] = raw.reshape(len(channels), n_bins, step).sum(-1).T
+            v = b["vel"][:, a + n_hist * step:a + length]               # window only
+            V[k] = v.reshape(2, n_win, step).mean(-1).T
+
+    bin_start_ms = np.arange(-(n_hist * bin_ms + pre_ms), post_ms, bin_ms)
+    win_start = bin_start_ms[n_hist:]
+    is_movement = (win_start >= 0) & (win_start + bin_ms <= MOVE_MS)
+
+    info.update(n_kept=len(ids), bin_ms=bin_ms, pre_ms=pre_ms, post_ms=post_ms,
+                n_channels=len(channels),
+                trials_per_direction=np.bincount(direction[ids], minlength=N_DIRS).tolist())
+    return Session(name=name, monkey=monkey, date=date, X=X, V=V,
+                   direction=direction[ids], trial_id=ids, go_time=b["go"][ids],
+                   onset_time=onset[ids], is_movement=is_movement, bin_start_ms=bin_start_ms,
+                   n_hist=n_hist, channels=channels, info=info)
