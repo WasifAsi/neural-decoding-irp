@@ -266,3 +266,17 @@ Template:
 **Open questions:**
 - Budget grid choice (options A–D in the earlier audit entry still apply; the per-direction grid up to 6 per direction is now fully feasible).
 - Mihili 02-11 alone limits 8-per-direction cells for Mihili: keep it, or allow cells that fail in one session?
+
+## 2026-12-15 — Proposed plan update: neural analyses before the decoder (pending approval)
+**Step:** planning (between B3 and B4)
+**What I did:** Wrote a proposed update to the build order and a document for my mentor explaining it (`Neural_Movement_Decoding\Claude outputs\IRP_Plan_Update_for_Mentor.pdf`, outside the repo). The repo copy of the plan is `docs/plan_update_2026-12-15.md`.
+**Why:** The current plan can show *that* adaptation harms omitted directions. Analysing the neural activity itself (population coverage, tuning drift, potent/null drift) could also show *why*, which would make the NER 2027 paper stronger. The thesis title, RQ1–RQ4 and cleaning rules stay the same.
+**What I found:** no new results (planning only). The design reuses the B3 loader; all three analyses need only trial-averaged trajectories per direction, so one shared helper (`trajectories.py`) is proposed.
+**Decision:** none yet. The proposal is pending the mentor's and supervisor's answer. Until then the build order in `CLAUDE.md` stays active. If approved: phases 0–8 in `docs/plan_update_2026-12-15.md`; checkpoint Gate N (split-half reliability of the coverage score on one development day); fallback to the previous order if Gate N fails.
+**Evidence:** `docs/plan_update_2026-12-15.md`; mentor PDF (outside repo)
+**Thesis section affected:** none yet (possibly a short neural-analysis section in Results/Discussion, to be agreed with the supervisor)
+**Open questions:**
+- Budget grid (proposal {1, 2, 4, 6} per direction × {2, 4, 8} directions).
+- Is it OK for the paper to lead with the neural question while the thesis stays unchanged?
+- NER co-author rule: who qualifies as the reviewing co-author?
+- B4 (Gate A) after the paper, or before the decoder work?

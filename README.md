@@ -19,6 +19,8 @@ A velocity decoder trained on one day's motor-cortex recording loses accuracy on
 | B5 Core pipeline (model, adapters, score, restriction) | Not started |
 | B6 Experiments (RQ1–RQ4, Mihili replication) | Not started |
 
+**Proposed (pending approval, 2026-12-15):** add three neural analyses (population coverage, tuning drift, potent/null drift) before the decoder work, with a checkpoint (Gate N) and a fallback to the order above. See [docs/plan_update_2026-12-15.md](docs/plan_update_2026-12-15.md).
+
 ## Data
 
 Public macaque motor-cortex centre-out reaching recordings (Miller lab; Ma et al. 2023, Dryad):

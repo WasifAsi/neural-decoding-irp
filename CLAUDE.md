@@ -52,6 +52,11 @@ FROZEN.md        dated, frozen hyperparameters and tests (Step 17)
 requirements-dev.txt  dev tools (ruff)
 ```
 
+## Proposed plan update (2026-12-15) — PENDING APPROVAL
+- **Not active yet.** Until `docs/plan_update_2026-12-15.md` says "Approved (date)", follow the build order below and do **not** start any of the new modules.
+- What it proposes: same data, cleaning rules, title and RQ1–RQ4. The NER 2027 paper adds three neural analyses before the decoder work: **A** population coverage (`coverage.py`), **B** tuning drift (`tuning.py`), **C** potent/null drift (in `drift.py`), sharing one helper (`trajectories.py`). Checkpoint **Gate N** = split-half reliability of the coverage score on one development day; if it fails, go back to the build order below. B4 (simulation, Gate A) would move after the paper.
+- Full order, fallback and open questions: `docs/plan_update_2026-12-15.md`.
+
 ## Build order (do not skip ahead)
 Rule: **make the simple linear/regression pipeline work completely before any deep learning.**
 
@@ -99,4 +104,5 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] `src/irp/data.py` + `tests/test_data.py` (13 tests pass); `scripts/run_audit.py` → `results/audit/` (audit, budget feasibility, session roles)
 - [x] B3 cleanup pass: checks moved to `scripts/checks/` and import from `irp.data`; ruff added; README updated
 - [x] Label source switched to `tgtID` + reach check (decisions 2–3); audit re-run with the new loader (research log, "Audit re-run with tgtID labels")
-- [ ] **Now:** Wasif + supervisor decide the budget grid (new feasibility tables in the research log); then write it and the session split into CLAUDE.md and merge `feat/data-audit` (options in `docs/research_log.md`, 2026-12-08 audit entry); then write it and the session split into CLAUDE.md and merge `feat/data-audit`
+- [ ] **Now:** Wasif + mentor/supervisor decide the budget grid (options in `docs/research_log.md`, 2026-12-08 audit entries; proposal: {1, 2, 4, 6} trials per direction × {2, 4, 8} directions); then write it and the session split into CLAUDE.md and merge `feat/data-audit`
+- [ ] **Pending approval:** proposed plan update of 2026-12-15 — see "Proposed plan update" above and `docs/plan_update_2026-12-15.md`
