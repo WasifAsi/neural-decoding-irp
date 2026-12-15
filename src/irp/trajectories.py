@@ -12,6 +12,7 @@ No fitted steps here (no standardising, no channel dropping): those are learned 
 source session and live in model.py.
 """
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 from irp.data import N_DIRS
 
@@ -27,12 +28,20 @@ def chronological_halves(n) -> tuple:
     return idx[: n // 2], idx[n // 2:]
 
 
-def window_rates(session, transform="sqrt") -> np.ndarray:
-    """(n, W, C) window bins only (first session.n_hist history bins dropped), sqrt of counts."""
+def window_rates(session, transform="sqrt", smooth_sd_bins=None) -> np.ndarray:
+    """(n, W, C) window bins only (first session.n_hist history bins dropped), sqrt of counts.
+
+    smooth_sd_bins: if given, Gaussian smoothing along time (SD in bins; scipy gaussian_filter1d,
+    mode "reflect", truncate 4 SD) over ALL H + W bins (history included), before the history bins
+    are dropped. Used by the coverage analysis (Gate N rule v2), not by the decoder."""
     if transform not in TRANSFORMS:
         raise ValueError(f"transform must be one of {TRANSFORMS}, got {transform!r}")
-    R = session.X[:, session.n_hist:].astype(np.float64)
-    return np.sqrt(R) if transform == "sqrt" else R
+    R = session.X.astype(np.float64)
+    if transform == "sqrt":
+        R = np.sqrt(R)
+    if smooth_sd_bins:
+        R = gaussian_filter1d(R, sigma=smooth_sd_bins, axis=1, mode="reflect", truncate=4.0)
+    return R[:, session.n_hist:]
 
 
 def _trials(session, trials) -> np.ndarray:
@@ -80,7 +89,8 @@ def _means(R, groups) -> np.ndarray:
     return np.stack([R[g].mean(0) for g in groups])
 
 
-def direction_means(session, trials=None, n_per_dir=None, seed=0, transform="sqrt") -> tuple:
+def direction_means(session, trials=None, n_per_dir=None, seed=0, transform="sqrt",
+                    smooth_sd_bins=None) -> tuple:
     """(M, counts): mean trajectory per direction, M (8, W, C), counts (8,).
 
     trials: optional index array (e.g. the calibration half from chronological_halves).
@@ -93,16 +103,17 @@ def direction_means(session, trials=None, n_per_dir=None, seed=0, transform="sqr
             _check_count(d, len(g), 1)
     else:
         groups = balanced_indices(session.direction, trials, n_per_dir, seed)
-    R = window_rates(session, transform)
+    R = window_rates(session, transform, smooth_sd_bins)
     return _means(R, groups), np.array([len(g) for g in groups])
 
 
-def split_half_means(session, trials=None, seed=0, transform="sqrt", n_per_dir=None) -> tuple:
+def split_half_means(session, trials=None, seed=0, transform="sqrt", n_per_dir=None,
+                     smooth_sd_bins=None) -> tuple:
     """(M1, M2, counts): direction means from two disjoint random halves of each direction's trials.
 
     M1, M2 (8, W, C); counts (8,) = trials per half for each direction (all equal to n_per_dir if
     given). For the Gate N split-half reliability check."""
     trials = _trials(session, trials)
     h1, h2 = split_half_indices(session.direction, trials, seed, n_per_dir)
-    R = window_rates(session, transform)
+    R = window_rates(session, transform, smooth_sd_bins)
     return _means(R, h1), _means(R, h2), np.array([len(g) for g in h1])

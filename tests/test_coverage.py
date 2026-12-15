@@ -116,3 +116,8 @@ def test_gate_n_session_rule():
     assert cv.gate_n_session_passes([0.5, 0.6, 0.4], [0.75, 0.875, 0.5])          # medians 0.5, 0.75
     assert not cv.gate_n_session_passes([0.49, 0.9, 0.1], [1.0, 1.0, 1.0])        # rho median 0.49
     assert not cv.gate_n_session_passes([0.9, 0.9, 0.9], [0.625, 0.625, 1.0])     # 5/8 < 0.75
+
+
+def test_gate_n_v2_is_v1_plus_smoothing_only():
+    assert cv.GATE_N_RULES["v1"] is cv.GATE_N
+    assert cv.GATE_N_V2 == dict(cv.GATE_N, smooth_sd_bins=2)

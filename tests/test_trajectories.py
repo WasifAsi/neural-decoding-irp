@@ -134,3 +134,17 @@ def test_split_halves_balanced_n_per_dir():
     assert np.array_equal(counts, np.ones(8)) and M1.shape == (8, W, C)
     with pytest.raises(ValueError, match="need 8"):           # direction 0 has 3 trials < 2 * 4
         tr.split_half_means(s, n_per_dir=4)
+
+
+def test_window_rates_smoothing_uses_history_then_drops_it():
+    s = fake_session()
+    s.X[:] = 0
+    s.X[:, :H] = 4.0                                          # activity only in the history bins
+    raw = tr.window_rates(s)
+    sm = tr.window_rates(s, smooth_sd_bins=2)
+    assert raw.shape == sm.shape == (len(s.direction), W, C)
+    assert np.all(raw == 0)
+    assert np.all(sm[:, 0] > 0) and np.all(sm[:, 0] > sm[:, 5])  # history leaks into the first window bins
+    const = fake_session()
+    const.X[:] = 9.0
+    assert np.allclose(tr.window_rates(const, smooth_sd_bins=2), 3.0)   # smoothing keeps a constant

@@ -21,8 +21,11 @@ from irp.data import N_DIRS
 
 REL_EPS = 1e-6      # omitted trajectory smaller than this × the mean calibration size -> flagged (NaN)
 
-# Gate N rule v1 (research log 2026-12-15, approved and committed c1803f1 before any reliability)
+# Gate N rule v1 (research log 2026-12-15, approved and committed c1803f1 before any reliability): FAIL 3/5
 GATE_N = dict(k=6, n_splits=100, rho_min=0.5, sign_min=0.75, sessions_min=4)
+# Gate N rule v2 (research log "Gate N rule v2"): v1 + Gaussian smoothing of sqrt counts, SD 100 ms = 2 bins
+GATE_N_V2 = dict(GATE_N, smooth_sd_bins=2)
+GATE_N_RULES = {"v1": GATE_N, "v2": GATE_N_V2}
 K_SENSITIVITY = (2, 4, 8)          # reported only; cannot turn a FAIL into a PASS
 
 

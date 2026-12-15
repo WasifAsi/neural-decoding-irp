@@ -1,6 +1,7 @@
 """Phase 2 (analysis A): coverage pilot and Gate N on the Chewie development sessions.
 
-Rule: research log "Gate N rule v1" (approved, committed c1803f1 before any reliability) = irp.coverage.GATE_N.
+Rules: research log "Gate N rule v1" (committed c1803f1; FAIL) and "Gate N rule v2" (v1 + Gaussian
+smoothing, SD 2 bins) = irp.coverage.GATE_N_RULES. Choose with --rule (default v1).
 For each development session, 100 random balanced split-halves (seeds 0..99): in each half,
 D(d) = coverage(A) − coverage(B) for the 8 omitted directions; per split, Spearman rho(D1, D2) and
 sign agreement. Decision uses k = 6 only; k = 2, 4, 8 are sensitivity. Chance reference: D2
@@ -8,7 +9,8 @@ shuffled across directions (reported, not part of the rule).
 
 Usage:
     python scripts/run_coverage_pilot.py --session Chewie_20160928_001   # pilot of the code, prints only
-    python scripts/run_coverage_pilot.py                                  # all 5 development sessions -> Gate N
+    python scripts/run_coverage_pilot.py                                  # all 5 development sessions -> Gate N v1
+    python scripts/run_coverage_pilot.py --rule v2                        # rule v2 -> results/coverage_pilot_v2/
 
 Writes (all sessions run) to results/coverage_pilot/:
     D_values.csv          session, k, split, half, omitted direction, coverage A, coverage B, D
@@ -35,7 +37,8 @@ from irp.paths import REPO_ROOT, load_paths
 from irp.trajectories import direction_means, split_half_means
 
 MONKEY = "Chewie"
-K_ALL = (cv.GATE_N["k"],) + cv.K_SENSITIVITY
+RULE, RULE_NAME = cv.GATE_N, "v1"  # set from --rule in main()
+K_ALL = (RULE["k"],) + cv.K_SENSITIVITY
 COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 BLUE, ORANGE, TEXT, MUTED, GRID = "#257de0", "#f47230", "#1f1f1f", "#6b6b6b", "#e6e6e6"
 
@@ -66,12 +69,13 @@ def run_session(name, root):
     s = data.load_session(next(root.rglob(f"{name}.mat")))
     n_half = int(np.bincount(s.direction, minlength=8).min() // 2)
     meta = dict(session=name, date=s.date)
-    M_full, _ = direction_means(s, n_per_dir=2 * n_half, seed=0)
+    sm = RULE.get("smooth_sd_bins")
+    M_full, _ = direction_means(s, n_per_dir=2 * n_half, seed=0, smooth_sd_bins=sm)
     full = [r for k in K_ALL for r in coverage_rows(M_full, k, **meta)]
     D_rows, split_rows = [], []
     rng = np.random.default_rng(12345)                              # chance reference only
-    for seed in range(cv.GATE_N["n_splits"]):
-        M1, M2, _ = split_half_means(s, seed=seed, n_per_dir=n_half)
+    for seed in range(RULE["n_splits"]):
+        M1, M2, _ = split_half_means(s, seed=seed, n_per_dir=n_half, smooth_sd_bins=sm)
         perm = rng.permutation(8)
         for k in K_ALL:
             r1 = coverage_rows(M1, k, **meta, split=seed, half=1)
@@ -95,14 +99,14 @@ def summarise(splits, n_halves):
             sign_q75=g.sign_agree.quantile(.75),
             rho_chance_median=g.rho_chance.median(), sign_chance_median=g.sign_agree_chance.median(),
             n_nan_splits=int(g.rho.isna().sum()), min_directions_used=int(g.n_used.min()),
-            passes=cv.gate_n_session_passes(g.rho, g.sign_agree),
-            decides_gate=(k == cv.GATE_N["k"])))
+            passes=cv.gate_n_session_passes(g.rho, g.sign_agree, RULE),
+            decides_gate=(k == RULE["k"])))
     return pd.DataFrame(rows).sort_values(["k", "date"])
 
 
 def plot_scatter(Dv, out_path):
     """D in half 1 vs half 2 at k = 6: one panel per session, 100 splits × 8 directions."""
-    k = cv.GATE_N["k"]
+    k = RULE["k"]
     d6 = Dv[Dv.k == k].pivot_table(index=["date", "split", "omitted"], columns="half", values="D").reset_index()
     dates = sorted(d6.date.unique())
     lim = np.nanmax(np.abs(d6[[1, 2]].to_numpy())) * 1.05
@@ -126,7 +130,7 @@ def plot_scatter(Dv, out_path):
     np.atleast_1d(axes)[0].set_ylabel("D, half 2", color=TEXT)
     np.atleast_1d(axes)[-1].legend(frameon=False, fontsize=7, title="omitted", title_fontsize=7,
                                    loc="center left", bbox_to_anchor=(1.0, 0.5))
-    fig.suptitle(f"Coverage difference D = coverage(A) − coverage(B), k = {k}: half 1 vs half 2 "
+    fig.suptitle(f"Gate N {RULE_NAME}: coverage difference D = coverage(A) − coverage(B), k = {k}: half 1 vs half 2 "
                  "(small dots: 100 splits; large dots: mean per direction)", fontsize=9, color=TEXT)
     fig.tight_layout()
     fig.savefig(out_path, dpi=130)
@@ -134,14 +138,14 @@ def plot_scatter(Dv, out_path):
 
 
 def plot_reliability(splits, summary, out_path):
-    k = cv.GATE_N["k"]
+    k = RULE["k"]
     sp = splits[splits.k == k]
     sm = summary[summary.k == k].set_index("date")
     dates = sorted(sp.date.unique())
     x = np.arange(len(dates))
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.2))
-    for ax, col, chance, thr, lab in ((axes[0], "rho", "rho_chance", cv.GATE_N["rho_min"], "Spearman ρ(D half 1, D half 2)"),
-                                      (axes[1], "sign_agree", "sign_agree_chance", cv.GATE_N["sign_min"],
+    for ax, col, chance, thr, lab in ((axes[0], "rho", "rho_chance", RULE["rho_min"], "Spearman ρ(D half 1, D half 2)"),
+                                      (axes[1], "sign_agree", "sign_agree_chance", RULE["sign_min"],
                                        "share of directions with the same sign of D")):
         vals = [sp[sp.date == d][col].dropna() for d in dates]
         nulls = [sp[sp.date == d][chance].dropna() for d in dates]
@@ -163,9 +167,9 @@ def plot_reliability(splits, summary, out_path):
     axes[0].plot([], [], "o", ms=7, color=MUTED, mfc="white", mew=1.5, label="chance: half 2 shuffled")
     axes[0].legend(frameon=False, fontsize=8, loc="lower left")
     n_pass = int(sm.passes.sum())
-    verdict = "PASS" if n_pass >= cv.GATE_N["sessions_min"] else "FAIL"
-    fig.suptitle(f"Gate N (k = {k}, 100 split-halves per session): {n_pass} of {len(dates)} sessions pass "
-                 f"(need {cv.GATE_N['sessions_min']}) → {verdict}", fontsize=10, color=TEXT)
+    verdict = "PASS" if n_pass >= RULE["sessions_min"] else "FAIL"
+    fig.suptitle(f"Gate N {RULE_NAME} (k = {k}, 100 split-halves per session): {n_pass} of {len(dates)} sessions pass "
+                 f"(need {RULE['sessions_min']}) → {verdict}", fontsize=10, color=TEXT)
     fig.tight_layout()
     fig.savefig(out_path, dpi=130)
     plt.close(fig)
@@ -174,7 +178,12 @@ def plot_reliability(splits, summary, out_path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--session", help="run one development session only (prints, writes nothing)")
+    ap.add_argument("--rule", choices=sorted(cv.GATE_N_RULES), default="v1", help="Gate N rule version")
     args = ap.parse_args()
+    global RULE, RULE_NAME
+    RULE, RULE_NAME = cv.GATE_N_RULES[args.rule], args.rule
+    tag = "" if args.rule == "v1" else f"_{args.rule}"
+    print(f"Gate N rule {args.rule}: {RULE}")
     paths = load_paths()
     names = [args.session] if args.session else sessions.development(MONKEY)
     warnings.simplefilter("always", RuntimeWarning)
@@ -188,14 +197,14 @@ def main():
         split_rows += sp
         full_rows += fu
         n_halves[name] = n
-        print(f"{name}: {n} trials per direction per half, {cv.GATE_N['n_splits']} splits, "
+        print(f"{name}: {n} trials per direction per half, {RULE['n_splits']} splits, "
               f"flagged (NaN) coverages: {n_flag}")
     Dv, splits = pd.DataFrame(D_rows), pd.DataFrame(split_rows)
     summary = summarise(splits, n_halves)
 
     cols = ["date", "k", "n_per_dir_per_half", "rho_median", "rho_q25", "rho_q75", "sign_median",
             "rho_chance_median", "sign_chance_median", "n_nan_splits", "passes"]
-    k = cv.GATE_N["k"]
+    k = RULE["k"]
     print(f"\nDecision (k = {k}):")
     print(summary[summary.k == k][cols].round(3).to_string(index=False))
     print("\nSensitivity only (cannot change a FAIL into a PASS):")
@@ -205,22 +214,22 @@ def main():
         return
 
     n_pass = int(summary[summary.k == k].passes.sum())
-    verdict = "PASS" if n_pass >= cv.GATE_N["sessions_min"] else "FAIL"
-    out = paths["results_root"] / "coverage_pilot"
+    verdict = "PASS" if n_pass >= RULE["sessions_min"] else "FAIL"
+    out = paths["results_root"] / f"coverage_pilot{tag}"
     out.mkdir(parents=True, exist_ok=True)
     Dv.to_csv(out / "D_values.csv", index=False)
     pd.DataFrame(full_rows).to_csv(out / "D_full.csv", index=False)
     splits.to_csv(out / "splits.csv", index=False)
     summary.to_csv(out / "session_summary.csv", index=False)
     (out / "gate_n.txt").write_text(
-        f"Gate N rule v1 {cv.GATE_N}\nsessions passing at k = {k}: {n_pass} of {len(names)}\n"
+        f"Gate N rule {args.rule} {RULE}\nsessions passing at k = {k}: {n_pass} of {len(names)}\n"
         f"GATE N: {verdict}\n", encoding="utf-8")
-    figs = [out / "coverage_D_half1_vs_half2.png", out / "coverage_reliability_per_session.png"]
+    figs = [out / f"coverage_D_half1_vs_half2{tag}.png", out / f"coverage_reliability_per_session{tag}.png"]
     plot_scatter(Dv, figs[0])
     plot_reliability(splits, summary, figs[1])
     for f in figs:
         shutil.copy(f, REPO_ROOT / "docs" / "figures" / f.name)
-    print(f"\nSessions passing at k = {k}: {n_pass} of {len(names)} (need {cv.GATE_N['sessions_min']})")
+    print(f"\nSessions passing at k = {k}: {n_pass} of {len(names)} (need {RULE['sessions_min']})")
     print(f"GATE N: {verdict}")
     print(f"Wrote {out}; figures copied to docs/figures/")
 

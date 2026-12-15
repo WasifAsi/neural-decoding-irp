@@ -424,3 +424,17 @@ Template:
 **Open questions:**
 - Fallback now, or one diagnostic check (rule point 9)? A natural candidate, given the figure: judge sign agreement only on directions whose full-session |D| is clearly non-zero (near-ties have no meaningful sign). This would be rule v2 and reported alongside v1.
 - D pattern per direction differs between sessions (e.g. 90° near 0 on 09-28/09-29 but positive later); relevant for phase 3 only if continued.
+
+## 2026-12-15 — Gate N rule v2 (the one diagnostic check allowed by v1 point 9) — APPROVED, written before running
+**Step:** plan update phase 2 (`feat/coverage`)
+**What I did:** Wrote rule v2 after the v1 FAIL (entry above, unchanged) and before computing anything under v2. Code: optional `smooth_sd_bins` in `irp.trajectories.window_rates` (also passed through `direction_means` and `split_half_means`; default `None` = no smoothing, unchanged behaviour); `irp.coverage.GATE_N_V2`; `scripts/run_coverage_pilot.py --rule v2` → `results/coverage_pilot_v2/`. Re-ran v1 with the new code: all v1 CSVs and `gate_n.txt` byte-identical (figures differ only in the new "v1" label in the title).
+**Why:** Wasif chose the one diagnostic check allowed by v1 point 9. Smoothing was chosen, **not** excluding near-tie directions: that exclusion would change the test after seeing which directions failed. Smoothing is a standard preprocessing step for trajectory analyses (Ma et al. 2023 / dataset README use a Gaussian with SD 100 ms) and does not depend on which directions or sessions failed.
+**Rule v2 = rule v1 with one change:**
+- **Smoothing:** Gaussian smoothing along time, SD **100 ms = 2 bins** (`scipy.ndimage.gaussian_filter1d`, mode "reflect", truncate 4 SD), applied to the binned **√counts over all 23 bins including the 3 history bins**, then the history bins are dropped (20 window bins remain). Coverage analysis only; the decoder is not affected.
+- **Unchanged from v1:** Chewie development sessions 09-28, 09-29, 09-30, 10-06, 10-07; all kept trials; balanced halves with 11, 11, 11, 11, 8 trials per direction per half; split seeds 0–99; chance reference with the same seed; **k = 6** (not re-chosen); session passes if median ρ ≥ **0.5** AND median sign agreement ≥ **0.75**; Gate N passes if ≥ **4 of 5** sessions pass; other k (2, 4, 8) are sensitivity only and cannot turn a FAIL into a PASS; NaN handling as in v1.
+- **If v2 fails, the fallback is taken with no further checks:** skip phase 3, continue with `calib.py`; the paper stays decoder-led.
+- **Reporting:** v1 (FAIL, 3 of 5) and v2 are both reported, whatever v2 gives.
+**Decision:** approved by Wasif on 2026-12-15; committed before running v2.
+**Evidence:** `src/irp/trajectories.py` (`smooth_sd_bins`), `src/irp/coverage.py` (`GATE_N_V2`), tests; this entry
+**Thesis section affected:** Methodology (analysis A, Gate N v1 → v2)
+**Open questions:** none until v2 has run.
