@@ -1,0 +1,303 @@
+# Research log
+
+One entry per working session or finished step. Newest at the bottom.
+Each entry answers: **What did I do? Why? What did I find? What did I decide? Where is the evidence?**
+Use this when writing the thesis (Data, Implementation, Results chapters) and preparing the viva.
+
+Template:
+```
+## YYYY-MM-DD — short title
+**Step:** (from master plan, e.g. B3)
+**What I did:**
+**Why:**
+**What I found:** (numbers!)
+**Decision:** (and the reason)
+**Evidence:** commit hash, script, figure/CSV path
+**Thesis section affected:**
+**Open questions:**
+```
+
+---
+
+## 2026-12-08 — Project setup
+**Step:** B0
+**What I did:** Created private GitHub repo `WasifAsi/neural-decoding-irp`, cloned to Desktop, set up Python 3.11 `.venv`, installed requirements, `pip install -e .`, first test passes.
+**Why:** Keep code versioned and separate from reports and the 1.4 GB dataset (data stays in `Neural_Movement_Decoding\dataset`, never in git).
+**Evidence:** commit `a0b74a4`
+**Thesis section affected:** Implementation (environment, reproducibility)
+
+## 2026-12-08 — Look inside the data files
+**Step:** B3
+**What I did:** Ran `scripts/inspect_mat.py` on Chewie 2016-09-27 and Mihili 2014-02-03.
+**What I found:**
+- Files are MATLAB v7.3 (HDF5); one struct `xds`; all signals at 1 ms bins.
+- Chewie 96 channels, Mihili 95; ~241–245 trials per session; rewarded per direction 20–27 (Chewie), 19–25 (Mihili).
+- No hand velocity field — only cursor `curs_p` / `curs_v`.
+- Target direction stored in radians.
+**Evidence:** commit `33677f4` (`scripts/inspect_mat.py`, `CLAUDE.md`)
+**Thesis section affected:** Data (4.1, Table 3)
+
+## 2026-12-08 — Reach sanity check (all 23 sessions)
+**Step:** B3
+**What I did:** `scripts/plot_reaches.py` — plotted cursor path go cue → +1 s per trial coloured by stored target; fitted scale/rotation/flip; tested label shifts −2..+2.
+**Why:** Cursor did not obviously match targets; a wrong velocity signal or wrong labels would invalidate every later result.
+**What I found:**
+- All 23 sessions make a clean "star" → movement data usable.
+- Chewie (all 12): scale 0.032–0.035 of 8 cm, rotated ~131–134°, mirrored, identical across sessions. Units unknown (not in `meta` or dataset README).
+- Mihili 0203, 0218, 0228: labels shifted by +1 trial (R² ≈ 0.02 → 0.98 after shift). Others: shift 0.
+- ~11% of rewarded trials in the other 20 sessions have a wrong direction label, always the same slot in each block of 8 trials.
+- Mihili 0227: corrupt `tgtCtr` value (−1.04×10³⁴); `tgtDir` is clean.
+- `curs_v` is exactly the derivative of `curs_p`; no time gaps found; sessions are baseline blocks of VR/FF experiments.
+**Evidence:** commit `d298cab`; `results/reach_check/*.png`, `results/reach_check/summary.csv` (copy key figures to `docs/figures/`)
+**Thesis section affected:** Data (4.1, 4.2), Preprocessing (5.2), Limitations
+
+## 2026-12-08 — Checked against documentation and literature
+**What I did:** Read dataset README (Dryad, Ma et al. 2023), Ma 2023, Perich 2018, FDA, PDA, TCLA, NoMAD, UnSPC data sections; compared with my Methodology v5 §5.
+**What I found:**
+- README: `curs_*` = screen cursor driven by the manipulandum; handle position from joint encoders; electrodes with zero spikes are skipped in a file (so channel count can be < 96); says target direction is in degrees (data are radians); targets block-randomized (stated for isometric task).
+- None of the six papers using these data report the label or unit problems. TCLA (direction-conditioned) used labels as stored.
+- Claude Code had suggested 20 ms bins and a go-cue window; my methodology says 50 ms and movement onset.
+**Decisions:**
+1. Decode `curs_v` ("cursor velocity"), in stored units; report normalised RMSE for cross-animal comparison.
+2. Label shift: test −2..+2 per session, apply best only if R² > 0.5, else exclude session.
+3. Drop trials whose reach disagrees with their label; count them in the audit.
+4. Drop bump trials; use `tgtDir` not `tgtCtr`; convert radians; drop trials spanning time gaps.
+5. Match channels across sessions by electrode name (`unit_names`).
+6. Follow Methodology v5: 50 ms bins, fixed window around movement onset.
+**Thesis section affected:** see `Neural_Movement_Decoding\Thesis_Change_Log.md`
+**Open questions:**
+- What are Chewie's cursor units? (ask supervisor / dataset author xuan.ma1@northwestern.edu)
+- Is the block-of-8 explanation correct? (Claude Code to check)
+
+## 2026-12-08 — Direction units, channels, block-of-8 cause, movement onset
+**Step:** B3
+**What I did:** `scripts/check_trials_channels.py` (all 23 sessions): direction units, electrode names per session, block-of-8 test using the reach-derived direction of each rewarded trial. `scripts/check_onset.py` (all 23 sessions): movement-onset rule, reaction times, window fit, aligned-trial plots. Added the research-log rule and cleaning decisions 1–6 to `CLAUDE.md`.
+**Why:** Decisions 4–6 needed evidence before writing `data.py`; the block-of-8 explanation was an open question.
+**What I found:**
+- **Units:** `tgtDir` is in radians in every session (range −3.139…3.142; every value within 0.16° of a multiple of 45°; exactly 8 classes after rounding). README's "degrees" is wrong for these files.
+- **Channels** (by `unit_names`): Chewie 92 of 96 electrodes in every session; 1007 lacks elec8, 17, 38, 70; 1011, 1013, 1102, 1103 lack elec70. Mihili 94 of 96 in every session; 0203–0218 and 0307 lack elec92; 0307 also lacks elec79. Column count always equals the name count.
+- **Block-of-8: confirmed.** The directions actually reached form a permutation of all 8 directions in each block of 8 consecutive trials (100% of blocks in 21/23 sessions; 91% and 96% in Chewie 1013 and Mihili 0303). In the 20 shift-0 sessions, 471 rewarded trials are mislabelled; 468/471 are the **first trial of a block**, and 466/471 reach exactly the direction missing from the other labels in their block (the wrong label repeats another label in the block in 422/471). In the 3 shift +1 sessions, labels after shifting are already full permutations (0–1 mislabelled trials).
+- **Onset** (20% of peak speed, peak in [go, go+1 s]): valid in 96.6–100% of trials. Median reaction time ~300 ms (Chewie) and 340–390 ms (Mihili). Onset moves only −19…−28 ms / +15…+21 ms if the threshold is 10% / 30%. A window ending at onset+500 ms cut off 16–69% of reaches; onset+700 ms holds 98–100% of reaches and lies inside the trial in 100% (shortest onset→trial end = 737 ms).
+**Decision:** Drop mislabelled trials (decision 3). Match channels by name and keep the intersection (decision 5). Convert radians → degrees (decision 4). 50 ms bins, configurable (decision 6). Propose window [onset − 300 ms, onset + 700 ms] = 20 bins + ≤ 3 history bins (awaiting confirmation).
+**Evidence:** commit "data: check direction units, channels, block-of-8 and movement onset"; `results/trial_channel_check/{channels,blocks}.csv`, `results/onset_check/onset_stats.csv`; figures `docs/figures/onset_Chewie_20160927.png`, `docs/figures/onset_Mihili_20140203.png`, `docs/figures/reach_Chewie_20161104_frame.png`, `docs/figures/reach_Mihili_20140203_label_shift.png`
+**Thesis section affected:** Data (4.1 channels, labels), Preprocessing (5.2 trials, channels, window), Limitations (label quality)
+**Open questions:**
+- Confirm the onset rule and window (decision 6).
+- Relabelling from the block structure would recover ~11% of trials without using kinematics; not used (decision 3 drops them), but worth a sentence in Limitations.
+- Chewie cursor units (still open).
+
+## 2026-12-08 — Session loader `irp.data`
+**Step:** B3
+**What I did:** Approved decision 6 (onset rule, window [onset − 300, onset + 700] ms, 20 × 50 ms bins, ≤ 3 history bins). Added to `CLAUDE.md`: channels = electrodes present in every session of the monkey, matched by name; movement-period RMSE (onset → +500 ms) as a pre-specified sensitivity check. Wrote `src/irp/data.py` (`load_session` → `Session`) and `tests/test_data.py` (13 tests on synthetic xds-like HDF5 files with planted label shift, mislabelled block-first trials in a mirrored/scaled frame, bump/aborted trials, a time gap, shuffled channel columns).
+**Why:** One tested function that applies every cleaning decision, so all later steps use identical data.
+**What I found:**
+- All tests pass; mutation check: removing channel-name matching, the mislabel filter or the gap check each makes exactly its own test fail.
+- Session shapes (n trials, 3 history + 20 window bins, channels): Chewie 0927 `X (167, 23, 92)`, `V (167, 20, 2)`; Mihili 0203 `X (171, 23, 94)`, `V (171, 20, 2)`. `is_movement` = window bins 6–15 (0–500 ms). Load time ~0.6 s, ~1.5 MB per session.
+- Chewie 0927: 241 → 167 trials (50 not rewarded, 2 bump, 22 mislabelled). Mihili 0203: 245 → 171 (63 not rewarded, 9 without label because the next trial — where a +1-shifted label is stored — was aborted and holds NaN, 2 without valid onset).
+- Fewest trials per direction: Chewie 0927 has 15 at 90°; Mihili 0203 has 16 at 0°.
+**Decision:** `X` holds history + window bins, `V` and `is_movement` window bins only, so `model.py` can choose 0–3 history bins without reloading. Low-firing channel removal happens in `model.py` (fitted on source).
+**Evidence:** commit "data: add session loader irp.data with tests"; `src/irp/data.py`, `tests/test_data.py`
+**Thesis section affected:** Implementation (data pipeline, testing), Preprocessing (5.2)
+**Open questions:**
+- Budget grid: with 15–16 trials in the smallest direction of the source sessions (and only the first half of each target session as calibration pool), check feasibility of 64-trial × 2-direction cells in the audit.
+
+## 2026-12-08 — Audit of all sessions, budget feasibility, session roles
+**Step:** B3 (plan 7)
+**What I did:** `scripts/run_audit.py` runs `irp.data.load_session` on all 23 sessions and writes `results/audit/audit.csv` (channels, missing electrodes, label shift + R², trials dropped at each filter, median reaction time, mean firing rate, velocity SD, kept trials per direction for the whole session and each chronological half), `budget_feasibility.csv` + `budget_summary.csv` (16/32/64 trials × 2/4/8 directions, from the calibration half), `session_roles.csv` (proposed roles vs Methodology v5 Table 4), and the heatmap `docs/figures/audit_trials_per_direction.png`.
+**Why:** Methodology §5.2.1: the audit fixes eligible sessions, common channels and feasible calibration budgets before any outcome is computed.
+**What I found:**
+- **No session excluded**; no time gaps; no window outside its trial. Kept trials: Chewie 148–214, Mihili 154–217 per session (Table 3 says "roughly 200").
+- Dropped as mislabelled: Chewie 288 (19–27 per session), Mihili 180. Dropped for no label after the +1 shift (next trial aborted): Mihili 27. No valid onset: Chewie 3, Mihili 25.
+- Median reaction time: Chewie 295–309 ms, Mihili 338–387 ms. Mean firing rate (common channels, window bins): Chewie 8.1–15.6 Hz, Mihili 4.5–9.0 Hz, so the rate changes a lot between sessions. Velocity SD (stored units): Chewie 0.34–0.36, Mihili 7.6–8.4.
+- Smallest direction count: whole session 14–22; **calibration half 6–11**; test half 5–12 (Chewie 1007 has 5 trials at 90° in its test half).
+- **Budget cells** (a cell is "any" if every direction has ≥ T/k calibration trials, so every arrangement works; "some" if at least k directions do):
+
+  | Cell (T × k → per direction) | Chewie final (6): any / some | Mihili final (10): any / some |
+  |---|---|---|
+  | 16×2 → 8 | 5 / 6 | 7 / 10 |
+  | 16×4 → 4 | **6 / 6** | **10 / 10** |
+  | 16×8 → 2 | **6 / 6** | **10 / 10** |
+  | 32×2 → 16 | 0 / 0 | 0 / 0 |
+  | 32×4 → 8 | 5 / 6 | 7 / 10 |
+  | 32×8 → 4 | **6 / 6** | **10 / 10** |
+  | 64×2 → 32 | 0 / 0 | 0 / 0 |
+  | 64×4 → 16 | 0 / 0 | 0 / 0 |
+  | 64×8 → 8 | 5 / 6 | 7 / 7 |
+
+  Feasible for every direction arrangement in every final session: **16×4, 16×8, 32×8**. All 5 Chewie development sessions: every cell that needs ≤ 8 per direction.
+- **Roles:** proposed roles match Table 4 exactly (Chewie: source 09-27, development 09-28 … 10-07 (5), final 10-11 … 11-04 (6); Mihili: source 02-03, final 02-11 … 03-07 (10)). Flags: Mihili source 02-03 needs the +1 label correction; Chewie 10-07 (development) lacks 4 electrodes, which alone reduces Chewie's common channel set from 95 to 92; calibration-half minimum per direction is 6–7 in Chewie 09-27, 11-02 and Mihili 02-03, 02-11, 02-17, 02-25.
+**Decision:** none on the budget grid yet. Options for Wasif + supervisor (grid not changed by Claude):
+  - **A. Keep the grid and drop infeasible cells:** remove 32×2, 64×2, 64×4 (never feasible); run 16×2, 32×4, 64×8 only in sessions where they are feasible, or only with direction sets that fit. Unequal numbers of sessions per cell, and "spread"/"adjacent" may not always be drawable.
+  - **B. Re-define the grid by trials per direction**, capped at what every final calibration half allows (minimum 6): e.g. {2, 4, 6} per direction × {2, 4, 8} directions (totals 4–48). Balanced and fully feasible, but differs from the 16/32/64 stated in the methodology.
+  - **C. Keep only the always-feasible cells (16×4, 16×8, 32×8)** plus coverage contrasts at a matched total (e.g. 16 trials as 2×8, 4×4, 8×2 with 16×2 run only where feasible). Fewer cells; the coverage question (RQ1) is mainly answered at T = 16.
+  - **D. Change the split** (e.g. calibration pool = first 60–67% of trials instead of 50%) to raise per-direction counts. Test block shrinks (the test half already has as few as 5 in one direction), and it changes Methodology §5.2.3.
+**Evidence:** commit "audit: add run_audit.py, budget feasibility and session roles"; `results/audit/{audit,budget_feasibility,budget_summary,session_roles}.csv`; figure `docs/figures/audit_trials_per_direction.png`
+**Thesis section affected:** Data (Table 3: trial counts, channels), Preprocessing (5.2.1 audit, 5.2.4 calibration conditions), Data splits (Table 4 confirmed)
+**Open questions:**
+- Budget grid: choose A / B / C / D (with supervisor).
+- Keep 92 Chewie channels (strict rule), or exclude development session 10-07 from the channel intersection (95)? Current rule: 92.
+- Chewie firing rate varies 8–16 Hz between sessions; check in `drift.py` whether this is one channel subset or global.
+
+## 2026-12-08 — B3 cleanup pass (one source of truth, ruff, README)
+**Step:** B3 (cleanup before merge)
+**What I did:**
+- **One source of truth:** the check scripts now import every rule from `irp.data` instead of keeping copies. New shared helpers in `data.py`: `base_trials`, `find_movement` (onset, peak time, movement end, peak speed; `find_onsets` wraps it), `valid_onsets`, `frame_angles` (`flag_mislabelled` uses it); the robust `to_str` (handles empty cells / structs) moved into `data.py`. Removed copies: `plot_reaches.py` (`to_str`, `load_reaches`, `select_trials`, `endpoints`, `fit_map`), `check_onset.py` (`read_trials`, `find_onsets`, onset constants, inline validity rule), `check_trials_channels.py` (`read_session`, `actual_directions`, hard-coded `LABEL_SHIFT` table, its own electrode sort). Net −79 lines.
+- Moved `inspect_mat.py`, `plot_reaches.py`, `check_trials_channels.py`, `check_onset.py` to `scripts/checks/` (git history kept), each with a header saying what it checks and which log entry it supports. `plot_reaches.py` now defaults to all 23 sessions.
+- Added `requirements-dev.txt` (`ruff==0.17.6`) and pinned the lint rules in `pyproject.toml` (`F`, `E4/E7/E9`, `B023`), because ruff 0.17's own default enables ~40 rule families and would change between versions.
+- README: project summary, status, 7-step pipeline, how to run tests / audit / checks, links to `docs/`. CLAUDE.md: cleanup-pass rule for the end of every phase; layout updated.
+**Why:** The checks are the thesis evidence for the cleaning rules; they must test the rules the loader actually applies.
+**What I found:**
+- Re-ran all four scripts and compared every CSV cell-by-cell with the previous outputs: `reach_check/summary.csv`, `onset_check/onset_stats.csv`, `trial_channel_check/channels.csv` and all four `audit/*.csv` are **identical** (so the `data.py` refactor did not change the loader's output).
+- **One difference — `blocks.csv`:** the old block check used its own rules (rewarded trials *including* bump trials; "mislabelled" = rounded direction ≠ label, i.e. > 22.5°), not the loader's (bump trials excluded; > 33.75°). With the loader's rules: mislabelled trials **467** in the 20 shift-0 sessions (was 471), **464** first-of-block (was 468), **462** reach the block's missing direction (was 466), 419 labels duplicate another in the block (was 422); total with the shift +1 sessions **468**, now equal to the audit's `dropped_mislabelled` (Chewie 288 + Mihili 180). The 4 trials: Chewie 10-07 #169 is a bump trial (correctly excluded); Chewie 09-29 #247, 10-07 #81 and #137 are 25–32° from their label.
+- Those 3 trials sat in slot 0 of their block and reached toward the block's missing direction, so they are probably **mislabelled trials with a short/curved reach that the 33.75° rule keeps** (3 of ~4,200 kept trials).
+- Ruff on the pre-cleanup code: 2 findings, both `check_onset.py:94` (`E731` lambda assigned to a name; `B023` it captured the loop variable `valid`), now fixed. No unused imports or variables anywhere; a usage count of every function and constant found no dead code.
+- `pytest`: 13 passed.
+**Decision:** The block-of-8 numbers in `CLAUDE.md` decision 3 now use the loader's rules (464/467 first-of-block, 462/467 fill the gap). Earlier entries above are left as written (historical record).
+**Evidence:** commits "refactor: checks import shared rules from irp.data; move to scripts/checks" and "chore: add ruff, README, cleanup rule"; `results/*/` CSVs; comparison against the previous CSVs (all identical except `blocks.csv`).
+**Thesis section affected:** Implementation (code structure, testing, linting); Data 4.2 (block-of-8 numbers: use 467 / 464 / 462)
+**Open questions:**
+- `docs/explained/01_data_preprocessing.md` still quotes 471 / 468 / 466 — update to 467 / 464 / 462 (Wasif's file, not edited by Claude).
+- Should the mislabel threshold drop from 33.75° to 22.5°, or should first-of-block trials 25–33.75° off their label also be dropped? Affects 3 trials; current rule kept.
+
+## 2026-12-08 — Do TCLA's labels contain the first-of-block errors?
+**Step:** B3 (side check, branch `check/tcla-labels`)
+**What I did:** Cloned TCLA (github.com/FAMD-CASIA/TCLA, commit `8191530`) to `Desktop\external\TCLA`, extracted `data/example_data.zip` to `Desktop\external\TCLA_data` (outside the repo; nothing copied in). Loaded the three example pickles with a restricted unpickler that only allows numpy array/dtype objects (pickles can run code; none was needed or attempted). TCLA's own code was not run. Matched every TCLA trial to one of our trials by its movement trace, then compared TCLA's `label` with (a) the stored `tgtDir` labels, (b) the loader's kept/dropped trials and (c) the direction actually reached. Follow-up: checked the field TCLA's labels come from in all 23 sessions.
+**Why:** TCLA groups trials by direction (task-conditioned alignment). Open question from the literature check: did they inherit the label errors?
+**What I found:**
+- **Pickle format:** `spike` (trials × 210 × channels), `behavior` (trials × 210 × 2), `label` (trials, 0–7). `behavior` is **cursor position** (`curs_p`) in **5 ms bins from go cue − 50 ms** (1.05 s); every trial matches ours with correlation 1.0000, one-to-one, in order.
+- **Which sessions:** Chewie `session_0` = **Chewie 2016-09-27** (all 191 rewarded trials, including the 2 bump trials); Chewie `session_1` = **Chewie 2016-09-28** (all 207); Mihili `session_0` = **Mihili 2014-02-03** (181 of 182 rewarded; our trial 9 is missing).
+- **TCLA's label is `tgtID`** (trial_info_table row 6, "tgtID"), exactly, in all three sessions, not `tgtDir`. It is a different numbering: reached direction index = (2 − tgtID) mod 8 (ID 0 = 90°, then clockwise).
+- **TCLA's labels do NOT contain the first-of-block errors, nor the +1 shift.** TCLA label vs reached direction: 189/189, 207/207 and 172/172 agree (zero exceptions). TCLA label vs stored `tgtDir`: disagree on exactly the trials our loader drops as mislabelled (Chewie 0927: 22, Chewie 0928: 25). In Mihili 0203, TCLA's label matches the reach of the same trial (no shift needed), while `tgtDir` only matches after our +1 shift.
+- **`tgtID` in all 23 sessions:** agrees with the reached direction in **4,697 / 4,704** rewarded, non-bump trials (99.85%; the 7 exceptions are single odd reaches, not first-of-block); never NaN for these trials. It carries correct labels for all **468** trials our loader drops as mislabelled and the **27** it drops for "no label" in the +1 sessions (495 trials, ~10% of usable trials). The 3 borderline trials from the cleanup entry (Chewie 0929 #247, 1007 #81, #137) are mislabelled in `tgtDir`: `tgtID` points 13–19° from their reach.
+- So the errors live only in `trial_target_dir` (`tgtDir`); the trial table's `tgtID` is correct. TCLA's direction-conditioned results are therefore not affected by these label errors (only its use of bump trials differs from our rules).
+**Decision:** none yet; loader unchanged. Option for Wasif: switch the label source in `irp.data` from `tgtDir` to `tgtID` (mapping `dir = (2 − tgtID) mod 8`), keeping the reach-vs-label check as a safety net (it would then flag only the 7 odd reaches). Effect: +495 trials, no label-shift heuristic needed, and the 3 borderline errors are caught. It would change decisions 2 and 3 and the audit counts.
+**Evidence:** analysis scripts (temporary, not in the repo): scratchpad `tcla_load.py`, `tcla_match.py`, `tcla_compare.py`, `tcla_confusion.py`, `tgtid_all.py`; TCLA data at `Desktop\external\TCLA_data` (TCLA commit `8191530`).
+**Thesis section affected:** Data 4.2 (label errors: cause is `tgtDir`, `tgtID` is correct), Related work (TCLA used correct labels), Limitations.
+**Open questions:**
+- Switch the loader to `tgtID`? (decision for Wasif / supervisor; affects decisions 2–3, audit counts and the budget feasibility, likely raising per-direction counts by ~2–3 per session half.)
+- If yes, turn the comparison into a committed check (`scripts/checks/check_tgtid.py`) so the evidence is reproducible.
+
+## 2026-12-08 — Committed tgtID check (supersedes parts of the TCLA entry)
+**Step:** B3 (side check, merged into `feat/data-audit`)
+**What I did:** Merged `check/tcla-labels` into `feat/data-audit` and deleted it (local only). Turned the scratchpad comparison into `scripts/checks/check_tgtid.py`: for every rewarded, non-bump trial in all 23 sessions it compares `tgtID` (mapped `dir = (2 − tgtID) mod 8`), `tgtDir` (with the loader's label shift) and the reached direction, using `irp.data` for every rule; writes `results/tgtid_check/tgtid_check.csv` (one row per session + TOTAL, with the IDs of disagreeing trials). Inspected every trial where `tgtID` and `tgtDir` disagree but the loader keeps the trial.
+**Why:** Make the TCLA finding reproducible from the repo before deciding whether to switch the loader's label source.
+**What I found:**
+- **Reproduced:** `tgtID` agrees with the reach in **4,697 / 4,704** trials; `tgtID` is never NaN; the loader drops **468** trials as mislabelled and **27** for no label.
+- **Supersedes** "carries correct labels for all 468": `tgtID` gives a reach-consistent label to **466 of the 468** mislabelled trials plus all **27** no-label trials (**493** recoverable). The other 2 (one each in Chewie 09-30 and Mihili 03-03) fit neither label and stay dropped either way.
+- **Supersedes** "the 7 exceptions are single odd reaches": of the 7 trials where `tgtID` disagrees with the reach, **5 are `tgtID` errors** where `tgtDir` is right — Chewie 10-11 #34 (`tgtID` 61.5° off, `tgtDir` 16.5°), Chewie 11-04 #122 (53.5° vs 8.5°), Mihili 03-06 #24 (134.8° vs 0.2°), #172 (129.3° vs 5.7°), #252 (44.5° vs 0.5°) — and **2** fit neither label.
+- `tgtDir` wrong but kept by the loader: **8** trials = the 5 above (here `tgtDir` is actually right) + the 3 borderline first-of-block trials (Chewie 09-29 #247, 10-07 #81, #137), where `tgtID` is right (13–19° from the reach) and `tgtDir` is 26–32° off.
+- So: `tgtDir` has ~470 errors (first-of-block + shift); `tgtID` has 5. Neither field is perfect, so the reach-vs-label check must stay as a safety net whichever field is used.
+**Decision:** none; loader unchanged (Step 1 only). If the loader switches to `tgtID`, keeping the reach check would drop 7 trials instead of 468 + 27 (5 `tgtID` errors + 2 odd reaches).
+**Evidence:** commit "checks: add check_tgtid.py (tgtID vs tgtDir vs reach)"; `scripts/checks/check_tgtid.py`; `results/tgtid_check/tgtid_check.csv`
+**Thesis section affected:** Data 4.2 (label sources and their error rates), Limitations
+**Open questions:**
+- Switch the loader's label source to `tgtID` + reach check? (Wasif / supervisor; affects decisions 2–3, audit counts, budget feasibility.)
+
+## 2026-12-08 — Loader switched to tgtID labels
+**Step:** B3 (Step 2 of the tgtID change; audit not re-run yet)
+**What I did:**
+- `irp.data`: new `ROW_TGT_ID = 6`, `read_behaviour` returns `tgt_id`, new `tgtid_direction()` (`dir = (2 − tgtID) mod 8`). `load_session` takes labels from `tgtID`; the label-shift step is removed. The reach-vs-label check stays (same 33.75° rule): mismatching trials are dropped as `dropped_label_mismatch`; a session is excluded if the reach-vs-label fit has R² ≤ 0.5 (`label_r2` stored; this keeps the old whole-session guard). Info keys `label_shift*` and `dropped_mislabelled` are gone.
+- The `tgtDir` shift test (`shifted_labels`, `estimate_label_shift`) moved from `irp.data` to `scripts/checks/tgtdir_shift.py`, used only by the historical checks (`plot_reaches.py`, `check_trials_channels.py`, `check_tgtid.py`); `check_tgtid.py` now uses `data.tgtid_direction`.
+- Tests: the fake files now also write `tgtID`. New/changed tests: `tgtID` mapping; `tgtDir` errors (+1 shift and wrong first-of-block, in a mirrored frame) change nothing; planted `tgtID` errors are caught by the reach check; random `tgtID` excludes the session. The old shift test was removed. Mutation check: using `tgtDir` again, removing the reach check, or removing the session guard each makes its own test fail.
+- `run_audit.py` uses the new info keys (`label_r2`, `drop_label_mismatch`); smoke-tested on one session, not re-run.
+- `CLAUDE.md` decisions 2–3 (and the `tgtDir` sentence in 4) describe the new rule; README pipeline step 2 and run commands updated.
+**Why:** `tgtDir` has ~470 label errors; `tgtID` has 5, and the reach check catches those.
+**What I found** (old loader = `results/audit/audit.csv`, new = `load_session` now):
+
+| | Chewie 2016-09-27 before → after | Mihili 2014-02-03 before → after |
+|---|---|---|
+| Trials in file | 241 → 241 | 245 → 245 |
+| Not rewarded / bump | 50 / 2 → 50 / 2 | 63 / 0 → 63 / 0 |
+| No label | 0 → 0 | **9 → 0** |
+| Label wrong (old: `tgtDir` mislabelled; new: reach ≠ `tgtID`) | **22 → 0** | 0 → 0 |
+| No valid onset | 0 → 0 | 2 → 2 |
+| **Kept** | **167 → 189** | **171 → 180** |
+| Trials per direction | [21, 23, 15, 24, 20, 24, 21, 19] → [23, 25, 22, 26, 21, 26, 23, 23] | [16, 24, 19, 25, 22, 19, 23, 23] → [17, 24, 22, 25, 22, 20, 24, 26] |
+| Min per direction: whole / calibration half | 15 / 7 → **21 / 10** | 16 / 7 → 17 / 8 |
+| Label fit R² | 0.70 (`tgtDir`) → **0.97** (`tgtID`) | 0.99 (`tgtDir` +1) → 0.99 (`tgtID`) |
+
+- `pytest`: 14 passed; `ruff check .`: clean.
+**Decision:** Label source = `tgtID` with the reach check (decisions 2–3 rewritten; the old wording is in this log). Supersedes the label-shift rule (2026-12-08 "Checked against documentation and literature", decision 2) and the mislabelled-trial rule (decision 3).
+**Evidence:** commit "data: take direction labels from tgtID; keep reach check"; `src/irp/data.py`, `tests/test_data.py`, `scripts/checks/tgtdir_shift.py`
+**Thesis section affected:** Data 4.2 (label source), Preprocessing 5.2 (trial filters), Implementation (tests)
+**Open questions:**
+- Re-run `scripts/run_audit.py`: all audit counts, the budget feasibility and the heatmap are still from the `tgtDir` loader (expect ~+20 trials per session; the calibration-half minimum rose 7 → 10 for Chewie 0927).
+- `docs/explained/01_data_preprocessing.md` still describes the `tgtDir` rules (Wasif's file).
+
+## 2026-12-08 — Audit re-run with tgtID labels
+**Step:** B3 (Step 3 of the tgtID change)
+**What I did:** Re-ran `scripts/run_audit.py` (new loader: `tgtID` labels + reach check) on all 23 sessions; regenerated `results/audit/*.csv` and `docs/figures/audit_trials_per_direction.png`. Compared with the previous audit (`tgtDir` loader). Computed budget feasibility for the final sessions on the original grid and on a per-direction grid. Grid not changed.
+**Why:** The previous audit, budget tables and heatmap came from the `tgtDir` loader. This entry supersedes the numbers in "Audit of all sessions, budget feasibility, session roles" where they differ.
+**What I found:**
+- **No session excluded**; reach-vs-`tgtID` fit R² 0.94–0.99 in every session. Session roles still match Methodology Table 4 exactly.
+- **Kept trials per session:** Chewie 148–214 → **167–239** (total 2,198 → 2,483; +19 to +27 per session); Mihili 154–217 → **173–224** (total 1,983 → 2,185; +7 to +25).
+- **Dropped by reason (old → new):** Chewie — not rewarded 493 → 493, bump 5 → 5, no label 0 → 0, wrong label (old: `tgtDir` mislabelled; new: reach ≠ `tgtID`) **288 → 3**, no valid onset 3 → 3. Mihili — not rewarded 503 → 503, bump 0 → 0, no label **27 → 0**, wrong label **180 → 4**, no valid onset 25 → 26 (one recovered trial has no valid onset). No window outside a trial, no time gaps. The 7 label mismatches are the expected ones: Chewie 09-30, 10-11, 11-04 (1 each), Mihili 03-03 (1), 03-06 (3).
+- **Smallest direction count** (range over sessions): calibration half Chewie 7–11 → **9–13**, Mihili 6–10 → **6–11**; test half Chewie 5–10 → **7–12**, Mihili 8–12 → **9–12**. Final sessions only, calibration-half minimum: Chewie 7 → **9** (per session 12, 12, 13, 9, 11, 11); Mihili 6 → **6** (02-11 has 6 at 45°; every other Mihili final session has ≥ 8).
+- **(a) Original grid, final sessions** — sessions where a cell works for *any* direction arrangement (every direction has ≥ T/k calibration trials), old → new:
+
+  | Cell (T × k → per dir) | Chewie (6) | Mihili (10) |
+  |---|---|---|
+  | 16×2 → 8 | 5 → **6** | 7 → 9 |
+  | 16×4 → 4 | 6 → **6** | 10 → **10** |
+  | 16×8 → 2 | 6 → **6** | 10 → **10** |
+  | 32×2 → 16 | 0 → 0 (some arrangement: 3) | 0 → 0 (some: 1) |
+  | 32×4 → 8 | 5 → **6** | 7 → 9 |
+  | 32×8 → 4 | 6 → **6** | 10 → **10** |
+  | 64×2 → 32 | 0 → 0 | 0 → 0 |
+  | 64×4 → 16 | 0 → 0 (some: 1) | 0 → 0 |
+  | 64×8 → 8 | 5 → **6** | 7 → 9 |
+
+  Cells feasible in **every** final session (any arrangement): Chewie **3 → 6 of 9** (16×2, 16×4, 16×8, 32×4, 32×8, 64×8); Mihili **3 → 3 of 9** (16×4, 16×8, 32×8). Mihili's three 8-per-direction cells (16×2, 32×4, 64×8) fail only because of 02-11 (9/10 final sessions pass each).
+- **(b) Per-direction grid {1, 2, 4, 6, 8} per direction × {2, 4, 8} directions, feasible in every final session:**
+
+  | Per direction | Chewie: 2 / 4 / 8 directions | Mihili: 2 / 4 / 8 directions |
+  |---|---|---|
+  | 1 (totals 2 / 4 / 8) | any / any / any | any / any / any |
+  | 2 (4 / 8 / 16) | any / any / any | any / any / any |
+  | 4 (8 / 16 / 32) | any / any / any | any / any / any |
+  | 6 (12 / 24 / 48) | any / any / any | any / any / any |
+  | 8 (16 / 32 / 64) | any / any / any | some / some / **no** |
+
+  ("any" = every direction arrangement works in every final session; "some" = only arrangements avoiding Mihili 02-11's 45° direction.)
+- **Largest trials per direction that every final calibration half can supply** (any arrangement): **Chewie 9, Mihili 6** (both monkeys together: **6**). For some arrangement, with k = 2 / 4 / 8 directions: Chewie 13 / 12 / 9, Mihili 12 / 11 / 6.
+**Decision:** none on the grid (Wasif + supervisor). With `tgtID` labels, the full per-direction grid {1, 2, 4, 6} × {2, 4, 8} is feasible for any arrangement in every final session of both monkeys; 8 per direction is feasible for Chewie but not for Mihili 02-11.
+**Evidence:** commit "audit: re-run with tgtID labels"; `results/audit/{audit,budget_feasibility,budget_summary,session_roles}.csv`; figure `docs/figures/audit_trials_per_direction.png`; previous (`tgtDir`) audit CSVs compared from a temporary copy.
+**Thesis section affected:** Data (Table 3: trials per session), Preprocessing 5.2.1 (audit), 5.2.4 (calibration conditions)
+**Open questions:**
+- Budget grid choice (options A–D in the earlier audit entry still apply; the per-direction grid up to 6 per direction is now fully feasible).
+- Mihili 02-11 alone limits 8-per-direction cells for Mihili: keep it, or allow cells that fail in one session?
+
+## 2026-12-15 — Proposed plan update: neural analyses before the decoder (pending approval)
+**Step:** planning (between B3 and B4)
+**What I did:** Wrote a proposed update to the build order and a document for my mentor explaining it (`Neural_Movement_Decoding\Claude outputs\IRP_Plan_Update_for_Mentor.pdf`, outside the repo). The repo copy of the plan is `docs/plan_update_2026-12-15.md`.
+**Why:** The current plan can show *that* adaptation harms omitted directions. Analysing the neural activity itself (population coverage, tuning drift, potent/null drift) could also show *why*, which would make the NER 2027 paper stronger. The thesis title, RQ1–RQ4 and cleaning rules stay the same.
+**What I found:** no new results (planning only). The design reuses the B3 loader; all three analyses need only trial-averaged trajectories per direction, so one shared helper (`trajectories.py`) is proposed.
+**Decision:** none yet. The proposal is pending the mentor's and supervisor's answer. Until then the build order in `CLAUDE.md` stays active. If approved: phases 0–8 in `docs/plan_update_2026-12-15.md`; checkpoint Gate N (split-half reliability of the coverage score on one development day); fallback to the previous order if Gate N fails.
+**Evidence:** `docs/plan_update_2026-12-15.md`; mentor PDF (outside repo)
+**Thesis section affected:** none yet (possibly a short neural-analysis section in Results/Discussion, to be agreed with the supervisor)
+**Open questions:**
+- Budget grid (proposal {1, 2, 4, 6} per direction × {2, 4, 8} directions).
+- Is it OK for the paper to lead with the neural question while the thesis stays unchanged?
+- NER co-author rule: who qualifies as the reviewing co-author?
+- B4 (Gate A) after the paper, or before the decoder work?
+
+## 2026-12-15 — Budget grid and session split decided
+**Step:** B3
+**What I did:** Chose the calibration budget grid and confirmed the session split; recorded both as decision 7 in `CLAUDE.md`. Re-checked every number against `results/audit/*.csv` and the entry "Audit re-run with tgtID labels" (no disagreements).
+**Why:** The B3 "done when" needs the budget grid and session split written down before `calib.py` (plan 11) is built. The 16/32/64 grid in Methodology v5 is not feasible on the cleaned data.
+**What I found:** (numbers from the `tgtID` audit, unchanged)
+- Old grid 16/32/64 × 2/4/8, cells that work for any arrangement in every final session: Chewie 6 of 9, Mihili 3 of 9, both monkeys together **3 of 9** (16×4, 16×8, 32×8).
+- Smallest calibration-half count per direction, final sessions: Chewie 12, 12, 13, 9, 11, 11 (≥ **9**); Mihili ≥ **6** (02-11 has 6 at 45°; every other Mihili final session has ≥ 8). Chewie development sessions: ≥ 9.
+- So the per-direction grid {1, 2, 4, 6} × {2, 4, 8} (12 cells, totals 2–48) works for every arrangement in every final session of both monkeys; 8 per direction fails only in Mihili 02-11.
+- Session roles match Methodology v5 Table 4 exactly (`session_roles.csv`).
+**Decision:** (made by Wasif on 2026-12-15; supervisor to be informed)
+- **Grid:** {1, 2, 4, 6} trials per direction × {2, 4, 8} directions (totals 2–48). This **replaces the 16/32/64-trial grid of Methodology v5**.
+- **Arrangements:** 2 directions = adjacent (45°) or opposite (180°); 4 directions = adjacent (4 neighbours) or spread (every other direction); 8 = all. 3 paired seeds. Rotations to use are decided in the `calib.py` step.
+- **Calibration pool:** first chronological half of each target session (first ⌊n/2⌋ kept trials); second half = test block.
+- **Reason:** counting per direction keeps trials per direction fixed when coverage changes and gives matched totals (4 = 2×2 = 1×4; 8 = 4×2 = 2×4 = 1×8; 16 = 4×4 = 2×8); every cell is feasible everywhere, so all cells have the same sessions. 8 per direction is left out because Mihili 02-11 cannot supply it (this also settles the earlier open question about 02-11: keep the session, cap the grid at 6).
+- **Session split = Table 4:** Chewie source 2016-09-27; development 09-28, 09-29, 09-30, 10-06, 10-07; final 10-11, 10-12, 10-13, 11-02, 11-03, 11-04. Mihili source 2014-02-03; final 02-11 … 03-07 (10 sessions). Channels: Chewie 92, Mihili 94.
+**Evidence:** `results/audit/{audit,budget_feasibility,budget_summary,session_roles}.csv` (from commit f912cd2 "audit: re-run with tgtID labels"); `CLAUDE.md` decision 7; commit "docs: fix budget grid and session split (end of B3)"
+**Thesis section affected:** Methodology §5.2.4 (calibration conditions: grid changes from 16/32/64 trials to trials per direction) and Table 4 (session split, confirmed unchanged)
+**Open questions:**
+- Which rotations of each arrangement to use (all 8 rotations, or a fixed subset) — decide in the `calib.py` step.
+- Inform the supervisor of this decision and of the change to Methodology v5.
