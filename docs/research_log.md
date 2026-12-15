@@ -594,3 +594,13 @@ Template:
 **Open questions:**
 - `simulate.arrangement` (decision-7 arrangements) should be replaced by, or import from, `calib.py` when that exists, so the arrangements live in one place.
 - `auroc` lives in `irp.simulate` for now; move it to `score.py` when that is built.
+
+## 2026-12-15 — Docs brought up to date: explainer for the neural analyses
+**Step:** docs (`docs/neural-explained`), before `calib.py`
+**What I did:** Wrote `docs/explained/03_neural_analyses.md` (10-section style of 01/02) covering phases 0–2: trajectories (PC1–PC2 figure; the 270° viewing-angle point, 0.52 → 0.77), tuning drift B (cut-off R² ≥ 0.10; median |ΔPD| ≈ 12° at 1–3 days → ≈ 21° at 9–10 days vs 7.2° within-day noise; 134 pairs; "electrode-level", not "neuron"), and coverage A with Gate N (v1 and v2 both FAIL 3 of 5; fallback; why the near-tie exclusion was rejected). `CLAUDE.md`: explainer list now 01–03, next 04_core_pipeline / 05_experiments; removed the outdated "(on feat/coverage, not merged yet)". `README.md`: status row "Neural analyses (phases 0–2)" = Done; Documentation lists all three explainers.
+**Why:** The neural analyses (phases 0–2) had no plain-language explainer; docs should be complete before B5 starts.
+**What I found:** no new results; numbers copied from the entries "Shared helper `irp.trajectories`", "Tuning drift", "Coverage pilot and Gate N (rule v1)" and "Gate N rule v2 result"; cited commits checked to exist.
+**Decision:** —
+**Evidence:** commit "docs: explainer 03 for the neural analyses; README/CLAUDE.md doc lists"; `docs/explained/03_neural_analyses.md`
+**Thesis section affected:** Methodology / Results (neural analyses) — draft paragraph in the explainer
+**Open questions:** none new.

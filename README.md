@@ -15,6 +15,7 @@ A velocity decoder trained on one day's motor-cortex recording loses accuracy on
 | Phase | State |
 |---|---|
 | **B3 Data** (audit, cleaning, loader) | **Done** (budget grid {1, 2, 4, 6} trials per direction × {2, 4, 8} directions and session split decided 2026-12-15) |
+| **Neural analyses (phases 0–2)** | **Done** — trajectories, tuning drift (B), coverage pilot (A); Gate N failed v1 and v2 → decoder-led; see [docs/explained/03_neural_analyses.md](docs/explained/03_neural_analyses.md) |
 | **B4 Simulation (Gate A)** | **Done** — harm-formula derivation (`docs/maths_note.md`), `simulate.py`; Gate A failed v1 on rule wording (A2, A3), **passed v2** (tag `gate-A`); see [docs/explained/02_simulation.md](docs/explained/02_simulation.md) |
 | B5 Core pipeline (model, adapters, score, restriction) | Not started |
 | B6 Experiments (RQ1–RQ4, Mihili replication) | Not started |
@@ -74,7 +75,10 @@ The check scripts use the same functions as the loader (`irp.data`), so they alw
 
 ## Documentation
 
-- [docs/explained/](docs/explained/) — plain-language explanation of each phase (start with [01_data_preprocessing.md](docs/explained/01_data_preprocessing.md))
+- [docs/explained/](docs/explained/) — plain-language explanation of each phase:
+  - [01_data_preprocessing.md](docs/explained/01_data_preprocessing.md) — the data, cleaning rules and loader (B3)
+  - [02_simulation.md](docs/explained/02_simulation.md) — the harm formula, simulator and Gate A (B4)
+  - [03_neural_analyses.md](docs/explained/03_neural_analyses.md) — trajectories, tuning drift and coverage / Gate N (phases 0–2)
 - [docs/research_log.md](docs/research_log.md) — dated log: what was done, numbers found, decisions, evidence
 - `docs/figures/` — key figures referenced from the log and explanations
 - `CLAUDE.md` — working rules, data-cleaning decisions, build order
