@@ -1,7 +1,8 @@
-# Plan update — 2026-12-15 (ACTIVE)
+# Plan update — 2026-12-15 (Gate N failed → fallback; order corrected)
 
 > **Status: ACTIVE — started 2026-12-15 by Wasif; mentor to be informed with the first results. Gate N decides whether the neural-led paper continues.**
 > **Update 2026-12-15: Gate N FAILED (rule v1: 3 of 5; rule v2 with smoothing: 3 of 5) → fallback taken:** phase 3 skipped, continue with `calib.py`; paper stays decoder-led (research log, "Gate N rule v2 result").
+> **Update 2026-12-15 (order corrected):** the paper is decoder-led again and `score.py` depends on the harm formula, so **B4 (maths + `simulate.py`, Gate A) comes back before `score.py`**. Current order: see "Current order" below; the phase table further down is kept for the record only.
 > Mentor document: `Neural_Movement_Decoding\Claude outputs\IRP_Plan_Update_for_Mentor.pdf` (outside the repo).
 
 ## What changes, in one paragraph
@@ -20,7 +21,23 @@ Gate N fails, the paper stays decoder-led and the previous order is used.
 | **B. Tuning drift** | Does each electrode's preferred direction shift over days, and is the shift uneven across directions? | Cosine fit per electrode per session: rate = b0 + b1·cos θ + b2·sin θ; preferred direction = atan2(b2, b1); keep electrodes above a pre-set R² cut-off. Georgopoulos et al. (1982). | No |
 | **C. Where drift lands** | Does day-to-day change fall in the dimensions the decoder reads ("potent") or in silent ones ("null")? | Source decoder's read-out directions = potent space; split the change in trial-averaged activity between days into potent and null parts; compare the potent share with chance. Kaufman et al. (2014); here "potent" is defined by the decoder, not by muscles. | Yes (source decoder only) |
 
-## Proposed order
+## Current order (after the Gate N fallback, 2026-12-15)
+
+| Step | Branch | Work | Done when |
+|---|---|---|---|
+| ✔ 0–2 | `feat/trajectories`, `feat/tuning`, `feat/coverage` | `trajectories.py`; **B** tuning drift; **A** coverage pilot | Done; Gate N failed (v1, v2) |
+| B4 | `feat/simulation` | Harm-formula maths + `simulate.py` | **Gate A** (tag `gate-A`) |
+| plan 11 | `feat/calib` | `calib.py` (budget grid, decision 7) | Subsets saved and reused |
+| plan 12 | `feat/model` | `model.py` (source preprocessing, PCA, ridge) | No-adaptation baseline |
+| plan 13 | `feat/adapters` | `adapters.py` (linear residual, FA stabilisation) | Both beat no adaptation at full coverage |
+| plan 14 | `feat/score` | `score.py` (harm score + baselines) | Matches simulation |
+| plan 16 | `feat/drift` | `drift.py`: principal angles + **C** potent/null drift | |
+| plan 15 | `feat/restrict` | `restrict.py` (RQ3) | |
+| plan 17– | — | Pilot, freeze in `FROZEN.md` (Gate B), Cycle-GAN (Gate C), experiments, Mihili | As in `CLAUDE.md` |
+
+Phase 3 (coverage on final sessions) is skipped. A and B are reported as supporting results (A with both Gate N results).
+
+## Proposed order (superseded 2026-12-15; kept for the record)
 
 | Phase | Dates | Branch | Work | Done when |
 |---|---|---|---|---|
@@ -60,7 +77,7 @@ needed by the previous plan anyway.
 1. ~~Budget grid: proposal {1, 2, 4, 6} trials per direction × {2, 4, 8} directions.~~ — decided 2026-12-15, see CLAUDE.md decision 7
 2. Is it OK for the paper to lead with the neural question while the thesis stays unchanged?
 3. NER co-author rule (a co-author who agrees to review, with at least second-year graduate experience and two relevant peer-reviewed first/corresponding-author papers): who qualifies?
-4. Order of B4: after the paper (proposed) or before the decoder work (paper loses ~2 weeks)?
+4. ~~Order of B4: after the paper (proposed) or before the decoder work (paper loses ~2 weeks)?~~ — decided 2026-12-15 after the Gate N fallback: B4 first, before `score.py`
 
 ## If approved, then update
 

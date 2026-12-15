@@ -58,11 +58,11 @@ FROZEN.md        dated, frozen hyperparameters and tests (Step 17)
 requirements-dev.txt  dev tools (ruff)
 ```
 
-## Plan update (2026-12-15) — ACTIVE
-- **Active since 2026-12-15** (started by Wasif; mentor to be informed with the first results). Same data, cleaning rules, title and RQ1–RQ4. The NER 2027 paper adds three neural analyses before the decoder work: **A** population coverage (`coverage.py`), **B** tuning drift (`tuning.py`), **C** potent/null drift (in `drift.py`), sharing one helper (`trajectories.py`).
-- **Order:** first phases 0–3 in `docs/plan_update_2026-12-15.md`: `trajectories.py` → `tuning.py` → `coverage.py` pilot → **Gate N** (split-half reliability of the coverage score on one development day; tag `gate-N`) → phase 3 (coverage on final sessions). Then the build-order table below from `calib.py` onwards. `simulate.py` (B4, Gate A) moves after the paper.
-- **Fallback:** if Gate N fails, skip phase 3 and continue with `calib.py`.
-- Full order, dates and open questions: `docs/plan_update_2026-12-15.md`.
+## Plan update (2026-12-15) — Gate N FAILED, fallback in effect
+- Phases 0–2 of `docs/plan_update_2026-12-15.md` are done and merged: `trajectories.py`, `tuning.py` (analysis **B**), `coverage.py` (analysis **A**). **Gate N failed** (rule v1: 3 of 5; rule v2 with smoothing: 3 of 5) → phase 3 (coverage on final sessions) is skipped; no `gate-N` tag.
+- The paper is **decoder-led again**; A and B are supporting results; **C** (potent/null drift) is part of `drift.py`.
+- **Order corrected 2026-12-15:** `score.py` depends on the harm formula, so **B4 (maths + `simulate.py`, Gate A) comes back before `score.py`**. Follow the build-order table below: B4 → `calib.py` → `model.py` → `adapters.py` → `score.py` → `drift.py` (incl. C) → `restrict.py` → pilot/freeze (Gate B) → Cycle-GAN (Gate C) → experiments.
+- History, Gate N rules and results: `docs/plan_update_2026-12-15.md` and the research log.
 
 ## Build order (do not skip ahead)
 Rule: **make the simple linear/regression pipeline work completely before any deep learning.**
@@ -75,8 +75,8 @@ Rule: **make the simple linear/regression pipeline work completely before any de
 | plan 12 | `model.py` | Source preprocessing + PCA + ridge velocity decoder | Within-session R² reasonable; "no adaptation" baseline table across sessions shows cross-session degradation |
 | plan 13 | `adapters.py` | Linear residual adapter (composition-matched alignment); FA stabilisation (Degenhart 2020). Common `fit(calibration) -> predict(x)` interface | With full 8-direction coverage both beat no adaptation |
 | plan 14 | `score.py` | Derived harm score (linear + method-agnostic) and baselines | Matches simulation |
+| plan 16 | `drift.py` | Principal angles between source/target PCA subspaces + no-adaptation error; **potent/null drift (analysis C):** split the day-to-day change in trial-averaged activity into the source decoder's read-out ("potent") and silent ("null") parts, potent share vs chance (Kaufman et al. 2014) | |
 | plan 15 | `restrict.py` | Selective penalty vs uniform shrinkage, fixed penalties, ingredient controls | |
-| plan 16 | `drift.py` | Principal angles between source/target PCA subspaces + no-adaptation error | |
 | plan 17 | — | Pilot on development sessions, freeze settings in `FROZEN.md` | **Gate B:** measurable omitted-direction harm on real data |
 | plan 18 | `adapters.py` | Cycle-GAN alignment (Ma et al. 2023) wrapped into the same pipeline (PyTorch) | **Gate C:** fits compute |
 | plan 19–21 | `evaluate.py`, `planner.py` | Main experiments RQ1–RQ3, planner RQ4, Mihili replication | |
@@ -118,4 +118,6 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] Phase 1: `src/irp/tuning.py` + `tests/test_tuning.py`; `scripts/run_tuning.py` (well-tuned cut-off R² ≥ 0.10, decided 2026-12-15); PD-shift figures; viewer notebook `notebooks/01_tuning_results.ipynb` (merged into `main`, 0c4fe03)
 - [x] Cleanup: session roles moved into `src/irp/sessions.py` (`chore/sessions`); scripts import it; outputs unchanged
 - [x] Phase 2: `src/irp/coverage.py` + `scripts/run_coverage_pilot.py`; **Gate N FAILED** (rule v1: 3 of 5; rule v2, smoothing SD 2 bins: 3 of 5) → fallback, no `gate-N` tag (on `feat/coverage`, not merged yet)
-- [ ] **Now:** merge `feat/coverage`; then `calib.py` (build order plan 11) — phase 3 skipped; paper decoder-led
+- [x] `feat/coverage` merged into `main` (f3882c4); order corrected: B4 before `score.py` (2026-12-15)
+- [ ] **Now:** B4 on `feat/simulation`: harm-formula maths + `src/irp/simulate.py` (synthetic data with controlled excitation and known drift) + tests → **Gate A** (tag `gate-A`); then `docs/explained/02_simulation.md`
+- [ ] Next: `calib.py` → `model.py` → `adapters.py` → `score.py` → `drift.py` (incl. C) → `restrict.py`

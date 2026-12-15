@@ -467,3 +467,15 @@ Template:
 **Open questions:**
 - Inform the mentor: Gate N failed (v1 and v2) → fallback to the decoder-led paper.
 - Merge `feat/coverage` into `main` (code and negative result are kept).
+
+## 2026-12-15 — Order corrected after the Gate N fallback: B4 before `score.py`
+**Step:** planning (after phase 2)
+**What I did:** Merged `feat/coverage` into `main` (f3882c4) and pushed. Corrected the build order in `CLAUDE.md` (plan section + build-order table + current status), `docs/plan_update_2026-12-15.md` (new "Current order" table; old phase table kept and marked superseded; open question 4 closed) and the README status line.
+**Why:** With Gate N failed, the paper is decoder-led again, and `score.py` ("matches simulation") depends on the harm formula from B4. Doing B4 after the paper (the plan-update order) would leave the score without its derivation and check.
+**What I found:** no new results (planning only).
+**Decision:** New order: **B4 (maths + `simulate.py`, Gate A) → `calib.py` → `model.py` → `adapters.py` → `score.py` → `drift.py` (incl. potent/null, analysis C) → `restrict.py`**, then pilot/freeze (Gate B), Cycle-GAN (Gate C), experiments. `drift.py` moves before `restrict.py`. **Now = B4** on `feat/simulation`.
+**Evidence:** commit "docs: B4 before score.py after Gate N fallback; Now = B4"; `CLAUDE.md`; `docs/plan_update_2026-12-15.md`
+**Thesis section affected:** Implementation plan / timeline (Methodology v5 order restored, with C added to `drift.py`)
+**Open questions:**
+- Inform the mentor (Gate N failed; paper decoder-led; B4 first) and the supervisor (decision 7 grid change).
+- NER 2027 timeline (15 March) with B4 first: check after Gate A.
