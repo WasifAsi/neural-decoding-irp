@@ -515,3 +515,34 @@ Template:
 **Evidence:** commit "docs: fix Gate A design before running (R from noisy calibration means)"; `docs/maths_note.md` §3, §6
 **Thesis section affected:** Methodology (simulation study, Gate A)
 **Open questions:** none before running.
+
+## 2026-12-15 — Gate A run (rule as fixed in ea2fc52): **FAIL** on A2 and A3 wording; A1, A4, A5 pass
+**Step:** B4.3 (`feat/simulation`)
+**What I did:** Wrote `src/irp/simulate.py` (pattern-space simulator, closed-form surrogate fit, harm $\Delta^{(2)}_O$, real-data $R$, fixed formula of maths note §5.4) with `tests/test_simulate.py` (16 tests), and `scripts/run_gate_a.py`; committed the code (98def8f) before running; ran Gate A once (≈ 18 s). A re-run after cosmetic figure fixes gave byte-identical CSVs.
+**Why:** Gate A: does the harm formula hold where theory says it should, and does $R$ (computed as on real data) flag harmful fits?
+**What I found:**
+
+| Check | Result | Numbers |
+|---|---|---|
+| A1 Prop. 1 | **PASS** | null-space dim 4 (expected 4); data term unchanged (max rel. change 0.0); $WBP_{\mathcal N}z$ exact (4e-16); omitted change not zero (median 93.5) |
+| A2 Prop. 2 | **FAIL** (monotone clause) | rel. gap 0.40, 0.055, 0.0053, 3.6e-4, 1.7e-5, **1.9e-5**, 7.2e-6 (ratio 1 → 1e-6). Final gap ≪ 1e-3, but not strictly decreasing: the gap is a signed cross-term ∝ $\sqrt{\text{ratio}}$ (from $H_C^{1/2}$ and the sampled $Q_O$'s off-diagonals) that changes sign near 1e-5 |
+| A3 harm where predicted | **FAIL** (2 of 24 "≈ 0" cells) | weak + read: Δ²_O 0.115–0.668, all 8 CIs exclude 0 ✓. 22 of 24 absent / not-read cells exactly 0; "weak, not read" at r = 6 (|C| = 2 and 4): mean **4e-32** (floating-point rounding), CI a sliver above 0 |
+| A4 formula | **PASS** | 80 diagonal cells: Spearman **0.993**, slope **0.955** (|C|=2: 0.99 / 0.97; |C|=4: 1.00 / 0.95). Descriptive: general W 0.99 / 0.97; AR(1) noise 0.98 / 0.95; tuned non-diagonal 0.86 / 1.06 |
+| A5 score | **PASS** | AUROC(R) **0.804** (1000 fits, 88% harmful). Descriptive: noise-corrected R 0.800; τ×0.1 0.803; τ×10 0.811; update size 0.695; omitted change without support weighting 0.704. By arrangement: adjacent2 0.75, adjacent4 0.67, opposite2 0.78, spread4 0.79 |
+| A6 Prop. 4 | descriptive | AUROC between b = ±0.3 falls from 1.00 (power 1) to 0.58 (power 1e-4); at power 1e-4 accepting $A_0$ gives Δ²_O +0.455 (b = +0.3) vs −0.016 (b = −0.3) — same evidence, opposite consequences |
+
+- Further observations: in A3 the formula **over-predicts** weak-pattern harm, most at |C| = 2 and large r (r = 6: 0.20 predicted vs 0.11 simulated); noise-only patterns cause large harm (0.25–0.84; the fit deletes the pattern), as derived; the "zero use with noisy read patterns" cells match the formula (e.g. 0.071 vs 0.055).
+**Decision:** Under the rule as written, **Gate A FAILS** (A2, A3). Both failures come from the wording of the pass criteria (strict monotonicity of an absolute signed gap; "CI includes 0" applied to exact zeros with rounding residue), not from the maths — but the rule is not changed here. Waiting for Wasif's decision on a dated rule v2 (both results to be reported). No `gate-A` tag.
+**Evidence:** commits ea2fc52 (design), 98def8f (code, before running); `results/gate_a/{a1,a2,a3,a4_cells,a4_extras,a5_fits,a6}.csv`, `gate_a.txt`; figures below.
+
+![A2](figures/gate_a_A2_convergence.png)
+![A3](figures/gate_a_A3_cells.png)
+![A4](figures/gate_a_A4_formula.png)
+![A5](figures/gate_a_A5_roc.png)
+![A6](figures/gate_a_A6_identifiability.png)
+
+**Thesis section affected:** Methodology (simulation study); Results (Gate A); Appendix (Prop. 3 check)
+**Open questions:**
+- Rule v2 for A2 / A3 (see proposal to Wasif).
+- A3 over-prediction at small N: second-order ($d/N$) terms? Worth a note before `score.py`.
+- A5 population is 88% harmful: AUROC holds, but report class balance.

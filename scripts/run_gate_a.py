@@ -124,7 +124,7 @@ def check_a2():
     fig, ax = plt.subplots(figsize=(4.2, 3.0))
     ax.loglog(df.ratio, df.rel_gap, "o-", color=COLORS[0])
     ax.axhline(1e-3, ls="--", color=MUTED, lw=1)
-    ax.text(df.ratio.iloc[0], 1.3e-3, "pass line 1e-3", color=MUTED, ha="right", fontsize=8)
+    ax.text(df.ratio.iloc[-1], 1.3e-3, "pass line 1e-3", color=MUTED, ha="right", fontsize=8)
     ax.invert_xaxis()
     ax.set_xlabel(r"$\tau / (n\hat\lambda_{\min})$")
     ax.set_ylabel("relative gap  |R − limit| / limit")
@@ -205,7 +205,7 @@ def check_a3(n_seeds=200, lam0=0.01):
         ax.set_xticks(x, labels)
         ax.set_xlabel("budget: trials per direction × calibrated directions")
         ax.set_title(title)
-        ax.legend(fontsize=7, loc="upper right")
+        ax.legend(fontsize=7, loc="upper right" if group != ["descriptive"] else "center right")
     axes[0].set_ylabel(r"$\Delta^{(2)}_O$ (mean, 95% CI; dash = formula)")
     save(fig, "gate_a_A3_cells")
     w = df[df.judged == "harm"]
@@ -462,7 +462,7 @@ def main():
     lines += ["", f"Gate A: {'PASS' if gate else 'FAIL'} (A1–A5 must pass)"]
     text = "\n".join(lines)
     (OUT / "gate_a.txt").write_text(text + "\n", encoding="utf-8")
-    print(text)
+    print(text.encode("ascii", "replace").decode())
 
 
 if __name__ == "__main__":
