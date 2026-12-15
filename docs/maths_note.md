@@ -169,6 +169,71 @@ The propositions are stated for fixed $f$ and $W$ (assumption A2), so the simula
 **Gate A passes** if A1–A5 pass. The **MMD re-check** (do the surrogate's conclusions hold for $D(A)$?) runs
 on the same simulator in the `adapters.py` step (decided 2026-12-15), not at Gate A.
 
+### How $R$ is computed in the simulation (decided 2026-12-15)
+
+$R$ is computed **exactly as it would be on real data**: nothing the simulator knows but the analyst would not is used.
+
+| Ingredient | Computed from | Not from |
+|---|---|---|
+| $\hat S_C$, $\hat\lambda_j$, $\hat U$ (so $H_C$) | the **measured, noisy** calibration direction means $\hat m_{kt}$ | the true $\bar\lambda_j$ |
+| $n$ | $r\lvert C\rvert$ | |
+| $Q_O$ | simulated **source** trials of the omitted directions (30 per direction) | the true second moment |
+| $V_S$ | the same source trials, $\operatorname{mean}\lVert Wz^S\rVert^2$ | |
+| $\tau$ | one fixed value for all fits (a stand-in for a tuned value): $\tau=\sigma_{\mathrm{ref}}^2/T$ with $\sigma_{\mathrm{ref}}^2=0.08$, the middle of the simulated noise range | the true $\sigma_j$ of each fit |
+| $\epsilon$ | $10^{-8}V_S$ | |
+
+**Noise-corrected variant (descriptive only):** the same $R$ with $\hat\lambda_j$ replaced by
+$\max(\hat\lambda_j-\hat s_j,0)$, where $\hat s_j=\hat u_j^{\mathsf T}\hat V_C\hat u_j/r$ and $\hat V_C$ is the pooled
+within-direction covariance of the calibration trials (undefined for $r=1$: reported as missing). It is reported
+next to the real-data $R$ (e.g. its AUROC in A5); whether `score.py` adopts it is decided later.
+
+### Exact Gate A design (fixed before running)
+
+All checks use $d=16$, $T=20$, 8 directions, 2 velocity components, fixed seeds. The fit is always the
+closed-form surrogate $A_0$ of §5.1 with source means taken as exact (on real data they come from many source
+trials). $\Delta^{(2)}_O$ is computed with the **population** second moment of the omitted target data
+($Q_O^{\mathrm{tgt}}$, i.e. infinitely many test trials), so test-set noise, which is not part of Proposition 3,
+does not blur the checks.
+
+- **Diagonal system** (A1–A4, A6): pattern $j$ has time course $\varphi_j$ = the $j$-th cosine (DCT) basis vector
+  over 20 bins, scaled to mean square 1. These are orthogonal, so $\bar S_C=\operatorname{diag}(\bar\lambda_j)$ holds
+  exactly for any $C$. Calibrated directions express pattern $j$ with power $\bar\lambda_j$, omitted directions with
+  power $p_j$. Trial noise is independent, with SD $\sigma_{jk}$ (pattern × direction). Drift $A^\ast=\operatorname{diag}(b)$.
+- **A1:** patterns 12–15 fully absent from calibration (means and noise); $r=2$, $\lvert C\rvert=2$; 20 random $B$; $A\in\{A_0,$ a random $A\}$.
+- **A2:** the same system, random $A$; $\tau/(n\hat\lambda_{\min})\in\{1,10^{-1},\dots,10^{-6}\}$ ($\hat\lambda_{\min}$ = smallest non-zero measured eigenvalue).
+- **A3 (single test pattern):** pattern 0 is the test pattern, used by the omitted directions ($p_0=1$, test-trial
+  noise SD 0.3) with no drift ($b_0=0$, the "harmful-if-mis-fitted" type). Patterns 1–7 are *read background*:
+  read by the decoder, $\bar\lambda=1$, no noise, no drift, absent from the omitted directions. Patterns 8–15 are
+  *unread background*: not read, $\bar\lambda=1$, noise SD 0.3, drift $b\sim U(-0.3,0.3)$, absent from the omitted
+  directions. Cells: test pattern **weak** ($\bar\lambda_0=0.01$, noise SD 0.3) or **fully absent** ($\bar\lambda_0=0$,
+  no calibration noise) × decoder **reads** it (weight 1) or **not** (weight 0), each at every budget $r\in\{1,2,4,6\}$,
+  $\lvert C\rvert\in\{2,4\}$; $\lambda_0'=0.01$; 200 seeds; 95% CI = mean ± 1.96 SE. *Why the read background is
+  noise-free:* the derivation (§5.4, term $q_j\sum_iw_i\mathcal V_{ij}$) shows that noise in **read** patterns
+  carries a weak pattern's fitted noise into the decoder even when the decoder does not read the weak pattern
+  itself. "Zero decoder use" can only give ≈ 0 when the read patterns are clean. Two cells are therefore
+  reported **descriptively** with A4's formula, not under A3: *noise-only* ($\bar\lambda_0=0$, noise SD 0.3) and
+  *zero use with noisy read patterns*. A3 passes if every weak × reads cell has a CI excluding 0 and every
+  absent or not-read cell has a CI including 0.
+- **A4:** 80 random cells (generator seed 2026): $\lvert C\rvert\in\{2,4\}$, $r\in\{1,2,4,6\}$, $\lambda_0'\in\{0.003,0.01,0.03\}$.
+  Per pattern: $\bar\lambda_j$ strong (prob. 0.5, log-uniform 0.1–1), weak (0.35, log-uniform 0.001–0.03) or
+  noise-only (0.15, 0); $\sigma_j^2$ log-uniform 0.01–0.2; $b_j\sim U(-0.4,0.4)$; $p_j$ log-uniform 0.01–1. Decoder
+  reads 2 random patterns, one per velocity component, weights $\sim U(0.5,2)$ (so $W^{\mathsf T}W$ is diagonal).
+  300 seeds per cell. **Slope** = least-squares slope through the origin of simulated on predicted (the formula
+  has no intercept). Descriptive extras: a general $W$; time-correlated noise (AR(1), 0.5 per bin); the tuned
+  (non-diagonal) system, with the formula evaluated in the $\bar U$ basis.
+- **A5 (tuned system, realistic):** 1000 fits. Each fit draws a new system: pattern 0 condition-independent;
+  patterns 1–15 with cosine tuning of harmonic 1–3 and random phase; separable smooth time courses (Gaussian
+  bumps); amplitude $0.8^j$; noise $\sigma_j^2\sim U(0.02,0.15)$; drift $A^\ast=s\,G/\sqrt d$ ($G$ Gaussian, $s\sim U(0.05,0.5)$);
+  decoder $W$ Gaussian, column $j$ scaled by $0.8^j$. Calibration: arrangement adjacent-2, opposite-2, adjacent-4 or
+  spread-4 with a random rotation (8 directions has no omitted set); $r\in\{1,2,4,6\}$; $\lambda_0'\in\{0.003,0.01,0.03\}\times$
+  mean signal power. Label harmful $=\Delta^{(2)}_O(A_0)>0$. **AUROC of the real-data $R(A_0)$**; descriptive: the
+  noise-corrected $R$, $\tau\times\{0.1,10\}$, and two simple predictors (update size $\lVert A_0\rVert_F$; omitted change
+  without support weighting, i.e. $H_C=I$).
+- **A6:** pattern 0 weak with omitted use; the two drifts $b_0=\pm0.3$ have the same source means. Over
+  $\bar\lambda_0\in[10^{-4},1]$: AUROC of the optimal (likelihood-ratio) test between the two drifts from the
+  calibration means (simulated and exact, $\Phi(d'/\sqrt2)$), and the omitted harm of "accept $A_0$" vs "restrict
+  (no update)" under each drift.
+
 ---
 
 ## 4. What looked unclear or wrong in v5 — status
@@ -309,10 +374,13 @@ With $n=r$ (my version-1 suggestion), the first row would wrongly get no credit 
 3. $Q_O$ = uncentred second moment of source patterns over all trials and time bins of the omitted directions.
 4. MMD re-check moves into the `adapters.py` step.
 
-**Open (needed before `simulate.py`):**
+**Made by Wasif on 2026-12-15 (on version 2):**
 
-- **A3 "zero excitation" (from §5.5):** should a zero-excitation cell mean (a) the pattern is absent from the
-  calibration data in mean **and** noise ($\bar\lambda_j=s_j=0$, where the formula predicts ≈ 0), with (b)
-  "noise-only" cells ($\bar\lambda_j=0$, $s_j>0$, where the formula predicts possible harm) judged by A4 rather
-  than A3? Proposal: yes, (a) for A3 and (b) as its own cell under A4.
-- Values for $\epsilon$, $\epsilon_w$ (proposal: $10^{-8}V_S$).
+5. A3 zero-excitation cells = pattern **fully absent** from calibration ($\bar\lambda_j=0$, $s_j=0$); noise-only
+   ($\bar\lambda_j=0$, $s_j>0$) is its own cell, judged under A4 / descriptively.
+6. $\epsilon=\epsilon_w=10^{-8}V_S$. *Note for `score.py`:* $\epsilon_w$ is added to $\lVert f(x)\rVert^2$ in $R_{\mathrm{MA}}$
+   (pattern units), so $10^{-8}V_S$ mixes units; harmless at this size, but revisit when $R_{\mathrm{MA}}$ is built.
+   Not used at Gate A.
+7. Wherever $R$ is evaluated (A2, A5, ...), it is computed as on real data: $H_C$ from the measured, noisy
+   calibration means ($\hat\lambda_j$), not the true $\bar\lambda_j$. A noise-corrected variant
+   ($\max(\hat\lambda_j-\hat s_j,0)$) is reported descriptively only (§3).

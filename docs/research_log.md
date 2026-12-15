@@ -502,3 +502,16 @@ Template:
 - A3 "zero excitation": (a) $\bar\lambda_j=s_j=0$ for A3, with noise-only cells judged under A4? (proposed: yes)
 - Values of $\epsilon$, $\epsilon_w$ (proposal $10^{-8}V_S$).
 - Component-specific $\tau_j$ (caveat 2) — revisit in `score.py`.
+
+## 2026-12-15 — Gate A design fixed before running (R as on real data)
+**Step:** B4.2 (`feat/simulation`)
+**What I did:** Recorded the decisions on maths note v2 and wrote the exact Gate A design into `docs/maths_note.md` §3 (cells, seeds, CI and slope definitions, parameter ranges), committed **before** writing `simulate.py`.
+**Why:** The test must be fixed before its result is seen (as for Gate N).
+**What I found:** Design point from the derivation: in A3, "zero decoder use" gives ≈ 0 only if the patterns the decoder *does* read are noise-free (term $q_j\sum_i w_i\mathcal V_{ij}$); so A3's read background is noise-free, and "zero use with noisy read patterns" is reported descriptively.
+**Decision (Wasif, 2026-12-15):**
+1. A3 zero-excitation = fully absent ($\bar\lambda=0$, $s=0$); noise-only ($\bar\lambda=0$, $s>0$) is its own cell, judged under A4 / descriptively.
+2. $\epsilon=\epsilon_w=10^{-8}V_S$ (note: $\epsilon_w$ sits in $R_{\mathrm{MA}}$ next to a pattern-space norm — revisit units in `score.py`).
+3. $R$ is always computed as on real data: $H_C$ from measured noisy calibration means ($\hat\lambda_j$); $Q_O$, $V_S$ from simulated source trials; one fixed $\tau$. Noise-corrected $R$ ($\hat\lambda_j-\hat s_j$) descriptive only; adoption in `score.py` decided later.
+**Evidence:** commit "docs: fix Gate A design before running (R from noisy calibration means)"; `docs/maths_note.md` §3, §6
+**Thesis section affected:** Methodology (simulation study, Gate A)
+**Open questions:** none before running.
