@@ -479,3 +479,26 @@ Template:
 **Open questions:**
 - Inform the mentor (Gate N failed; paper decoder-led; B4 first) and the supervisor (decision 7 grid change).
 - NER 2027 timeline (15 March) with B4 first: check after Gate A.
+
+## 2026-12-15 — Maths note v2: Gate A decisions and Proposition 3 derivation
+**Step:** B4.1 (`feat/simulation`; explanation and derivation, no code)
+**What I did:** Read the harm estimate and Propositions 1–4 in Methodology v5 and wrote `docs/maths_note.md` (v1: plain-words formula, symbols, `simulate.py` spec, Gate A proposal, issues). After my decisions on v1, rewrote it as v2: decisions applied, and Proposition 3 derived for the trajectory-means surrogate in the diagonal case (§5), giving the **fixed formula that check A4 compares against** (§5.4). Committed before any simulation code.
+**Why:** Gate A must test a formula written down *before* the simulation runs, otherwise the check could be bent to fit the result. v5's $v_j$ had no ridge factor and $n$ in $H_C$ was ambiguous.
+**What I found:**
+- Fitted update (surrogate, ridge $\lambda_0'$): mean $\mu_j=\rho_j b_j-\kappa_j$ with $D_j=\bar\lambda_j+s_j+\lambda_0'$, $\rho_j=\bar\lambda_j/D_j$, $\kappa_j=s_j/D_j$, $s_j=\sigma_j^2/r$.
+- **New:** the fit is **not** zero-mean noise around $\rho_j b_j$ (v5): noisy calibration means cause a systematic shrink $\kappa_j$ (errors-in-variables), which depends on trials **per direction** $r$ only.
+- $v_j$ carries the ridge factor $\bar\lambda_j/D_j^2$ plus a noise-on-noise term $\propto s_j^2/D_j^2$; leading part → 0 as $\bar\lambda_j\to0$.
+- Fixed formula: $\mathbb E\,\Delta^{(2)}_O\approx\sum_j c_j[v_j-\rho_j(2-\rho_j)b_j^2+2(1-\rho_j)b_j\kappa_j+\kappa_j^2]$, $c_j=w_jq_j$. With $\kappa_j=0$ it is v5's eq:decomp.
+- **$n$ in $H_C$:** precision along $\bar u_j$ ≈ $T\cdot r|C|\cdot\bar\lambda_j/\sigma_j^2$ → **total** trials is right (my v1 suggestion "per direction" was wrong). Caveats: $\kappa_j$ depends on $r$ only; one $\tau$ for all components; empirical $\hat\lambda_j$ inflated by $s_j$.
+- **New:** a pattern present only as calibration noise ($\bar\lambda_j=0$, $s_j>0$) is still fitted and can harm; "no contribution" needs $\bar\lambda_j=s_j=0$.
+**Decision (Wasif, 2026-12-15):**
+1. Gate A A1–A6 approved with changes: A3 by 95% CIs over seeds (harm: CI excludes 0 in weak-excitation/high-decoder-use cells; ≈ 0: CI includes 0 in zero-excitation or zero-decoder-use cells); A4 pass/fail only on diagonal cases (Spearman ≥ 0.9, slope 0.8–1.25) against the fixed §5.4 formula, non-diagonal descriptive; A5 AUROC ≥ 0.7; A6 descriptive.
+2. $n$ in $H_C$ = total calibration trials $r|C|$ (confirmed by derivation).
+3. $Q_O$ = uncentred second moment of source patterns over all trials and bins of the omitted directions.
+4. MMD re-check moves to the `adapters.py` step (noted in `CLAUDE.md`).
+**Evidence:** commit "docs: maths note v2 — Gate A decisions, Prop. 3 derivation (fixed A4 formula)"; `docs/maths_note.md`
+**Thesis section affected:** Methodology (harm estimate, Propositions 2–3, simulation study, Gate A); Appendix (derivation)
+**Open questions:**
+- A3 "zero excitation": (a) $\bar\lambda_j=s_j=0$ for A3, with noise-only cells judged under A4? (proposed: yes)
+- Values of $\epsilon$, $\epsilon_w$ (proposal $10^{-8}V_S$).
+- Component-specific $\tau_j$ (caveat 2) — revisit in `score.py`.
