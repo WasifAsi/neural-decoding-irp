@@ -58,7 +58,7 @@ needed by the previous plan anyway.
 
 ## Open questions for mentor / supervisor
 
-1. Budget grid: proposal {1, 2, 4, 6} trials per direction × {2, 4, 8} directions.
+1. ~~Budget grid: proposal {1, 2, 4, 6} trials per direction × {2, 4, 8} directions.~~ — decided 2026-12-15, see CLAUDE.md decision 7
 2. Is it OK for the paper to lead with the neural question while the thesis stays unchanged?
 3. NER co-author rule (a co-author who agrees to review, with at least second-year graduate experience and two relevant peer-reviewed first/corresponding-author papers): who qualifies?
 4. Order of B4: after the paper (proposed) or before the decoder work (paper loses ~2 weeks)?
