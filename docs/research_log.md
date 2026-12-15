@@ -412,7 +412,7 @@ Template:
   | 10-07 | 8 | 0.83 [0.78–0.91] | 0.875 | yes |
 
   **3 of 5 sessions pass (need 4) → Gate N FAIL.** Both failures miss the sign criterion by one direction (5/8 instead of 6/8); all five ρ medians are ≥ 0.5 and far above chance.
-- **Sensitivity (cannot change the FAIL, rule point 8):** k = 2: 5 of 5 pass (ρ 0.71–0.86, sign 0.75–0.875); k = 4: 2 of 5; k = 8: 2 of 5 (09-28, 09-29, 10-07 pass on 09-28's sign 0.75 / ρ 0.50; 09-30 and 10-06 fail on sign).
+- **Sensitivity (cannot change the FAIL, rule point 8):** k = 2: 5 of 5 pass (ρ 0.71–0.86, sign 0.75–0.875); k = 4: 2 of 5 (09-30, 10-07); k = 8: 3 of 5 (09-28, 09-29, 10-07; 09-30 and 10-06 fail on sign 0.625).
 - **Why it fails (figure):** directions with a clear D lie on the diagonal in both halves (the ranking replicates), but in 09-28 and 10-06 several omitted directions have D ≈ 0 (sets A and B cover them about equally), so their sign flips from split to split. The sign criterion counts these near-ties as failures.
 **Decision:** Gate N v1 = **FAIL**; no `gate-N` tag. Per rule point 9, Wasif may allow **one** diagnostic check (logged as rule v2, both results reported); otherwise the fallback applies: skip phase 3 and continue with `calib.py` (paper decoder-led; A, B, C as supporting results). Decision pending (Wasif).
 **Evidence:** commit "coverage: add Gate N pilot (rule v1: FAIL, 3 of 5)"; `scripts/run_coverage_pilot.py` → `results/coverage_pilot/{D_values,D_full,splits,session_summary}.csv`, `gate_n.txt`; figures `docs/figures/coverage_D_half1_vs_half2.png`, `docs/figures/coverage_reliability_per_session.png`
