@@ -301,3 +301,37 @@ Template:
 **Open questions:**
 - Which rotations of each arrangement to use (all 8 rotations, or a fixed subset) — decide in the `calib.py` step.
 - Inform the supervisor of this decision and of the change to Methodology v5.
+
+## 2026-12-15 — Plan update activated
+**Step:** planning (after B3 merge)
+**What I did:** Activated the plan update of 2026-12-15 (`docs/plan_update_2026-12-15.md`, status now ACTIVE); updated `CLAUDE.md` and `README.md`; created branch `feat/trajectories` from `main`.
+**Why:** B3 is merged (3dd7b1e), so phase 0 can start. The neural analyses (coverage, tuning drift, potent/null drift) are needed early for the NER 2027 paper (deadline 15 March 2027).
+**What I found:** no new results (planning only).
+**Decision:** start phases 0–3 now: `trajectories.py` → `tuning.py` → `coverage.py` pilot → **Gate N** (split-half reliability of the coverage score on one development day; tag `gate-N`) → phase 3. Then the build order from `calib.py`; `simulate.py` (Gate A) after the paper. Fallback: if Gate N fails, skip phase 3 and continue with `calib.py`. Decided by Wasif; mentor to be informed with the first results.
+**Evidence:** `docs/plan_update_2026-12-15.md`; `CLAUDE.md` "Plan update (2026-12-15) — ACTIVE"; commit "docs: activate plan update (neural analyses first)"
+**Thesis section affected:** none yet
+**Open questions:**
+- Remaining open questions 2–4 in `docs/plan_update_2026-12-15.md` (paper led by the neural question; NER co-author; B4 timing) — for mentor/supervisor.
+
+## 2026-12-15 — Shared helper `irp.trajectories` (phase 0)
+**Step:** plan update phase 0 (`feat/trajectories`)
+**What I did:**
+- New module `src/irp/trajectories.py`: `chronological_halves(n)` (calibration = first ⌊n/2⌋ kept trials, test = rest), `window_rates` (history bins dropped, √counts → (n, 20, C)), `direction_means` (mean per direction → (8, 20, C), optional trial subset and seeded balanced draw of `n_per_dir` per direction), `split_half_means` (two disjoint random equal halves per direction, for Gate N). No fitted steps (standardising stays in `model.py`).
+- `scripts/run_audit.py` now imports `chronological_halves` (one source of truth for the split, decision 7); re-ran it.
+- `tests/test_trajectories.py`: 14 tests on a synthetic Session (shapes, history dropped, manual averages, balanced and reproducible draws, disjoint equal halves, errors when too few trials, odd/even halves).
+- Real-data check `scripts/checks/plot_trajectories.py` on the development session Chewie 2016-09-28: direction means on all kept trials, PCA (numpy SVD, centred) on the (160, 92) matrix, PC1–PC2 plot.
+**Why:** Analyses A (coverage), B (tuning) and C (potent/null) all start from trial-averaged trajectories per direction; one tested helper avoids three copies. Balanced counts keep directions comparable; split halves are what Gate N needs.
+**What I found:**
+- Audit re-run after the refactor: all four `results/audit/*.csv` **byte-identical** to before.
+- Chewie 09-28: 207 trials, 92 channels, M shape (8, 20, 92); trials per direction 26, 23, 27, 28, 27, 25, 29, 22 (matches `audit.csv`).
+- Variance explained by PC1–5 of the direction means: **21.2%, 20.2%, 11.3%, 8.6%, 6.8%** (cumulative 68.1%).
+- Figure: at movement onset the 8 directions are well separated in PC1–PC2 and mostly in angular order (315° → 0° → 45° → 90° → 135° → 180° → 225°), with 270° near the centre; already 300 ms before onset the directions differ (preparatory activity); after the movement all trajectories return to a common region. Trajectories are jagged (single 50 ms bins, no smoothing).
+**Decision:** helper accepted as the base for phases 1–2; no smoothing added (can be revisited if coverage scores are noisy at Gate N).
+**Evidence:** commit "trajectories: add direction means, split halves and chronological halves"; `src/irp/trajectories.py`; `tests/test_trajectories.py`; `scripts/checks/plot_trajectories.py` → `results/trajectory_check/`; figure `docs/figures/trajectories_Chewie_20160928_001_pc12.png`
+
+![Direction trajectories, Chewie 09-28](figures/trajectories_Chewie_20160928_001_pc12.png)
+
+**Thesis section affected:** Methodology (neural analyses: trajectory averaging, √ transform); Results (population structure figure, possibly)
+**Open questions:**
+- 270° sits near the centre in PC1–PC2: check whether it separates in PC3 (2-D shows only 41% of the variance).
+- Temporal smoothing of the means (e.g. a short Gaussian) — only if Gate N reliability needs it; decide before looking at final sessions.
