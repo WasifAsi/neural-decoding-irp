@@ -479,3 +479,118 @@ Template:
 **Open questions:**
 - Inform the mentor (Gate N failed; paper decoder-led; B4 first) and the supervisor (decision 7 grid change).
 - NER 2027 timeline (15 March) with B4 first: check after Gate A.
+
+## 2026-12-15 — Maths note v2: Gate A decisions and Proposition 3 derivation
+**Step:** B4.1 (`feat/simulation`; explanation and derivation, no code)
+**What I did:** Read the harm estimate and Propositions 1–4 in Methodology v5 and wrote `docs/maths_note.md` (v1: plain-words formula, symbols, `simulate.py` spec, Gate A proposal, issues). After my decisions on v1, rewrote it as v2: decisions applied, and Proposition 3 derived for the trajectory-means surrogate in the diagonal case (§5), giving the **fixed formula that check A4 compares against** (§5.4). Committed before any simulation code.
+**Why:** Gate A must test a formula written down *before* the simulation runs, otherwise the check could be bent to fit the result. v5's $v_j$ had no ridge factor and $n$ in $H_C$ was ambiguous.
+**What I found:**
+- Fitted update (surrogate, ridge $\lambda_0'$): mean $\mu_j=\rho_j b_j-\kappa_j$ with $D_j=\bar\lambda_j+s_j+\lambda_0'$, $\rho_j=\bar\lambda_j/D_j$, $\kappa_j=s_j/D_j$, $s_j=\sigma_j^2/r$.
+- **New:** the fit is **not** zero-mean noise around $\rho_j b_j$ (v5): noisy calibration means cause a systematic shrink $\kappa_j$ (errors-in-variables), which depends on trials **per direction** $r$ only.
+- $v_j$ carries the ridge factor $\bar\lambda_j/D_j^2$ plus a noise-on-noise term $\propto s_j^2/D_j^2$; leading part → 0 as $\bar\lambda_j\to0$.
+- Fixed formula: $\mathbb E\,\Delta^{(2)}_O\approx\sum_j c_j[v_j-\rho_j(2-\rho_j)b_j^2+2(1-\rho_j)b_j\kappa_j+\kappa_j^2]$, $c_j=w_jq_j$. With $\kappa_j=0$ it is v5's eq:decomp.
+- **$n$ in $H_C$:** precision along $\bar u_j$ ≈ $T\cdot r|C|\cdot\bar\lambda_j/\sigma_j^2$ → **total** trials is right (my v1 suggestion "per direction" was wrong). Caveats: $\kappa_j$ depends on $r$ only; one $\tau$ for all components; empirical $\hat\lambda_j$ inflated by $s_j$.
+- **New:** a pattern present only as calibration noise ($\bar\lambda_j=0$, $s_j>0$) is still fitted and can harm; "no contribution" needs $\bar\lambda_j=s_j=0$.
+**Decision (Wasif, 2026-12-15):**
+1. Gate A A1–A6 approved with changes: A3 by 95% CIs over seeds (harm: CI excludes 0 in weak-excitation/high-decoder-use cells; ≈ 0: CI includes 0 in zero-excitation or zero-decoder-use cells); A4 pass/fail only on diagonal cases (Spearman ≥ 0.9, slope 0.8–1.25) against the fixed §5.4 formula, non-diagonal descriptive; A5 AUROC ≥ 0.7; A6 descriptive.
+2. $n$ in $H_C$ = total calibration trials $r|C|$ (confirmed by derivation).
+3. $Q_O$ = uncentred second moment of source patterns over all trials and bins of the omitted directions.
+4. MMD re-check moves to the `adapters.py` step (noted in `CLAUDE.md`).
+**Evidence:** commit "docs: maths note v2 — Gate A decisions, Prop. 3 derivation (fixed A4 formula)"; `docs/maths_note.md`
+**Thesis section affected:** Methodology (harm estimate, Propositions 2–3, simulation study, Gate A); Appendix (derivation)
+**Open questions:**
+- A3 "zero excitation": (a) $\bar\lambda_j=s_j=0$ for A3, with noise-only cells judged under A4? (proposed: yes)
+- Values of $\epsilon$, $\epsilon_w$ (proposal $10^{-8}V_S$).
+- Component-specific $\tau_j$ (caveat 2) — revisit in `score.py`.
+
+## 2026-12-15 — Gate A design fixed before running (R as on real data)
+**Step:** B4.2 (`feat/simulation`)
+**What I did:** Recorded the decisions on maths note v2 and wrote the exact Gate A design into `docs/maths_note.md` §3 (cells, seeds, CI and slope definitions, parameter ranges), committed **before** writing `simulate.py`.
+**Why:** The test must be fixed before its result is seen (as for Gate N).
+**What I found:** Design point from the derivation: in A3, "zero decoder use" gives ≈ 0 only if the patterns the decoder *does* read are noise-free (term $q_j\sum_i w_i\mathcal V_{ij}$); so A3's read background is noise-free, and "zero use with noisy read patterns" is reported descriptively.
+**Decision (Wasif, 2026-12-15):**
+1. A3 zero-excitation = fully absent ($\bar\lambda=0$, $s=0$); noise-only ($\bar\lambda=0$, $s>0$) is its own cell, judged under A4 / descriptively.
+2. $\epsilon=\epsilon_w=10^{-8}V_S$ (note: $\epsilon_w$ sits in $R_{\mathrm{MA}}$ next to a pattern-space norm — revisit units in `score.py`).
+3. $R$ is always computed as on real data: $H_C$ from measured noisy calibration means ($\hat\lambda_j$); $Q_O$, $V_S$ from simulated source trials; one fixed $\tau$. Noise-corrected $R$ ($\hat\lambda_j-\hat s_j$) descriptive only; adoption in `score.py` decided later.
+**Evidence:** commit "docs: fix Gate A design before running (R from noisy calibration means)"; `docs/maths_note.md` §3, §6
+**Thesis section affected:** Methodology (simulation study, Gate A)
+**Open questions:** none before running.
+
+## 2026-12-15 — Gate A run (rule as fixed in ea2fc52): **FAIL** on A2 and A3 wording; A1, A4, A5 pass
+**Step:** B4.3 (`feat/simulation`)
+**What I did:** Wrote `src/irp/simulate.py` (pattern-space simulator, closed-form surrogate fit, harm $\Delta^{(2)}_O$, real-data $R$, fixed formula of maths note §5.4) with `tests/test_simulate.py` (16 tests), and `scripts/run_gate_a.py`; committed the code (98def8f) before running; ran Gate A once (≈ 18 s). A re-run after cosmetic figure fixes gave byte-identical CSVs.
+**Why:** Gate A: does the harm formula hold where theory says it should, and does $R$ (computed as on real data) flag harmful fits?
+**What I found:**
+
+| Check | Result | Numbers |
+|---|---|---|
+| A1 Prop. 1 | **PASS** | null-space dim 4 (expected 4); data term unchanged (max rel. change 0.0); $WBP_{\mathcal N}z$ exact (4e-16); omitted change not zero (median 93.5) |
+| A2 Prop. 2 | **FAIL** (monotone clause) | rel. gap 0.40, 0.055, 0.0053, 3.6e-4, 1.7e-5, **1.9e-5**, 7.2e-6 (ratio 1 → 1e-6). Final gap ≪ 1e-3, but not strictly decreasing: the gap is a signed cross-term ∝ $\sqrt{\text{ratio}}$ (from $H_C^{1/2}$ and the sampled $Q_O$'s off-diagonals) that changes sign near 1e-5 |
+| A3 harm where predicted | **FAIL** (2 of 24 "≈ 0" cells) | weak + read: Δ²_O 0.115–0.668, all 8 CIs exclude 0 ✓. 22 of 24 absent / not-read cells exactly 0; "weak, not read" at r = 6 (|C| = 2 and 4): mean **4e-32** (floating-point rounding), CI a sliver above 0 |
+| A4 formula | **PASS** | 80 diagonal cells: Spearman **0.993**, slope **0.955** (|C|=2: 0.99 / 0.97; |C|=4: 1.00 / 0.95). Descriptive: general W 0.99 / 0.97; AR(1) noise 0.98 / 0.95; tuned non-diagonal 0.86 / 1.06 |
+| A5 score | **PASS** | AUROC(R) **0.804** (1000 fits, 88% harmful). Descriptive: noise-corrected R 0.800; τ×0.1 0.803; τ×10 0.811; update size 0.695; omitted change without support weighting 0.704. By arrangement: adjacent2 0.75, adjacent4 0.67, opposite2 0.78, spread4 0.79 |
+| A6 Prop. 4 | descriptive | AUROC between b = ±0.3 falls from 1.00 (power 1) to 0.58 (power 1e-4); at power 1e-4 accepting $A_0$ gives Δ²_O +0.455 (b = +0.3) vs −0.016 (b = −0.3) — same evidence, opposite consequences |
+
+- Further observations: in A3 the formula **over-predicts** weak-pattern harm, most at |C| = 2 and large r (r = 6: 0.20 predicted vs 0.11 simulated); noise-only patterns cause large harm (0.25–0.84; the fit deletes the pattern), as derived; the "zero use with noisy read patterns" cells match the formula (e.g. 0.071 vs 0.055).
+**Decision:** Under the rule as written, **Gate A FAILS** (A2, A3). Both failures come from the wording of the pass criteria (strict monotonicity of an absolute signed gap; "CI includes 0" applied to exact zeros with rounding residue), not from the maths — but the rule is not changed here. Waiting for Wasif's decision on a dated rule v2 (both results to be reported). No `gate-A` tag.
+**Evidence:** commits ea2fc52 (design), 98def8f (code, before running); `results/gate_a/{a1,a2,a3,a4_cells,a4_extras,a5_fits,a6}.csv`, `gate_a.txt`; figures below.
+
+![A2](figures/gate_a_A2_convergence.png)
+![A3](figures/gate_a_A3_cells.png)
+![A4](figures/gate_a_A4_formula.png)
+![A5](figures/gate_a_A5_roc.png)
+![A6](figures/gate_a_A6_identifiability.png)
+
+**Thesis section affected:** Methodology (simulation study); Results (Gate A); Appendix (Prop. 3 check)
+**Open questions:**
+- Rule v2 for A2 / A3 (see proposal to Wasif).
+- A3 over-prediction at small N: second-order ($d/N$) terms? Worth a note before `score.py`.
+- A5 population is 88% harmful: AUROC holds, but report class balance.
+
+## 2026-12-15 — Gate A rule v2 (specification fix; v1 and its FAIL unchanged)
+**Step:** B4.4 (`feat/simulation`)
+**What I did:** Wrote rule v2 for A2 and A3 before re-scoring. Rule v1 (maths note §3, commit ea2fc52) and its FAIL (3e8c1c0) stay as recorded.
+**Why:** v2 corrects a **specification oversight**, not what is tested: v1 had (1) no tolerance for floating-point zeros in A3's "CI includes 0" test (exact-zero cells end up at ~1e-32), and (2) a strict-monotonicity clause in A2 that cannot hold for a gap that is a signed cross-term crossing zero near the limit. The simulations, code and CSVs stay the same; only the scoring of A2 and A3 changes.
+**Decision (Wasif, 2026-12-15) — rule v2:**
+- **A2 v2:** pass if the absolute relative gap $|R-R_{\lim}|/R_{\lim}$ at the smallest ratio (1e-6) is < 1e-3 **and** at least 100× smaller than at ratio 1.
+- **A3 v2:** harm cells unchanged (mean > 0, CI excludes 0). An "≈ 0" cell passes if its 95% CI includes 0 **or** $|\text{mean}| < 10^{-12}\times$ the smallest harm-cell mean.
+- A1, A4, A5 unchanged; A6 descriptive. Gate A passes if A1–A5 pass. Both v1 and v2 results are reported.
+**Evidence:** this entry (committed before re-scoring); scoring in `scripts/run_gate_a.py --rescore v2` (reads the v1 CSVs, no new simulation)
+**Thesis section affected:** Methodology (Gate A, rule versions)
+**Open questions:** none.
+
+## 2026-12-15 — Gate A rule v2 result: **PASS** → tag `gate-A`
+**Step:** B4.5 (`feat/simulation`)
+**What I did:** Ran `scripts/run_gate_a.py --rescore v2` on the saved v1 outputs (no new simulation) → `results/gate_a/gate_a_v2.txt`.
+**What I found:**
+
+| Check | v1 | v2 | Numbers |
+|---|---|---|---|
+| A1 | PASS | PASS (unchanged) | data term unchanged (0.0), $WBP_{\mathcal N}z$ exact (4e-16) |
+| A2 | FAIL | **PASS** | abs. gap at 1e-6 = 7.2e-6 (< 1e-3); drop from ratio 1 = 5.6e4× (≥ 100×) |
+| A3 | FAIL | **PASS** | harm cells 8 of 8 CIs exclude 0; ≈ 0 cells 24 of 24 (tolerance 1.1e-13; largest |mean| 5.3e-32) |
+| A4 | PASS | PASS (unchanged) | Spearman 0.993, slope 0.955 |
+| A5 | PASS | PASS (unchanged) | AUROC 0.804 |
+| **Gate A** | **FAIL** | **PASS** | |
+
+**For the thesis (limitations and findings to report with Gate A):**
+- A4 is looser in the **realistic (non-diagonal) system**: Spearman 0.86, slope 1.06 (descriptive; the formula is derived for the diagonal case).
+- The formula **over-predicts** harm by up to **~1.8×** for very weak patterns with **2 calibrated directions** (A3, r = 6: 0.20 predicted vs 0.11 simulated) — likely second-order ($d/N$) terms the first-order derivation drops.
+- A5's AUROC 0.80 is on a population with **88% harmful fits**; report the class balance with it.
+- **Noise-only patterns** (present in calibration only as noise) cause **large harm** (Δ²_O 0.25–0.84): the fit deletes them.
+**Decision:** Gate A **PASSES under rule v2** (FAILS under v1; both reported). Tag `gate-A`. B4 finishes with `docs/explained/02_simulation.md` and the cleanup pass.
+**Evidence:** commit "simulate: Gate A rule v2 re-score -> PASS"; `results/gate_a/gate_a.txt` (v1), `gate_a_v2.txt` (v2); figures as in the v1 entry
+**Thesis section affected:** Methodology (Gate A v1/v2); Results (simulation); Discussion (limits of the first-order formula)
+**Open questions:** second-order correction for small N — revisit if `score.py` needs calibrated magnitudes, not just ranking.
+
+## 2026-12-15 — End of B4: explainer, cleanup, merge
+**Step:** B4 close (`feat/simulation` → `main`)
+**What I did:** Wrote `docs/explained/02_simulation.md`. Cleanup pass: no duplicated logic (the Gate A script imports everything from `irp.simulate`; only plotting/statistics helpers `slope0`, `ci` live in the script); the Gate A re-run after figure fixes gave byte-identical CSVs and `gate_a.txt`; `ruff check .` clean; README (status B4 done, run commands for `run_coverage_pilot.py` and `run_gate_a.py`, module list) and `CLAUDE.md` status updated; `pytest` 92 passed.
+**Why:** End-of-phase routine (CLAUDE.md cleanup pass).
+**What I found:** no differences from the logged numbers.
+**Decision:** Merge `feat/simulation` into `main`; push `main`, `feat/simulation` and tag `gate-A`. Next: `calib.py`.
+**Evidence:** merge commit on `main`; `docs/explained/02_simulation.md`
+**Thesis section affected:** —
+**Open questions:**
+- `simulate.arrangement` (decision-7 arrangements) should be replaced by, or import from, `calib.py` when that exists, so the arrangements live in one place.
+- `auroc` lives in `irp.simulate` for now; move it to `score.py` when that is built.

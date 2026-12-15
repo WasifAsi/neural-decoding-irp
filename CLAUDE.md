@@ -73,7 +73,7 @@ Rule: **make the simple linear/regression pipeline work completely before any de
 | plan 9 | `simulate.py` | Synthetic data with controlled excitation and known drift; check the harm formula | **Gate A:** weakly excited components give measurable harm matching the formula |
 | plan 11 | `calib.py` | Calibration subsets: {1, 2, 4, 6} trials per direction × {2, 4, 8} directions from the calibration half; 2 dirs adjacent/opposite, 4 dirs adjacent/spread, 8 = all; 3 paired seeds (decision 7) | Subsets saved to disk and reused, never regenerated |
 | plan 12 | `model.py` | Source preprocessing + PCA + ridge velocity decoder | Within-session R² reasonable; "no adaptation" baseline table across sessions shows cross-session degradation |
-| plan 13 | `adapters.py` | Linear residual adapter (composition-matched alignment); FA stabilisation (Degenhart 2020). Common `fit(calibration) -> predict(x)` interface | With full 8-direction coverage both beat no adaptation |
+| plan 13 | `adapters.py` | Linear residual adapter (composition-matched alignment); FA stabilisation (Degenhart 2020). Common `fit(calibration) -> predict(x)` interface | With full 8-direction coverage both beat no adaptation; **MMD re-check** (decided 2026-12-15): re-run the B4 simulator with the MMD-fitted adapter and report whether the surrogate's Prop. 3 conclusions hold for $D(A)$ (`docs/maths_note.md`) |
 | plan 14 | `score.py` | Derived harm score (linear + method-agnostic) and baselines | Matches simulation |
 | plan 16 | `drift.py` | Principal angles between source/target PCA subspaces + no-adaptation error; **potent/null drift (analysis C):** split the day-to-day change in trial-averaged activity into the source decoder's read-out ("potent") and silent ("null") parts, potent share vs chance (Kaufman et al. 2014) | |
 | plan 15 | `restrict.py` | Selective penalty vs uniform shrinkage, fixed penalties, ingredient controls | |
@@ -119,5 +119,5 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] Cleanup: session roles moved into `src/irp/sessions.py` (`chore/sessions`); scripts import it; outputs unchanged
 - [x] Phase 2: `src/irp/coverage.py` + `scripts/run_coverage_pilot.py`; **Gate N FAILED** (rule v1: 3 of 5; rule v2, smoothing SD 2 bins: 3 of 5) → fallback, no `gate-N` tag (on `feat/coverage`, not merged yet)
 - [x] `feat/coverage` merged into `main` (f3882c4); order corrected: B4 before `score.py` (2026-12-15)
-- [ ] **Now:** B4 on `feat/simulation`: harm-formula maths + `src/irp/simulate.py` (synthetic data with controlled excitation and known drift) + tests → **Gate A** (tag `gate-A`); then `docs/explained/02_simulation.md`
-- [ ] Next: `calib.py` → `model.py` → `adapters.py` → `score.py` → `drift.py` (incl. C) → `restrict.py`
+- [x] B4 on `feat/simulation`: `docs/maths_note.md` (Prop. 3 derivation), `src/irp/simulate.py` + tests, `scripts/run_gate_a.py`; **Gate A failed v1 (A2/A3 rule wording), passed v2** (tag `gate-A`); `docs/explained/02_simulation.md`
+- [ ] **Now:** `calib.py` (B5 starts) → `model.py` → `adapters.py` (incl. MMD re-check) → `score.py` → `drift.py` (incl. C) → `restrict.py`
