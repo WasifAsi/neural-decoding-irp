@@ -15,11 +15,11 @@ A velocity decoder trained on one day's motor-cortex recording loses accuracy on
 | Phase | State |
 |---|---|
 | **B3 Data** (audit, cleaning, loader) | **Done** (budget grid {1, 2, 4, 6} trials per direction × {2, 4, 8} directions and session split decided 2026-12-15) |
-| B4 Simulation (Gate A) | Not started |
+| **B4 Simulation (Gate A)** | **Done** — harm-formula derivation (`docs/maths_note.md`), `simulate.py`; Gate A failed v1 on rule wording (A2, A3), **passed v2** (tag `gate-A`); see [docs/explained/02_simulation.md](docs/explained/02_simulation.md) |
 | B5 Core pipeline (model, adapters, score, restriction) | Not started |
 | B6 Experiments (RQ1–RQ4, Mihili replication) | Not started |
 
-**Plan update (2026-12-15):** neural analyses done on development sessions — tuning drift (B) and population coverage (A). Coverage failed its reliability checkpoint (Gate N, rules v1 and v2: 3 of 5 sessions), so the paper is decoder-led again; potent/null drift (C) moves into `drift.py`. Order now: B4 simulation (Gate A) → B5. See [docs/plan_update_2026-12-15.md](docs/plan_update_2026-12-15.md).
+**Plan update (2026-12-15):** neural analyses done on development sessions — tuning drift (B) and population coverage (A). Coverage failed its reliability checkpoint (Gate N, rules v1 and v2: 3 of 5 sessions), so the paper is decoder-led again; potent/null drift (C) moves into `drift.py`. B4 is done (Gate A passed); next: B5 (`calib.py` → `model.py` → `adapters.py` → `score.py` → `drift.py` → `restrict.py`). See [docs/plan_update_2026-12-15.md](docs/plan_update_2026-12-15.md).
 
 ## Data
 
@@ -59,6 +59,9 @@ pytest                                        # tests (synthetic data, < 2 s)
 ruff check .                                  # lint: unused imports/variables, errors
 python scripts/run_audit.py                   # audit all sessions -> results/audit/
 python scripts/run_tuning.py --r2-min 0.10    # tuning drift, source + development sessions -> results/tuning/
+python scripts/run_coverage_pilot.py --rule v2  # coverage pilot / Gate N (development sessions) -> results/coverage_pilot_v2/
+python scripts/run_gate_a.py                  # Gate A on simulated data (rule v1, ~20 s) -> results/gate_a/
+python scripts/run_gate_a.py --rescore v2     # Gate A rule v2 from the saved outputs -> results/gate_a/gate_a_v2.txt
 python scripts/checks/inspect_mat.py [file]   # what is inside one .mat file
 python scripts/checks/plot_reaches.py         # reach plots, frame map, label-shift test -> results/reach_check/
 python scripts/checks/check_trials_channels.py  # direction units, electrodes, block-of-8 -> results/trial_channel_check/
@@ -80,7 +83,7 @@ The check scripts use the same functions as the loader (`irp.data`), so they alw
 
 | Folder | What goes there |
 |---|---|
-| `src/irp/` | Library code. Built: data, sessions, trajectories, tuning. Planned: coverage, calib, model, adapters, score, restrict, drift, planner, simulate, evaluate |
+| `src/irp/` | Library code. Built: data, sessions, trajectories, tuning, coverage, simulate. Planned: calib, model, adapters, score, restrict, drift, planner, evaluate |
 | `configs/` | One YAML per experiment |
 | `scripts/` | Entry points that run audits and experiments |
 | `scripts/checks/` | Data checks that produced the evidence for the cleaning rules |

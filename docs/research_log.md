@@ -582,3 +582,15 @@ Template:
 **Evidence:** commit "simulate: Gate A rule v2 re-score -> PASS"; `results/gate_a/gate_a.txt` (v1), `gate_a_v2.txt` (v2); figures as in the v1 entry
 **Thesis section affected:** Methodology (Gate A v1/v2); Results (simulation); Discussion (limits of the first-order formula)
 **Open questions:** second-order correction for small N — revisit if `score.py` needs calibrated magnitudes, not just ranking.
+
+## 2026-12-15 — End of B4: explainer, cleanup, merge
+**Step:** B4 close (`feat/simulation` → `main`)
+**What I did:** Wrote `docs/explained/02_simulation.md`. Cleanup pass: no duplicated logic (the Gate A script imports everything from `irp.simulate`; only plotting/statistics helpers `slope0`, `ci` live in the script); the Gate A re-run after figure fixes gave byte-identical CSVs and `gate_a.txt`; `ruff check .` clean; README (status B4 done, run commands for `run_coverage_pilot.py` and `run_gate_a.py`, module list) and `CLAUDE.md` status updated; `pytest` 92 passed.
+**Why:** End-of-phase routine (CLAUDE.md cleanup pass).
+**What I found:** no differences from the logged numbers.
+**Decision:** Merge `feat/simulation` into `main`; push `main`, `feat/simulation` and tag `gate-A`. Next: `calib.py`.
+**Evidence:** merge commit on `main`; `docs/explained/02_simulation.md`
+**Thesis section affected:** —
+**Open questions:**
+- `simulate.arrangement` (decision-7 arrangements) should be replaced by, or import from, `calib.py` when that exists, so the arrangements live in one place.
+- `auroc` lives in `irp.simulate` for now; move it to `score.py` when that is built.

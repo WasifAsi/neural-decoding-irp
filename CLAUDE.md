@@ -119,5 +119,5 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] Cleanup: session roles moved into `src/irp/sessions.py` (`chore/sessions`); scripts import it; outputs unchanged
 - [x] Phase 2: `src/irp/coverage.py` + `scripts/run_coverage_pilot.py`; **Gate N FAILED** (rule v1: 3 of 5; rule v2, smoothing SD 2 bins: 3 of 5) → fallback, no `gate-N` tag (on `feat/coverage`, not merged yet)
 - [x] `feat/coverage` merged into `main` (f3882c4); order corrected: B4 before `score.py` (2026-12-15)
-- [ ] **Now:** B4 on `feat/simulation`: harm-formula maths + `src/irp/simulate.py` (synthetic data with controlled excitation and known drift) + tests → **Gate A** (tag `gate-A`); then `docs/explained/02_simulation.md`
-- [ ] Next: `calib.py` → `model.py` → `adapters.py` → `score.py` → `drift.py` (incl. C) → `restrict.py`
+- [x] B4 on `feat/simulation`: `docs/maths_note.md` (Prop. 3 derivation), `src/irp/simulate.py` + tests, `scripts/run_gate_a.py`; **Gate A failed v1 (A2/A3 rule wording), passed v2** (tag `gate-A`); `docs/explained/02_simulation.md`
+- [ ] **Now:** `calib.py` (B5 starts) → `model.py` → `adapters.py` (incl. MMD re-check) → `score.py` → `drift.py` (incl. C) → `restrict.py`
