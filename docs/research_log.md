@@ -558,3 +558,27 @@ Template:
 **Evidence:** this entry (committed before re-scoring); scoring in `scripts/run_gate_a.py --rescore v2` (reads the v1 CSVs, no new simulation)
 **Thesis section affected:** Methodology (Gate A, rule versions)
 **Open questions:** none.
+
+## 2026-12-15 — Gate A rule v2 result: **PASS** → tag `gate-A`
+**Step:** B4.5 (`feat/simulation`)
+**What I did:** Ran `scripts/run_gate_a.py --rescore v2` on the saved v1 outputs (no new simulation) → `results/gate_a/gate_a_v2.txt`.
+**What I found:**
+
+| Check | v1 | v2 | Numbers |
+|---|---|---|---|
+| A1 | PASS | PASS (unchanged) | data term unchanged (0.0), $WBP_{\mathcal N}z$ exact (4e-16) |
+| A2 | FAIL | **PASS** | abs. gap at 1e-6 = 7.2e-6 (< 1e-3); drop from ratio 1 = 5.6e4× (≥ 100×) |
+| A3 | FAIL | **PASS** | harm cells 8 of 8 CIs exclude 0; ≈ 0 cells 24 of 24 (tolerance 1.1e-13; largest |mean| 5.3e-32) |
+| A4 | PASS | PASS (unchanged) | Spearman 0.993, slope 0.955 |
+| A5 | PASS | PASS (unchanged) | AUROC 0.804 |
+| **Gate A** | **FAIL** | **PASS** | |
+
+**For the thesis (limitations and findings to report with Gate A):**
+- A4 is looser in the **realistic (non-diagonal) system**: Spearman 0.86, slope 1.06 (descriptive; the formula is derived for the diagonal case).
+- The formula **over-predicts** harm by up to **~1.8×** for very weak patterns with **2 calibrated directions** (A3, r = 6: 0.20 predicted vs 0.11 simulated) — likely second-order ($d/N$) terms the first-order derivation drops.
+- A5's AUROC 0.80 is on a population with **88% harmful fits**; report the class balance with it.
+- **Noise-only patterns** (present in calibration only as noise) cause **large harm** (Δ²_O 0.25–0.84): the fit deletes them.
+**Decision:** Gate A **PASSES under rule v2** (FAILS under v1; both reported). Tag `gate-A`. B4 finishes with `docs/explained/02_simulation.md` and the cleanup pass.
+**Evidence:** commit "simulate: Gate A rule v2 re-score -> PASS"; `results/gate_a/gate_a.txt` (v1), `gate_a_v2.txt` (v2); figures as in the v1 entry
+**Thesis section affected:** Methodology (Gate A v1/v2); Results (simulation); Discussion (limits of the first-order formula)
+**Open questions:** second-order correction for small N — revisit if `score.py` needs calibrated magnitudes, not just ranking.

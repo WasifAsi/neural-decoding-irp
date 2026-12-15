@@ -4,9 +4,15 @@ Runs checks A1-A6 exactly as fixed in docs/maths_note.md §3 (commit ea2fc52, be
 Outputs: results/gate_a/{a1,a2,a3,a4_cells,a4_extras,a5_fits,a6}.csv, gate_a.txt and figures
 (copied to docs/figures/gate_a_*.png).
 
-Run:  python scripts/run_gate_a.py
+Run:  python scripts/run_gate_a.py                 (simulate + score with rule v1)
+      python scripts/run_gate_a.py --rescore v2    (rule v2: re-score A2/A3 from the v1 CSVs)
+
+Rule v2 (research log 2026-12-15, specification fix, same simulations): A2 passes if the absolute
+relative gap at the smallest ratio is < 1e-3 and >= 100x smaller than at ratio 1; an A3 "~0" cell
+passes if its CI includes 0 or |mean| < 1e-12 x the smallest harm-cell mean.
 """
 
+import argparse
 import shutil
 from pathlib import Path
 
@@ -465,5 +471,51 @@ def main():
     print(text.encode("ascii", "replace").decode())
 
 
+A2_V2 = dict(final_max=1e-3, min_drop=100.0)
+A3_V2_ZERO_TOL = 1e-12
+
+
+def rescore_v2():
+    """Re-score Gate A with rule v2 from the saved v1 outputs (A2, A3 change; A1, A4, A5 carried over)."""
+    v1 = {ln[:2]: ln for ln in (OUT / "gate_a.txt").read_text(encoding="utf-8").splitlines()
+          if ln[:2] in ("A1", "A4", "A5", "A6")}
+    a2 = pd.read_csv(OUT / "a2.csv").sort_values("ratio", ascending=False)
+    gap = a2.rel_gap.abs().to_numpy()
+    ok2 = bool(gap[-1] < A2_V2["final_max"] and gap[0] / gap[-1] >= A2_V2["min_drop"])
+    msg2 = (f"abs. gap at ratio 1e-6 = {gap[-1]:.1e} (< 1e-3: {gap[-1] < 1e-3}); drop from ratio 1 = "
+            f"{gap[0] / gap[-1]:.1e}x (>= 100x: {gap[0] / gap[-1] >= 100})")
+    a3 = pd.read_csv(OUT / "a3.csv")
+    harm = a3[a3.judged == "harm"]
+    zero = a3[a3.judged == "zero"]
+    tol = A3_V2_ZERO_TOL * harm["mean"].min()
+    zero_pass = (~zero.excludes_zero) | (zero["mean"].abs() < tol)
+    harm_ok = bool(harm.excludes_zero.all() and (harm["mean"] > 0).all())
+    ok3 = bool(harm_ok and zero_pass.all())
+    msg3 = (f"harm cells {harm_ok} ({len(harm)} of {len(harm)} CIs exclude 0); ~0 cells pass "
+            f"{int(zero_pass.sum())} of {len(zero)} (tolerance {tol:.1e}; largest |mean| "
+            f"{zero['mean'].abs().max():.1e})")
+    lines = ["Gate A, rule v2 (specification fix; same simulations as v1, see gate_a.txt)", ""]
+    oks = []
+    for key in ("A1", "A2", "A3", "A4", "A5"):
+        if key == "A2":
+            line, ok = f"A2: {'PASS' if ok2 else 'FAIL'} — {msg2}", ok2
+        elif key == "A3":
+            line, ok = f"A3: {'PASS' if ok3 else 'FAIL'} — {msg3}", ok3
+        else:
+            line, ok = v1[key] + "  [unchanged from v1]", ": PASS" in v1[key]
+        lines.append(line)
+        oks.append(ok)
+    lines.append(v1["A6"])
+    lines += ["", f"Gate A (v2): {'PASS' if all(oks) else 'FAIL'} (A1–A5 must pass)"]
+    text = "\n".join(lines)
+    (OUT / "gate_a_v2.txt").write_text(text + "\n", encoding="utf-8")
+    print(text.encode("ascii", "replace").decode())
+
+
 if __name__ == "__main__":
-    main()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--rescore", choices=["v2"], help="re-score saved outputs with a later rule")
+    if ap.parse_args().rescore == "v2":
+        rescore_v2()
+    else:
+        main()
