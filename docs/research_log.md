@@ -335,3 +335,33 @@ Template:
 **Open questions:**
 - 270° sits near the centre in PC1–PC2: check whether it separates in PC3 (2-D shows only 41% of the variance).
 - Temporal smoothing of the means (e.g. a short Gaussian) — only if Gate N reliability needs it; decide before looking at final sessions.
+
+## 2026-12-15 — Tuning drift (phase 1, analysis B)
+**Step:** plan update phase 1 (`feat/tuning`)
+**What I did:**
+- `src/irp/tuning.py`: per trial, mean √spike count over the movement bins (onset → +500 ms, via `irp.trajectories.window_rates`); least-squares cosine fit per electrode (rate = b0 + b1·cos θ + b2·sin θ, θ = direction × 45°) → PD = atan2(b2, b1), depth = √(b1² + b2²), R² over single trials; shuffled-label null R²; circular PD difference wrapped to [−180, +180). `tests/test_tuning.py`: 12 tests (cosine neurons recovered with and without noise, noise gives chance-level R², silent channel → NaN, wrap-around, 360° edge case, movement bins only).
+- `scripts/run_tuning.py` on Chewie source 09-27 + 5 development sessions (no final sessions; Mihili has no development sessions). Stage A: fits + 1000 label shuffles per session + within-day split-half PD difference → `results/tuning/tuning_fits.csv`, R² histogram. Stage B (`--r2-min 0.10`): `pd_change.csv` and figures.
+- Dev tools: `ipykernel==7.4.0`, `nbclient==0.11.0` added to `requirements-dev.txt` (approved). Viewer notebook `notebooks/01_tuning_results.ipynb` (loads saved results, explanations; executed, outputs saved).
+**Why:** Analysis B asks whether single electrodes change their direction preference between days, and whether that change is larger than measurement noise and grows with time. This is the neural-level view of the drift the adapters must handle.
+**What I found:**
+- Bug caught by a test: a PD of 0° could be stored as exactly 360.0 (`-1e-15 % 360`); fixed with `wrap360`.
+- **R² (single trials, 92 electrodes × 6 sessions):** median per session 0.010–0.072, 90th percentile 0.39–0.59, max 0.72–0.85. Chance (shuffled labels): median 0.007, 95th pct 0.030, 99th pct 0.045. Electrodes with shuffle p < 0.01: 34–51 per session.
+- **Within-day PD noise by R² band** (median split-half |ΔPD|): ≤ 0.03 → 92°, 0.03–0.05 → 28°, 0.05–0.10 → 18°, 0.10–0.15 → 16°, 0.15–0.20 → 10°, 0.20–0.30 → 11°, 0.30–0.50 → 6°, > 0.50 → 4°.
+- **Cut-off (decided by Wasif before stage B): well-tuned = R² ≥ 0.10 in both sessions.** Well-tuned per session: 26–40; pairs with source: 18–33 per development session, 134 in total.
+- **PD change vs source (well-tuned pairs), median |ΔPD| [25–75%]:** 09-28 (+1 d) 11.6° [7.8–25.8], n = 31; 09-29 (+2 d) 11.7° [4.3–14.8], n = 33; 09-30 (+3 d) 13.3° [6.4–24.4], n = 26; 10-06 (+9 d) 20.2° [6.4–30.5], n = 18; 10-07 (+10 d) 22.5° [11.8–46.0], n = 26. Pooled 13.2°, mean signed ΔPD **+6.8°**. A few electrodes change by ~90–120°.
+- **Within-day split-half |ΔPD|** (well-tuned): median 7.2° pooled, 5.1–8.8° per session — all development sessions are above it (conservative reference: each half has half the trials).
+- Example electrode elec42 (highest minimum R² over 6 sessions, R² 0.52–0.68): PD 292°, 281°, 296°, 318°, 293°, 318° — stable shape, PD wobble up to 26°, firing level higher on 09-30.
+- **270° check (open question from phase 0), Chewie 09-28:** subtracting the mean over the 8 directions at each time bin before PCA raises the share of 270°'s distance-from-centre (at onset) visible in PC1–PC2 from 0.52 to 0.77 (90°: 0.12 → 0.69). Full-space distances are unchanged, so 270° is not special; raw PCA spent its axes partly on the shared time course.
+**Decision:** cut-off R² ≥ 0.10 (fixed before the drift results; reason: 2× the chance 99th percentile and within-day PD noise ≤ ~16°, well under the 45° target spacing). PD drift is real and grows with days (≈ 12° at 1–3 days, ≈ 21° at 9–10 days); report as a trend (5 sessions only). Coverage (phase 2) will subtract the calibration set's mean before PCA, as planned (supported by the 270° check).
+**Evidence:** commit "tuning: add cosine tuning fit and PD drift"; `src/irp/tuning.py`; `tests/test_tuning.py`; `scripts/run_tuning.py` → `results/tuning/{tuning_fits,pd_change}.csv`; figures `docs/figures/tuning_r2_distribution.png`, `tuning_curves_example.png`, `tuning_pd_change_hist.png`, `tuning_pd_change_vs_days.png`; notebook `notebooks/01_tuning_results.ipynb` (viewer only)
+
+![R² distribution](figures/tuning_r2_distribution.png)
+![Example electrode](figures/tuning_curves_example.png)
+![PD change histogram](figures/tuning_pd_change_hist.png)
+![PD change vs days](figures/tuning_pd_change_vs_days.png)
+
+**Thesis section affected:** Methodology (neural analyses: cosine tuning, cut-off rule); Results (tuning drift, development sessions); Discussion (drift grows with time)
+**Open questions:**
+- Mean signed ΔPD +6.8°: is there a shared rotation across electrodes (population-level) rather than independent drift? Check per session in phase 2/5 (potent/null).
+- Phase-1 "done when" (PD-shift plot) is met on development data; the same analysis on final sessions waits until settings are frozen in `FROZEN.md`.
+- Session lists are hard-coded in `run_tuning.py` (and Table 4 in `run_audit.py`); consider one `irp` module for session roles (decision 7) at the next cleanup pass.

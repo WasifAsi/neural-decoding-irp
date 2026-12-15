@@ -2,3 +2,6 @@
 # Install: pip install -r requirements-dev.txt
 -r requirements.txt
 ruff==0.17.6
+# Notebooks (viewing results; notebooks are never the source of reported results)
+ipykernel==7.4.0
+nbclient==0.11.0
