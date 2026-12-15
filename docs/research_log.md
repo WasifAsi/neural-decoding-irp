@@ -301,3 +301,14 @@ Template:
 **Open questions:**
 - Which rotations of each arrangement to use (all 8 rotations, or a fixed subset) — decide in the `calib.py` step.
 - Inform the supervisor of this decision and of the change to Methodology v5.
+
+## 2026-12-15 — Plan update activated
+**Step:** planning (after B3 merge)
+**What I did:** Activated the plan update of 2026-12-15 (`docs/plan_update_2026-12-15.md`, status now ACTIVE); updated `CLAUDE.md` and `README.md`; created branch `feat/trajectories` from `main`.
+**Why:** B3 is merged (3dd7b1e), so phase 0 can start. The neural analyses (coverage, tuning drift, potent/null drift) are needed early for the NER 2027 paper (deadline 15 March 2027).
+**What I found:** no new results (planning only).
+**Decision:** start phases 0–3 now: `trajectories.py` → `tuning.py` → `coverage.py` pilot → **Gate N** (split-half reliability of the coverage score on one development day; tag `gate-N`) → phase 3. Then the build order from `calib.py`; `simulate.py` (Gate A) after the paper. Fallback: if Gate N fails, skip phase 3 and continue with `calib.py`. Decided by Wasif; mentor to be informed with the first results.
+**Evidence:** `docs/plan_update_2026-12-15.md`; `CLAUDE.md` "Plan update (2026-12-15) — ACTIVE"; commit "docs: activate plan update (neural analyses first)"
+**Thesis section affected:** none yet
+**Open questions:**
+- Remaining open questions 2–4 in `docs/plan_update_2026-12-15.md` (paper led by the neural question; NER co-author; B4 timing) — for mentor/supervisor.

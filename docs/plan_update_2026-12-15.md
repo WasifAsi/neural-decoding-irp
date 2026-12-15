@@ -1,8 +1,6 @@
-# Proposed plan update — 2026-12-15 (PENDING APPROVAL)
+# Plan update — 2026-12-15 (ACTIVE)
 
-> **Status: proposed, not approved.** Waiting for the mentor's and supervisor's answer.
-> Until this line says **Approved (date)**, the build order in `CLAUDE.md` stays the active plan
-> and none of the new modules below may be started.
+> **Status: ACTIVE — started 2026-12-15 by Wasif; mentor to be informed with the first results. Gate N decides whether the neural-led paper continues.**
 > Mentor document: `Neural_Movement_Decoding\Claude outputs\IRP_Plan_Update_for_Mentor.pdf` (outside the repo).
 
 ## What changes, in one paragraph

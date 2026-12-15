@@ -58,10 +58,11 @@ FROZEN.md        dated, frozen hyperparameters and tests (Step 17)
 requirements-dev.txt  dev tools (ruff)
 ```
 
-## Proposed plan update (2026-12-15) — PENDING APPROVAL
-- **Not active yet.** Until `docs/plan_update_2026-12-15.md` says "Approved (date)", follow the build order below and do **not** start any of the new modules.
-- What it proposes: same data, cleaning rules, title and RQ1–RQ4. The NER 2027 paper adds three neural analyses before the decoder work: **A** population coverage (`coverage.py`), **B** tuning drift (`tuning.py`), **C** potent/null drift (in `drift.py`), sharing one helper (`trajectories.py`). Checkpoint **Gate N** = split-half reliability of the coverage score on one development day; if it fails, go back to the build order below. B4 (simulation, Gate A) would move after the paper.
-- Full order, fallback and open questions: `docs/plan_update_2026-12-15.md`.
+## Plan update (2026-12-15) — ACTIVE
+- **Active since 2026-12-15** (started by Wasif; mentor to be informed with the first results). Same data, cleaning rules, title and RQ1–RQ4. The NER 2027 paper adds three neural analyses before the decoder work: **A** population coverage (`coverage.py`), **B** tuning drift (`tuning.py`), **C** potent/null drift (in `drift.py`), sharing one helper (`trajectories.py`).
+- **Order:** first phases 0–3 in `docs/plan_update_2026-12-15.md`: `trajectories.py` → `tuning.py` → `coverage.py` pilot → **Gate N** (split-half reliability of the coverage score on one development day; tag `gate-N`) → phase 3 (coverage on final sessions). Then the build-order table below from `calib.py` onwards. `simulate.py` (B4, Gate A) moves after the paper.
+- **Fallback:** if Gate N fails, skip phase 3 and continue with `calib.py`.
+- Full order, dates and open questions: `docs/plan_update_2026-12-15.md`.
 
 ## Build order (do not skip ahead)
 Rule: **make the simple linear/regression pipeline work completely before any deep learning.**
@@ -99,7 +100,7 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 
 ## Git workflow
 - One branch per step (`feat/data-audit`, `feat/simulation`, ...). Small commits with clear messages (`data: add h5py loader for Chewie`). Merge to `main` when the step's "done when" is met and `pytest` passes.
-- Tag a release at each gate (`gate-A`, `gate-B`, `gate-C`).
+- Tag a release at each gate (`gate-N`, `gate-A`, `gate-B`, `gate-C`).
 - Remote: https://github.com/WasifAsi/neural-decoding-irp (private).
 
 ## Current status
@@ -111,5 +112,7 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] B3 cleanup pass: checks moved to `scripts/checks/` and import from `irp.data`; ruff added; README updated
 - [x] Label source switched to `tgtID` + reach check (decisions 2–3); audit re-run with the new loader (research log, "Audit re-run with tgtID labels")
 - [x] Budget grid and session split decided (2026-12-15) and recorded as decision 7 above
-- [ ] **Now:** merge `feat/data-audit` into `main` (end of B3)
-- [ ] **Pending approval:** proposed plan update of 2026-12-15 — see "Proposed plan update" above and `docs/plan_update_2026-12-15.md`
+- [x] `feat/data-audit` merged into `main` (end of B3, merge commit 3dd7b1e)
+- [x] Plan update of 2026-12-15 activated — see "Plan update (2026-12-15) — ACTIVE" above
+- [ ] **Now:** phase 0 on `feat/trajectories`: `src/irp/trajectories.py` (trial-averaged trajectories per direction, balanced trial counts) + `tests/test_trajectories.py`
+- [ ] Next: `tuning.py` (phase 1) → `coverage.py` pilot + Gate N (phase 2)
