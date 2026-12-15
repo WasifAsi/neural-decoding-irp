@@ -15,10 +15,15 @@ D(d) = coverage(A) − coverage(B). Inspired by Elsayed et al. (2016).
 import warnings
 
 import numpy as np
+from scipy.stats import spearmanr
 
 from irp.data import N_DIRS
 
 REL_EPS = 1e-6      # omitted trajectory smaller than this × the mean calibration size -> flagged (NaN)
+
+# Gate N rule v1 (research log 2026-12-15, approved and committed c1803f1 before any reliability)
+GATE_N = dict(k=6, n_splits=100, rho_min=0.5, sign_min=0.75, sessions_min=4)
+K_SENSITIVITY = (2, 4, 8)          # reported only; cannot turn a FAIL into a PASS
 
 
 def matched_sets(omitted) -> tuple:
@@ -71,3 +76,23 @@ def coverage_difference(M, k) -> np.ndarray:
         A, B = matched_sets(d)
         out[d] = coverage(M, A, d, k) - coverage(M, B, d, k)
     return out
+
+
+def split_half_reliability(D1, D2) -> tuple:
+    """(rho, agree, n_used) for one split: Spearman correlation of D over directions, share of
+    directions where sign(D1) == sign(D2) (D == 0 counts as disagreement). Directions with a NaN
+    in either half are dropped; rho is NaN if fewer than 3 remain or a half is constant."""
+    D1, D2 = np.asarray(D1, float), np.asarray(D2, float)
+    ok = np.isfinite(D1) & np.isfinite(D2)
+    a, b = D1[ok], D2[ok]
+    if ok.sum() == 0:
+        return np.nan, np.nan, 0
+    agree = float(np.mean((np.sign(a) == np.sign(b)) & (a != 0) & (b != 0)))
+    if ok.sum() < 3 or np.ptp(a) == 0 or np.ptp(b) == 0:
+        return np.nan, agree, int(ok.sum())
+    return float(spearmanr(a, b)[0]), agree, int(ok.sum())
+
+
+def gate_n_session_passes(rhos, agrees, rule=GATE_N) -> bool:
+    """Session passes if median rho >= rho_min AND median sign agreement >= sign_min (over splits)."""
+    return bool(np.nanmedian(rhos) >= rule["rho_min"] and np.nanmedian(agrees) >= rule["sign_min"])

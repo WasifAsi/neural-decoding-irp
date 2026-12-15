@@ -394,3 +394,33 @@ Template:
 **Evidence:** `src/irp/coverage.py`; `tests/test_coverage.py`; this entry
 **Thesis section affected:** Methodology (neural analysis A, Gate N)
 **Open questions:** Spearman over only 8 directions is coarse (one swap changes ρ a lot); the 100 splits and the 4-of-5 rule are meant to absorb this.
+
+## 2026-12-15 — Coverage pilot and Gate N (rule v1): **FAIL** (3 of 5 sessions)
+**Step:** plan update phase 2 (`feat/coverage`)
+**What I did:** `scripts/run_coverage_pilot.py` applies Gate N rule v1 (committed c1803f1 before any reliability; constants in `irp.coverage.GATE_N`, reliability per split in `coverage.split_half_reliability`, session test in `coverage.gate_n_session_passes`, + tests). Ran Chewie 09-28 first (code pilot, nothing written), then all 5 development sessions: 100 balanced split-halves each (11 trials per direction per half; 10-07: 8), D(d) = coverage(A) − coverage(B) for the 8 omitted directions in each half, k = 6 decides; k = 2, 4, 8 sensitivity; chance = half-2 D shuffled across directions.
+**Why:** Gate N checks whether the coverage comparison between two matched calibration sets is reproducible within a day before it is used on final sessions and in the paper.
+**What I found:**
+- No flagged (NaN) coverages in any session or split. Chance reference behaves as expected (median ρ −0.10 to +0.05, sign agreement 0.50).
+- **Decision setting k = 6** (median ρ [25–75%], median sign agreement, pass):
+
+  | Session | trials/dir/half | ρ | sign agreement | passes |
+  |---|---|---|---|---|
+  | 09-28 | 11 | 0.50 [0.26–0.65] | 0.625 | no (sign) |
+  | 09-29 | 11 | 0.81 [0.74–0.88] | 0.750 | yes |
+  | 09-30 | 11 | 0.69 [0.57–0.81] | 0.750 | yes |
+  | 10-06 | 11 | 0.57 [0.40–0.71] | 0.625 | no (sign) |
+  | 10-07 | 8 | 0.83 [0.78–0.91] | 0.875 | yes |
+
+  **3 of 5 sessions pass (need 4) → Gate N FAIL.** Both failures miss the sign criterion by one direction (5/8 instead of 6/8); all five ρ medians are ≥ 0.5 and far above chance.
+- **Sensitivity (cannot change the FAIL, rule point 8):** k = 2: 5 of 5 pass (ρ 0.71–0.86, sign 0.75–0.875); k = 4: 2 of 5; k = 8: 2 of 5 (09-28, 09-29, 10-07 pass on 09-28's sign 0.75 / ρ 0.50; 09-30 and 10-06 fail on sign).
+- **Why it fails (figure):** directions with a clear D lie on the diagonal in both halves (the ranking replicates), but in 09-28 and 10-06 several omitted directions have D ≈ 0 (sets A and B cover them about equally), so their sign flips from split to split. The sign criterion counts these near-ties as failures.
+**Decision:** Gate N v1 = **FAIL**; no `gate-N` tag. Per rule point 9, Wasif may allow **one** diagnostic check (logged as rule v2, both results reported); otherwise the fallback applies: skip phase 3 and continue with `calib.py` (paper decoder-led; A, B, C as supporting results). Decision pending (Wasif).
+**Evidence:** commit "coverage: add Gate N pilot (rule v1: FAIL, 3 of 5)"; `scripts/run_coverage_pilot.py` → `results/coverage_pilot/{D_values,D_full,splits,session_summary}.csv`, `gate_n.txt`; figures `docs/figures/coverage_D_half1_vs_half2.png`, `docs/figures/coverage_reliability_per_session.png`
+
+![D half 1 vs half 2](figures/coverage_D_half1_vs_half2.png)
+![Reliability per session](figures/coverage_reliability_per_session.png)
+
+**Thesis section affected:** Methodology (analysis A, Gate N); Results (Gate N outcome, reported as fail under v1 whatever follows)
+**Open questions:**
+- Fallback now, or one diagnostic check (rule point 9)? A natural candidate, given the figure: judge sign agreement only on directions whose full-session |D| is clearly non-zero (near-ties have no meaningful sign). This would be rule v2 and reported alongside v1.
+- D pattern per direction differs between sessions (e.g. 90° near 0 on 09-28/09-29 but positive later); relevant for phase 3 only if continued.

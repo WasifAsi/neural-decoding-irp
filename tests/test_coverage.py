@@ -97,3 +97,22 @@ def test_coverage_difference_shape_and_mirror():
         M[8 - j] = M[j] @ F                                         # 315° mirrors 45°, ...
     M[0], M[4] = M[0] @ np.diag(np.r_[0.0, np.ones(C - 1)]), M[4] @ np.diag(np.r_[0.0, np.ones(C - 1)])
     assert cv.coverage_difference(M, k=2)[0] == pytest.approx(0, abs=1e-10)
+
+
+def test_split_half_reliability():
+    D1 = np.array([-0.3, -0.2, -0.1, 0.05, 0.1, 0.2, 0.3, 0.4])
+    assert cv.split_half_reliability(D1, D1)[:2] == (pytest.approx(1.0), 1.0)
+    rho, agree, n = cv.split_half_reliability(D1, -D1)
+    assert rho == pytest.approx(-1.0) and agree == 0.0 and n == 8
+    D2 = D1.copy()
+    D2[0] = np.nan                                                  # dropped from both halves
+    D2[1] = 0.0                                                     # zero counts as disagreement
+    rho, agree, n = cv.split_half_reliability(D1, D2)
+    assert n == 7 and agree == pytest.approx(6 / 7)
+
+
+def test_gate_n_session_rule():
+    assert cv.GATE_N == dict(k=6, n_splits=100, rho_min=0.5, sign_min=0.75, sessions_min=4)
+    assert cv.gate_n_session_passes([0.5, 0.6, 0.4], [0.75, 0.875, 0.5])          # medians 0.5, 0.75
+    assert not cv.gate_n_session_passes([0.49, 0.9, 0.1], [1.0, 1.0, 1.0])        # rho median 0.49
+    assert not cv.gate_n_session_passes([0.9, 0.9, 0.9], [0.625, 0.625, 1.0])     # 5/8 < 0.75
