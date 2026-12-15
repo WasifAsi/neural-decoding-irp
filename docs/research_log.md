@@ -438,3 +438,32 @@ Template:
 **Evidence:** `src/irp/trajectories.py` (`smooth_sd_bins`), `src/irp/coverage.py` (`GATE_N_V2`), tests; this entry
 **Thesis section affected:** Methodology (analysis A, Gate N v1 → v2)
 **Open questions:** none until v2 has run.
+
+## 2026-12-15 — Gate N rule v2 result: **FAIL** (3 of 5) → fallback
+**Step:** plan update phase 2 (`feat/coverage`)
+**What I did:** Ran `scripts/run_coverage_pilot.py --rule v2` (rule v2 committed 573db5d before running) on the 5 Chewie development sessions → `results/coverage_pilot_v2/`.
+**Why:** The one diagnostic check allowed after the v1 FAIL (v1 point 9).
+**What I found:** No flagged (NaN) coverages; chance reference as before (median ρ −0.08 to +0.02, sign agreement 0.50).
+
+| Session | v1 ρ | v1 sign | v1 | v2 ρ [25–75%] | v2 sign | v2 |
+|---|---|---|---|---|---|---|
+| 09-28 | 0.50 | 0.625 | fail | 0.43 [0.21–0.62] | 0.625 | fail (ρ and sign) |
+| 09-29 | 0.81 | 0.750 | pass | 0.83 [0.76–0.88] | 0.875 | pass |
+| 09-30 | 0.69 | 0.750 | pass | 0.58 [0.45–0.74] | 0.750 | pass |
+| 10-06 | 0.57 | 0.625 | fail | 0.55 [0.40–0.71] | 0.625 | fail (sign) |
+| 10-07 | 0.83 | 0.875 | pass | 0.83 [0.73–0.90] | 0.750 | pass |
+| **Gate N** | | | **FAIL 3/5** | | | **FAIL 3/5** |
+
+- Smoothing did not change which sessions pass; it lowered ρ in 09-28 (0.50 → 0.43) and 09-30 (0.69 → 0.58), raised it slightly in 09-29.
+- Sensitivity (cannot change the FAIL): v2 k = 2: 3 of 5; k = 4: 3 of 5; k = 8: 3 of 5 (09-29, 10-06, 10-07). Note: under v1, k = 2 passed 5 of 5; under v2 it does not — so the v1 k = 2 result was not robust either.
+- Summary: the coverage comparison is clearly above chance in every session (ρ 0.43–0.83 vs ≈ 0), but not reliable enough within a day, by the pre-set standard, in 2 of 5 sessions.
+**Decision:** Gate N **FAILS** under v1 and v2. As fixed in rule v2 before running: **fallback, no further checks.** Phase 3 (coverage on final sessions) is skipped; next step is `calib.py` (build order plan 11); the paper stays decoder-led, with tuning drift (B) and coverage (A, reported with both gate results) as supporting results; potent/null (C) stays in `drift.py` as planned. No `gate-N` tag.
+**Evidence:** commit "coverage: Gate N rule v2 result (FAIL, 3 of 5) -> fallback"; `results/coverage_pilot_v2/{D_values,D_full,splits,session_summary}.csv`, `gate_n.txt`; figures `docs/figures/coverage_D_half1_vs_half2_v2.png`, `docs/figures/coverage_reliability_per_session_v2.png`
+
+![Reliability per session, v2](figures/coverage_reliability_per_session_v2.png)
+![D half 1 vs half 2, v2](figures/coverage_D_half1_vs_half2_v2.png)
+
+**Thesis section affected:** Methodology (Gate N v1 and v2, fallback); Results (negative result for analysis A, reported honestly); Discussion (why within-day coverage differences are fragile: several near-tie directions)
+**Open questions:**
+- Inform the mentor: Gate N failed (v1 and v2) → fallback to the decoder-led paper.
+- Merge `feat/coverage` into `main` (code and negative result are kept).

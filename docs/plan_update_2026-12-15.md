@@ -1,6 +1,7 @@
 # Plan update — 2026-12-15 (ACTIVE)
 
 > **Status: ACTIVE — started 2026-12-15 by Wasif; mentor to be informed with the first results. Gate N decides whether the neural-led paper continues.**
+> **Update 2026-12-15: Gate N FAILED (rule v1: 3 of 5; rule v2 with smoothing: 3 of 5) → fallback taken:** phase 3 skipped, continue with `calib.py`; paper stays decoder-led (research log, "Gate N rule v2 result").
 > Mentor document: `Neural_Movement_Decoding\Claude outputs\IRP_Plan_Update_for_Mentor.pdf` (outside the repo).
 
 ## What changes, in one paragraph
