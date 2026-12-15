@@ -1,0 +1,80 @@
+"""Session roles per monkey: the single source of truth for CLAUDE.md decision 7 (= Methodology v5 Table 4).
+
+    Chewie  source 2016-09-27 | development 09-28 09-29 09-30 10-06 10-07 | final 10-11 10-12 10-13 11-02 11-03 11-04
+    Mihili  source 2014-02-03 | (no development sessions)              | final 02-11 … 03-07 (10 sessions)
+
+Final sessions are not touched until settings are frozen in FROZEN.md: scripts that must not
+see them call check_not_final(name) before loading.
+"""
+from datetime import date
+
+from irp.data import parse_name
+
+ROLES = {
+    "Chewie": dict(
+        source="Chewie_20160927_001",
+        development=["Chewie_20160928_001", "Chewie_20160929_001", "Chewie_20160930_001",
+                     "Chewie_20161006_001", "Chewie_20161007_001"],
+        final=["Chewie_20161011_001", "Chewie_20161012_001", "Chewie_20161013_001",
+               "Chewie_20161102_001", "Chewie_20161103_001", "Chewie_20161104_001"],
+    ),
+    "Mihili": dict(
+        source="Mihili_20140203_001",
+        development=[],
+        final=["Mihili_20140211_001", "Mihili_20140217_001", "Mihili_20140218_001",
+               "Mihili_20140225_001", "Mihili_20140227_001", "Mihili_20140228_001",
+               "Mihili_20140303_001", "Mihili_20140304_001", "Mihili_20140306_001",
+               "Mihili_20140307_001"],
+    ),
+}
+
+
+def source(monkey) -> str:
+    """Name of the monkey's source session, e.g. 'Chewie_20160927_001'."""
+    return ROLES[monkey]["source"]
+
+
+def development(monkey) -> list:
+    """Development session names, in date order (empty for Mihili)."""
+    return list(ROLES[monkey]["development"])
+
+
+def final(monkey) -> list:
+    """Final-test session names, in date order."""
+    return list(ROLES[monkey]["final"])
+
+
+def monkey_of(name) -> str:
+    """'Chewie_20160928_001' -> 'Chewie'."""
+    return parse_name(name)[1]
+
+
+def date_of(name) -> str:
+    """'Chewie_20160928_001' -> '2016-09-28'."""
+    return parse_name(name)[2]
+
+
+def role(name) -> str:
+    """'source', 'development', 'final' or 'unassigned' for a session name."""
+    r = ROLES.get(monkey_of(name))
+    if r is None:
+        return "unassigned"
+    if name == r["source"]:
+        return "source"
+    if name in r["development"]:
+        return "development"
+    if name in r["final"]:
+        return "final"
+    return "unassigned"
+
+
+def days_since_source(name) -> int:
+    """Calendar days from the monkey's source session to this session (source -> 0)."""
+    d0 = date.fromisoformat(date_of(source(monkey_of(name))))
+    return (date.fromisoformat(date_of(name)) - d0).days
+
+
+def check_not_final(name):
+    """Raise ValueError if `name` is a final-test session (guard before loading)."""
+    if role(name) == "final":
+        raise ValueError(f"{name} is a final-test session; it must not be used before FROZEN.md")

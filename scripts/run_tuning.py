@@ -1,7 +1,7 @@
 """Phase 1 (analysis B): cosine tuning per electrode and preferred-direction (PD) drift.
 
-Sessions: Chewie source 2016-09-27 + the 5 development sessions (CLAUDE.md decision 7).
-Final sessions are never loaded here. Mihili has no development sessions, so it is not used.
+Sessions: Chewie source + the 5 development sessions (irp.sessions = CLAUDE.md decision 7).
+Final sessions are never loaded here (sessions.check_not_final). Mihili has no development sessions, so it is not used.
 
 Stage A (no cut-off):   python scripts/run_tuning.py
     results/tuning/tuning_fits.csv   one row per session x electrode: b0, b1, b2, PD, depth, R²,
@@ -21,8 +21,6 @@ from noise alone (half the data per fit, so it overstates the noise of a full-se
 """
 import argparse
 import shutil
-from datetime import date
-
 import matplotlib
 
 matplotlib.use("Agg")
@@ -30,21 +28,18 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from irp import data, tuning
+from irp import data, sessions, tuning
 from irp.paths import REPO_ROOT, load_paths
 from irp.trajectories import split_half_indices
 
-SOURCE = "Chewie_20160927_001"
-DEVELOPMENT = ["Chewie_20160928_001", "Chewie_20160929_001", "Chewie_20160930_001",
-               "Chewie_20161006_001", "Chewie_20161007_001"]
+MONKEY = "Chewie"                       # Mihili has no development sessions
+SOURCE = sessions.source(MONKEY)
+DEVELOPMENT = sessions.development(MONKEY)
+SOURCE_DATE = sessions.date_of(SOURCE)
 N_SHUFFLES = 1000
 SEED = 0
 
 BLUE, ORANGE, TEXT, MUTED, GRID = "#257de0", "#f47230", "#1f1f1f", "#6b6b6b", "#e6e6e6"
-
-
-def days_between(d0, d1):
-    return (date.fromisoformat(d1) - date.fromisoformat(d0)).days
 
 
 def style(ax):
@@ -58,7 +53,7 @@ def style(ax):
 
 
 # ---------------------------------------------------------------- stage A
-def fit_session(s, source_date):
+def fit_session(s):
     """One row per electrode: cosine fit, shuffle null, split-half PD difference."""
     rates = tuning.movement_rates(s)                                      # (n, C)
     fit = tuning.fit_cosine(rates, s.direction)
@@ -70,7 +65,7 @@ def fit_session(s, source_date):
         p = (1 + (null >= fit["r2"]).sum(0)) / (1 + N_SHUFFLES)
     return pd.DataFrame(dict(
         session=s.name, date=s.date, role="source" if s.name == SOURCE else "development",
-        days_since_source=days_between(source_date, s.date), n_trials=len(s.direction),
+        days_since_source=sessions.days_since_source(s.name), n_trials=len(s.direction),
         channel=s.channels, mean_sqrt_count=rates.mean(0),
         b0=fit["b0"], b1=fit["b1"], b2=fit["b2"], pd_deg=fit["pd_deg"], depth=fit["depth"], r2=fit["r2"],
         r2_null_p95=np.percentile(null, 95, axis=0), p_shuffle=p,
@@ -103,23 +98,22 @@ def plot_r2_distribution(fits, null_pooled, out_path):
 
 
 def stage_a(paths, out_dir):
-    files = {p.stem: p for p in paths["data_root"].rglob("Chewie_*.mat")}
-    sessions, frames, null_all = {}, [], []
-    src = data.load_session(files[SOURCE])
+    files = {p.stem: p for p in paths["data_root"].rglob(f"{MONKEY}_*.mat")}
+    loaded, frames, null_all = {}, [], []
     for name in [SOURCE] + DEVELOPMENT:
-        s = src if name == SOURCE else data.load_session(files[name])
-        assert s.date <= "2016-10-07", "final sessions must not be loaded in phase 1"
-        df = fit_session(s, src.date)
+        sessions.check_not_final(name)                  # guard: never load a final session here
+        s = data.load_session(files[name])
+        df = fit_session(s)
         null_all.append(tuning.shuffle_r2(tuning.movement_rates(s), s.direction, 100, seed=SEED + 1).ravel())
         frames.append(df)
-        sessions[name] = s
+        loaded[name] = s
         print(f"{name}: {len(s.direction)} trials, {len(s.channels)} electrodes")
     fits = pd.concat(frames, ignore_index=True)
     fits.to_csv(out_dir / "tuning_fits.csv", index=False)
     null_pooled = np.concatenate(null_all)
     null_pooled = null_pooled[np.isfinite(null_pooled)]
     plot_r2_distribution(fits, null_pooled, out_dir / "r2_distribution.png")
-    return fits, null_pooled, sessions
+    return fits, null_pooled, loaded
 
 
 def print_r2_summary(fits, null_pooled):
@@ -139,9 +133,6 @@ def print_r2_summary(fits, null_pooled):
               f"well-tuned in source AND dev session: {min(both)}–{max(both)} electrodes")
 
 
-SOURCE_DATE = "2016-09-27"
-
-
 # ---------------------------------------------------------------- stage B
 def pd_change_table(fits, r2_min):
     src = fits[fits.role == "source"].set_index("channel")
@@ -159,12 +150,12 @@ def pd_change_table(fits, r2_min):
     return pd.concat(rows, ignore_index=True)
 
 
-def plot_example_curves(sessions, fits, channel, out_path):
+def plot_example_curves(loaded, fits, channel, out_path):
     names = [SOURCE] + DEVELOPMENT
     fig, axes = plt.subplots(2, 3, figsize=(10, 5.6), sharey=True)
     th = np.linspace(0, 360, 181)
     for ax, name in zip(axes.ravel(), names):
-        s = sessions[name]
+        s = loaded[name]
         c = s.channels.index(channel)
         r = tuning.movement_rates(s)[:, c]
         m = np.array([r[s.direction == d].mean() for d in range(8)])
@@ -231,7 +222,7 @@ def plot_vs_days(chg, noise_by_session, r2_min, out_path):
                label=f"within-day split-half |ΔPD| (median over sessions, {nmed:.1f}°)")
     ax.set_xlim(0, max(tab.days_since_source) + 2)
     ax.set_ylim(0, tab.q75.max() * 1.25)                          # room for the labels
-    ax.set_xlabel("days since source session (2016-09-27)", color=TEXT)
+    ax.set_xlabel(f"days since source session ({SOURCE_DATE})", color=TEXT)
     ax.set_ylabel("|ΔPD| (°)", color=TEXT)
     ax.set_title(f"Does preferred-direction change grow with time? (R² ≥ {r2_min} in both sessions)",
                  fontsize=9, color=TEXT)
@@ -243,7 +234,7 @@ def plot_vs_days(chg, noise_by_session, r2_min, out_path):
     return tab
 
 
-def stage_b(fits, sessions, r2_min, out_dir):
+def stage_b(fits, loaded, r2_min, out_dir):
     chg = pd_change_table(fits, r2_min)
     chg.to_csv(out_dir / "pd_change.csv", index=False)
     # noise reference: split-half |ΔPD| of electrodes well-tuned in that session
@@ -255,7 +246,7 @@ def stage_b(fits, sessions, r2_min, out_dir):
     channel = fits.groupby("channel")["r2"].min().idxmax()
     figs = [out_dir / "tuning_curves_example.png", out_dir / "pd_change_hist.png",
             out_dir / "pd_change_vs_days.png"]
-    plot_example_curves(sessions, fits, channel, figs[0])
+    plot_example_curves(loaded, fits, channel, figs[0])
     plot_hist(chg, noise, r2_min, figs[1])
     tab = plot_vs_days(chg, noise_by_session, r2_min, figs[2])
     for f in figs + [out_dir / "r2_distribution.png"]:              # docs/figures/tuning_*.png
@@ -278,10 +269,10 @@ def main():
     paths = load_paths()
     out_dir = paths["results_root"] / "tuning"
     out_dir.mkdir(parents=True, exist_ok=True)
-    fits, null_pooled, sessions = stage_a(paths, out_dir)
+    fits, null_pooled, loaded = stage_a(paths, out_dir)
     print_r2_summary(fits, null_pooled)
     if args.r2_min is not None:
-        stage_b(fits, sessions, args.r2_min, out_dir)
+        stage_b(fits, loaded, args.r2_min, out_dir)
     else:
         print("\nStage A only: choose a cut-off, then run with --r2-min.")
 

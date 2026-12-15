@@ -20,11 +20,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from irp import data
+from irp import data, sessions
 from irp.paths import load_paths
 
 PRE_S, POST_S, BIN_S = data.PRE_MS / 1000, data.POST_MS / 1000, data.BIN_MS / 1000
-EXAMPLES = ("Chewie_20160927_001", "Mihili_20140203_001")   # the two source sessions
+EXAMPLES = (sessions.source("Chewie"), sessions.source("Mihili"))   # the two source sessions
 
 
 def quartiles_ms(v, valid):

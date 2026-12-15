@@ -24,29 +24,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from irp import data
+from irp import data, sessions
 from irp.trajectories import chronological_halves
 from irp.paths import REPO_ROOT, load_paths
 
 BUDGET_TOTALS = (16, 32, 64)
 BUDGET_DIRS = (2, 4, 8)
-
-# Methodology v5, Table 4 (provisional roles)
-TABLE4 = {
-    "Chewie": dict(source="2016-09-27", dev=("2016-09-28", "2016-10-07"), final=("2016-10-11", "2016-11-04")),
-    "Mihili": dict(source="2014-02-03", dev=None, final=("2014-02-11", "2014-03-07")),
-}
-
-
-def table4_role(monkey, date):
-    t = TABLE4[monkey]
-    if date == t["source"]:
-        return "source"
-    if t["dev"] and t["dev"][0] <= date <= t["dev"][1]:
-        return "development"
-    if t["final"][0] <= date <= t["final"][1]:
-        return "final"
-    return "unassigned"
 
 
 def per_dir(direction):
@@ -95,23 +78,24 @@ def audit_session(path, union):
 
 
 def propose_roles(rows):
-    """Source = earliest eligible; Chewie dev = Table 4 dev dates; final = the rest."""
+    """Source = earliest eligible; development = Table 4 development sessions; final = the rest.
+    Compared with the decided roles in irp.sessions (decision 7 = Methodology v5 Table 4)."""
     out = []
     for monkey in ("Chewie", "Mihili"):
         ms = sorted((r for r in rows if r["monkey"] == monkey), key=lambda r: r["date"])
         eligible = [r for r in ms if not r.get("excluded")]
         source = eligible[0]["date"] if eligible else None
-        dev = TABLE4[monkey]["dev"]
+        dev = sessions.development(monkey)
         for r in ms:
             if r.get("excluded"):
                 prop = "excluded"
             elif r["date"] == source:
                 prop = "source"
-            elif dev and dev[0] <= r["date"] <= dev[1]:
+            elif r["session"] in dev:
                 prop = "development"
             else:
                 prop = "final"
-            t4 = table4_role(monkey, r["date"])
+            t4 = sessions.role(r["session"])
             notes = []
             if r.get("drop_label_mismatch"):
                 notes.append(f"{r['drop_label_mismatch']} trial(s) dropped: reach disagrees with tgtID")

@@ -19,11 +19,11 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from irp import data
+from irp import data, sessions
 from irp.paths import REPO_ROOT, load_paths
 from irp.trajectories import direction_means
 
-SESSION = "Chewie_20160928_001"       # development session (decision 7); final sessions stay untouched
+SESSION = sessions.development("Chewie")[0]    # first development session; final sessions stay untouched
 # Categorical palette (dataviz reference, light mode), fixed order: direction k -> slot k + 1
 COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 TEXT, MUTED = "#1f1f1f", "#6b6b6b"
@@ -38,6 +38,7 @@ def pca(M2d, k=5):
 
 def main():
     paths = load_paths()
+    sessions.check_not_final(SESSION)
     path = next(paths["data_root"].rglob(f"{SESSION}.mat"))
     s = data.load_session(path)
     M, counts = direction_means(s)                                  # (8, 20, C)

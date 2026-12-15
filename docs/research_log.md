@@ -365,3 +365,13 @@ Template:
 - Mean signed ΔPD +6.8°: is there a shared rotation across electrodes (population-level) rather than independent drift? Check per session in phase 2/5 (potent/null).
 - Phase-1 "done when" (PD-shift plot) is met on development data; the same analysis on final sessions waits until settings are frozen in `FROZEN.md`.
 - Session lists are hard-coded in `run_tuning.py` (and Table 4 in `run_audit.py`); consider one `irp` module for session roles (decision 7) at the next cleanup pass.
+
+## 2026-12-15 — Session roles in one module (`irp.sessions`)
+**Step:** cleanup after phase 1 (`chore/sessions`)
+**What I did:** Merged `feat/tuning` into `main` (0c4fe03). Then moved the session roles of decision 7 (source / development / final per monkey = Methodology v5 Table 4) into `src/irp/sessions.py` with helpers `source`, `development`, `final`, `role`, `date_of`, `monkey_of`, `days_since_source` and `check_not_final` (raises before a final session is loaded). Replaced the hard-coded lists and dates in `scripts/run_audit.py` (`TABLE4`, `table4_role`), `scripts/run_tuning.py` (`SOURCE`, `DEVELOPMENT`, `SOURCE_DATE`, `days_between`, date guard), `scripts/checks/plot_trajectories.py` (session name; now also guarded) and `scripts/checks/check_onset.py` (the two source sessions). `tests/test_sessions.py`: 15 tests (counts, chronological and disjoint roles, role lookup, days since source, guard, lists returned as copies). README run commands and module list updated.
+**Why:** Open question from the phase-1 entry: the split was written in three places; one source of truth (CLAUDE.md "Cleanup pass", rule 1) means a change to the split can never leave a script behind, and the final-session guard is now the same everywhere.
+**What I found:** Re-ran `run_tuning.py --r2-min 0.10`, `run_audit.py` and `checks/plot_trajectories.py`: all 12 outputs (`results/tuning/` 6 files, `results/audit/` 5 files, `results/trajectory_check/` 1 figure) **byte-identical** to before; `docs/figures/` copies unchanged. `check_onset.py` examples are the same two names (checked directly, not re-run). Tests: 55 pass; ruff clean. While refactoring, a local variable named `sessions` in `run_tuning.py` would have shadowed the new module; renamed to `loaded`.
+**Decision:** `irp.sessions` is the only place session roles live; scripts import it (recorded in CLAUDE.md decision 7). The notebook keeps its one literal session name (viewer only).
+**Evidence:** commit "sessions: one module for session roles (decision 7)"; `src/irp/sessions.py`; `tests/test_sessions.py`
+**Thesis section affected:** none (implementation only)
+**Open questions:** none.
