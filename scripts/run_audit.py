@@ -7,7 +7,7 @@ Writes to results/audit/:
   session_roles.csv        proposed roles vs Methodology v5 Table 4, with flags
 and docs/figures/audit_trials_per_direction.png (heatmap).
 
-Halves: kept trials in time order; calibration half = first floor(n/2), test half = the rest.
+Halves: irp.trajectories.chronological_halves (calibration = first floor(n/2) kept trials, test = the rest).
 Budget cell (total T, k directions) needs T/k trials in each chosen direction, from the calibration half.
   feasible_any  : every direction has >= T/k  (so ANY set of k directions works: adjacent, spread, random, planned)
   feasible_some : at least k directions have >= T/k  (only SOME direction sets work)
@@ -25,6 +25,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from irp import data
+from irp.trajectories import chronological_halves
 from irp.paths import REPO_ROOT, load_paths
 
 BUDGET_TOTALS = (16, 32, 64)
@@ -66,7 +67,8 @@ def audit_session(path, union):
 
     i = s.info
     n = len(s.direction)
-    calib, test = s.direction[: n // 2], s.direction[n // 2:]
+    calib_idx, test_idx = chronological_halves(n)
+    calib, test = s.direction[calib_idx], s.direction[test_idx]
     W = s.V.shape[1]
     row.update(
         excluded="",
