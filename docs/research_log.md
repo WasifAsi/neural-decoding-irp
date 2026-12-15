@@ -546,3 +546,15 @@ Template:
 - Rule v2 for A2 / A3 (see proposal to Wasif).
 - A3 over-prediction at small N: second-order ($d/N$) terms? Worth a note before `score.py`.
 - A5 population is 88% harmful: AUROC holds, but report class balance.
+
+## 2026-12-15 — Gate A rule v2 (specification fix; v1 and its FAIL unchanged)
+**Step:** B4.4 (`feat/simulation`)
+**What I did:** Wrote rule v2 for A2 and A3 before re-scoring. Rule v1 (maths note §3, commit ea2fc52) and its FAIL (3e8c1c0) stay as recorded.
+**Why:** v2 corrects a **specification oversight**, not what is tested: v1 had (1) no tolerance for floating-point zeros in A3's "CI includes 0" test (exact-zero cells end up at ~1e-32), and (2) a strict-monotonicity clause in A2 that cannot hold for a gap that is a signed cross-term crossing zero near the limit. The simulations, code and CSVs stay the same; only the scoring of A2 and A3 changes.
+**Decision (Wasif, 2026-12-15) — rule v2:**
+- **A2 v2:** pass if the absolute relative gap $|R-R_{\lim}|/R_{\lim}$ at the smallest ratio (1e-6) is < 1e-3 **and** at least 100× smaller than at ratio 1.
+- **A3 v2:** harm cells unchanged (mean > 0, CI excludes 0). An "≈ 0" cell passes if its 95% CI includes 0 **or** $|\text{mean}| < 10^{-12}\times$ the smallest harm-cell mean.
+- A1, A4, A5 unchanged; A6 descriptive. Gate A passes if A1–A5 pass. Both v1 and v2 results are reported.
+**Evidence:** this entry (committed before re-scoring); scoring in `scripts/run_gate_a.py --rescore v2` (reads the v1 CSVs, no new simulation)
+**Thesis section affected:** Methodology (Gate A, rule versions)
+**Open questions:** none.
