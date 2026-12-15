@@ -114,5 +114,6 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] Budget grid and session split decided (2026-12-15) and recorded as decision 7 above
 - [x] `feat/data-audit` merged into `main` (end of B3, merge commit 3dd7b1e)
 - [x] Plan update of 2026-12-15 activated — see "Plan update (2026-12-15) — ACTIVE" above
-- [ ] **Now:** phase 0 on `feat/trajectories`: `src/irp/trajectories.py` (trial-averaged trajectories per direction, balanced trial counts) + `tests/test_trajectories.py`
-- [ ] Next: `tuning.py` (phase 1) → `coverage.py` pilot + Gate N (phase 2)
+- [x] Phase 0: `src/irp/trajectories.py` (direction means, balanced draws, split halves, chronological halves) + `tests/test_trajectories.py`; `run_audit.py` uses `chronological_halves`; real-data check `scripts/checks/plot_trajectories.py` (merged into `main`, a58807a)
+- [ ] **Now:** phase 1 on `feat/tuning`: `src/irp/tuning.py` (cosine fit per electrode: rate = b0 + b1·cos θ + b2·sin θ, preferred direction = atan2(b2, b1), pre-set R² cut-off) + `tests/test_tuning.py`; development sessions only; done when the preferred-direction shift plot exists
+- [ ] Next: `coverage.py` pilot + Gate N (phase 2)
