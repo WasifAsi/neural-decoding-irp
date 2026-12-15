@@ -58,14 +58,16 @@ pip install -e .
 pytest                                        # tests (synthetic data, < 2 s)
 ruff check .                                  # lint: unused imports/variables, errors
 python scripts/run_audit.py                   # audit all sessions -> results/audit/
+python scripts/run_tuning.py --r2-min 0.10    # tuning drift, source + development sessions -> results/tuning/
 python scripts/checks/inspect_mat.py [file]   # what is inside one .mat file
 python scripts/checks/plot_reaches.py         # reach plots, frame map, label-shift test -> results/reach_check/
 python scripts/checks/check_trials_channels.py  # direction units, electrodes, block-of-8 -> results/trial_channel_check/
 python scripts/checks/check_onset.py          # movement onset and window -> results/onset_check/
 python scripts/checks/check_tgtid.py          # tgtID vs tgtDir vs reached direction -> results/tgtid_check/
+python scripts/checks/plot_trajectories.py    # direction-mean trajectories in PC1-PC2 -> results/trajectory_check/
 ```
 
-The check scripts use the same functions as the loader (`irp.data`), so they always check the rules that are actually applied.
+The check scripts use the same functions as the loader (`irp.data`), so they always check the rules that are actually applied. Session roles (source / development / final) come from `irp.sessions` only.
 
 ## Documentation
 
@@ -78,7 +80,7 @@ The check scripts use the same functions as the loader (`irp.data`), so they alw
 
 | Folder | What goes there |
 |---|---|
-| `src/irp/` | Library code: data, calib, model, adapters, score, restrict, drift, planner, simulate, evaluate |
+| `src/irp/` | Library code. Built: data, sessions, trajectories, tuning. Planned: coverage, calib, model, adapters, score, restrict, drift, planner, simulate, evaluate |
 | `configs/` | One YAML per experiment |
 | `scripts/` | Entry points that run audits and experiments |
 | `scripts/checks/` | Data checks that produced the evidence for the cleaning rules |
