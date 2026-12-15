@@ -375,3 +375,22 @@ Template:
 **Evidence:** commit "sessions: one module for session roles (decision 7)"; `src/irp/sessions.py`; `tests/test_sessions.py`
 **Thesis section affected:** none (implementation only)
 **Open questions:** none.
+
+## 2026-12-15 — Gate N rule v1 (written before any reliability was computed) — APPROVED
+**Step:** plan update phase 2 (`feat/coverage`)
+**What I did:** Wrote `src/irp/coverage.py` (`matched_sets`, `calib_subspace`, `coverage`, `coverage_difference`) + `tests/test_coverage.py`; added balanced `n_per_dir` to `irp.trajectories.split_half_indices/split_half_means`. Before computing any coverage difference or reliability, fixed the rule below. The only real-data number computed so far is the variance captured by the calibration PCA (for choosing k), from full-session means — no split halves, no D values.
+**Why:** Gate N decides whether the paper leads with the neural question. Fixing the rule (including k) before looking at reliability prevents choosing settings that make the gate pass.
+**Rule (Gate N):**
+1. **Data:** Chewie development sessions 09-28, 09-29, 09-30, 10-06, 10-07 (`irp.sessions`), all kept trials (no calibration/test split: this is a neural analysis), √counts, window −300…+700 ms (20 bins), 92 channels.
+2. **Balanced halves:** per session n = ⌊(smallest trials per direction) / 2⌋ per direction per half → 11, 11, 11, 11, 8; `split_half_means(n_per_dir=n)` with seeds 0–99 (100 random split-halves).
+3. **k (fixed now):** smallest k ∈ {2, 4, 6, 8} whose calibration PCA captures ≥ 70% of the centred calibration-trajectory variance (median over 8 omitted directions × 2 sets × 5 sessions, full-session balanced means). Found: k = 2 → 50%, 4 → 66%, **6 → 75%**, 8 → 79% (per session at k = 6: 75, 74, 75, 78, 72%). **k = 6.** Other k are reported as sensitivity only, never used for the decision.
+4. **Per split:** in each half h, D_h(d) = coverage(A) − coverage(B) for d = 0…7 (`coverage_difference`). ρ = Spearman correlation of D_1 and D_2 over the 8 directions; a = share of directions where sign(D_1) = sign(D_2) (D = 0 counts as disagreement). A NaN coverage drops that direction from both halves and is reported.
+5. **Session passes** if median ρ over the 100 splits ≥ **0.5** AND median a ≥ **0.75** (≥ 6 of 8 directions).
+6. **Gate N PASSES** if at least **4 of 5** development sessions pass. Otherwise FAIL → fallback: skip phase 3, continue with `calib.py`; the paper stays decoder-led.
+7. Order: Chewie 09-28 first (as a pilot of the code), then all 5; the 09-28 result does not change the rule. A chance reference (D of half 2 shuffled across directions) is reported but is not part of the rule.
+8. Results for other k (2, 4, 8) are a sensitivity check only and **cannot change a FAIL into a PASS**.
+9. If Gate N fails, **one** diagnostic check is allowed (e.g. trial counts or smoothing); any change to the rule is logged as a new dated version (v2, …) and **both** results are reported.
+**Decision:** approved by Wasif on 2026-12-15 as written (k = 6; median ρ ≥ 0.5, not raised to 0.6; median sign agreement ≥ 0.75; ≥ 4 of 5 sessions; points 8–9 added at approval). Committed before any split-half coverage or reliability was computed.
+**Evidence:** `src/irp/coverage.py`; `tests/test_coverage.py`; this entry
+**Thesis section affected:** Methodology (neural analysis A, Gate N)
+**Open questions:** Spearman over only 8 directions is coarse (one swap changes ρ a lot); the 100 splits and the 4-of-5 rule are meant to absorb this.

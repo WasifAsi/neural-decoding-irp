@@ -58,17 +58,18 @@ def balanced_indices(direction, trials, n_per_dir, seed=0) -> list:
     return out
 
 
-def split_half_indices(direction, trials, seed=0) -> tuple:
+def split_half_indices(direction, trials, seed=0, n_per_dir=None) -> tuple:
     """Per direction, a random split into two equal, disjoint halves (one trial dropped if odd).
 
-    Returns (halves1, halves2): lists of 8 sorted index arrays. Raises ValueError if a direction
-    has fewer than 2 trials."""
+    n_per_dir: if given, each half gets exactly n_per_dir trials of every direction (balanced
+    counts; the rest are unused). Returns (halves1, halves2): lists of 8 sorted index arrays.
+    Raises ValueError if a direction has fewer than 2 (or 2 * n_per_dir) trials."""
     rng = np.random.default_rng(seed)
     h1, h2 = [], []
     for d in range(N_DIRS):
         idx = rng.permutation(trials[direction[trials] == d])
-        _check_count(d, len(idx), 2)
-        h = len(idx) // 2
+        _check_count(d, len(idx), 2 if n_per_dir is None else 2 * n_per_dir)
+        h = len(idx) // 2 if n_per_dir is None else n_per_dir
         h1.append(np.sort(idx[:h]))
         h2.append(np.sort(idx[h:2 * h]))
     return h1, h2
@@ -96,12 +97,12 @@ def direction_means(session, trials=None, n_per_dir=None, seed=0, transform="sqr
     return _means(R, groups), np.array([len(g) for g in groups])
 
 
-def split_half_means(session, trials=None, seed=0, transform="sqrt") -> tuple:
+def split_half_means(session, trials=None, seed=0, transform="sqrt", n_per_dir=None) -> tuple:
     """(M1, M2, counts): direction means from two disjoint random halves of each direction's trials.
 
-    M1, M2 (8, W, C); counts (8,) = trials per half for each direction. For the Gate N
-    split-half reliability check."""
+    M1, M2 (8, W, C); counts (8,) = trials per half for each direction (all equal to n_per_dir if
+    given). For the Gate N split-half reliability check."""
     trials = _trials(session, trials)
-    h1, h2 = split_half_indices(session.direction, trials, seed)
+    h1, h2 = split_half_indices(session.direction, trials, seed, n_per_dir)
     R = window_rates(session, transform)
     return _means(R, h1), _means(R, h2), np.array([len(g) for g in h1])
