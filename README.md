@@ -14,7 +14,7 @@ A velocity decoder trained on one day's motor-cortex recording loses accuracy on
 
 | Phase | State |
 |---|---|
-| **B3 Data** (audit, cleaning, loader) | **Done**, except the calibration **budget grid**, which waits for a supervisor decision (options in `docs/research_log.md`) |
+| **B3 Data** (audit, cleaning, loader) | **Done** (budget grid {1, 2, 4, 6} trials per direction × {2, 4, 8} directions and session split decided 2026-12-15) |
 | B4 Simulation (Gate A) | Not started |
 | B5 Core pipeline (model, adapters, score, restriction) | Not started |
 | B6 Experiments (RQ1–RQ4, Mihili replication) | Not started |

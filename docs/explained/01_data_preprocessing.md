@@ -72,7 +72,7 @@ One function, `load_session`, applies every rule and returns a `Session`:
 - **Kept trials per session: Chewie 167–239, Mihili 173–224.** (With `tgtDir` it would have been 148–217: the switch recovered almost 500 trials.)
 - Electrodes present every day: **Chewie 92, Mihili 94** (matched by name).
 - Firing rate changes a lot between days (Chewie 8–16 Hz) — real drift, which is what the project studies.
-- **Calibration budget:** calibration may only use the earlier half of each new day. There, the rarest direction has at least **9** trials in every Chewie final session and **6** in every Mihili final session (only Mihili 02-11 is that low; the others have ≥ 8). So "16 / 32 / 64 trials from 2 directions"-type cells that need 16–32 trials per direction are still impossible; a grid of **1, 2, 4 or 6 trials per direction × 2, 4 or 8 directions** works in every final session of both monkeys. (Decision pending — see section 7.)
+- **Calibration budget:** calibration may only use the earlier half of each new day. There, the rarest direction has at least **9** trials in every Chewie final session and **6** in every Mihili final session (only Mihili 02-11 is that low; the others have ≥ 8). So "16 / 32 / 64 trials from 2 directions"-type cells that need 16–32 trials per direction are still impossible; a grid of **1, 2, 4 or 6 trials per direction × 2, 4 or 8 directions** works in every final session of both monkeys. (Decided 2026-12-15 — decision 7 in `CLAUDE.md`.)
 
 ![Trials per direction](../figures/audit_trials_per_direction.png)
 
@@ -106,14 +106,14 @@ Not in the loader on purpose: square-root transform, standardising and dropping 
 - Channels: 92 (Chewie), 94 (Mihili)
 - Trials per session: 167–239 (Chewie), 173–224 (Mihili), not "roughly 200"
 - Extra pre-specified metric: movement-period error
-- Budget grid: re-defined to what every session supports (pending)
+- Budget grid: 16/32/64 trials → {1, 2, 4, 6} trials per direction × {2, 4, 8} directions (decided 2026-12-15, decision 7)
 - **Unchanged:** 50 ms bins, movement-onset window, chronological splits, session roles (Table 4 confirmed exactly)
 
 Full list for rewriting: `Neural_Movement_Decoding\Thesis_Change_Log.md`.
 
 ## 7. Still open
 
-- **Budget grid** — proposal: {1, 2, 4, 6} trials per direction × {2, 4, 8} directions (feasible in every final session of both monkeys). Discuss with mentor/supervisor.
+- ~~**Budget grid**~~ — **decided 2026-12-15:** {1, 2, 4, 6} trials per direction × {2, 4, 8} directions (feasible in every final session of both monkeys); see decision 7 in `CLAUDE.md` and the research log entry "Budget grid and session split decided". Supervisor to be informed.
 - **Chewie's cursor units** — ask supervisor or the dataset author.
 - 92 vs 95 Chewie electrodes — current rule: 92.
 

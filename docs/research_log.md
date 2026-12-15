@@ -280,3 +280,24 @@ Template:
 - Is it OK for the paper to lead with the neural question while the thesis stays unchanged?
 - NER co-author rule: who qualifies as the reviewing co-author?
 - B4 (Gate A) after the paper, or before the decoder work?
+
+## 2026-12-15 — Budget grid and session split decided
+**Step:** B3
+**What I did:** Chose the calibration budget grid and confirmed the session split; recorded both as decision 7 in `CLAUDE.md`. Re-checked every number against `results/audit/*.csv` and the entry "Audit re-run with tgtID labels" (no disagreements).
+**Why:** The B3 "done when" needs the budget grid and session split written down before `calib.py` (plan 11) is built. The 16/32/64 grid in Methodology v5 is not feasible on the cleaned data.
+**What I found:** (numbers from the `tgtID` audit, unchanged)
+- Old grid 16/32/64 × 2/4/8, cells that work for any arrangement in every final session: Chewie 6 of 9, Mihili 3 of 9, both monkeys together **3 of 9** (16×4, 16×8, 32×8).
+- Smallest calibration-half count per direction, final sessions: Chewie 12, 12, 13, 9, 11, 11 (≥ **9**); Mihili ≥ **6** (02-11 has 6 at 45°; every other Mihili final session has ≥ 8). Chewie development sessions: ≥ 9.
+- So the per-direction grid {1, 2, 4, 6} × {2, 4, 8} (12 cells, totals 2–48) works for every arrangement in every final session of both monkeys; 8 per direction fails only in Mihili 02-11.
+- Session roles match Methodology v5 Table 4 exactly (`session_roles.csv`).
+**Decision:** (made by Wasif on 2026-12-15; supervisor to be informed)
+- **Grid:** {1, 2, 4, 6} trials per direction × {2, 4, 8} directions (totals 2–48). This **replaces the 16/32/64-trial grid of Methodology v5**.
+- **Arrangements:** 2 directions = adjacent (45°) or opposite (180°); 4 directions = adjacent (4 neighbours) or spread (every other direction); 8 = all. 3 paired seeds. Rotations to use are decided in the `calib.py` step.
+- **Calibration pool:** first chronological half of each target session (first ⌊n/2⌋ kept trials); second half = test block.
+- **Reason:** counting per direction keeps trials per direction fixed when coverage changes and gives matched totals (4 = 2×2 = 1×4; 8 = 4×2 = 2×4 = 1×8; 16 = 4×4 = 2×8); every cell is feasible everywhere, so all cells have the same sessions. 8 per direction is left out because Mihili 02-11 cannot supply it (this also settles the earlier open question about 02-11: keep the session, cap the grid at 6).
+- **Session split = Table 4:** Chewie source 2016-09-27; development 09-28, 09-29, 09-30, 10-06, 10-07; final 10-11, 10-12, 10-13, 11-02, 11-03, 11-04. Mihili source 2014-02-03; final 02-11 … 03-07 (10 sessions). Channels: Chewie 92, Mihili 94.
+**Evidence:** `results/audit/{audit,budget_feasibility,budget_summary,session_roles}.csv` (from commit f912cd2 "audit: re-run with tgtID labels"); `CLAUDE.md` decision 7; commit "docs: fix budget grid and session split (end of B3)"
+**Thesis section affected:** Methodology §5.2.4 (calibration conditions: grid changes from 16/32/64 trials to trials per direction) and Table 4 (session split, confirmed unchanged)
+**Open questions:**
+- Which rotations of each arrangement to use (all 8 rotations, or a fixed subset) — decide in the `calib.py` step.
+- Inform the supervisor of this decision and of the change to Methodology v5.
