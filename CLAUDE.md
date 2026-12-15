@@ -117,4 +117,5 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] Phase 0: `src/irp/trajectories.py` (direction means, balanced draws, split halves, chronological halves) + `tests/test_trajectories.py`; `run_audit.py` uses `chronological_halves`; real-data check `scripts/checks/plot_trajectories.py` (merged into `main`, a58807a)
 - [x] Phase 1: `src/irp/tuning.py` + `tests/test_tuning.py`; `scripts/run_tuning.py` (well-tuned cut-off R² ≥ 0.10, decided 2026-12-15); PD-shift figures; viewer notebook `notebooks/01_tuning_results.ipynb` (merged into `main`, 0c4fe03)
 - [x] Cleanup: session roles moved into `src/irp/sessions.py` (`chore/sessions`); scripts import it; outputs unchanged
-- [ ] **Now:** phase 2 on `feat/coverage`: `src/irp/coverage.py` pilot on one development day + split-half reliability → **Gate N** (tag `gate-N`)
+- [x] Phase 2: `src/irp/coverage.py` + `scripts/run_coverage_pilot.py`; **Gate N FAILED** (rule v1: 3 of 5; rule v2, smoothing SD 2 bins: 3 of 5) → fallback, no `gate-N` tag (on `feat/coverage`, not merged yet)
+- [ ] **Now:** merge `feat/coverage`; then `calib.py` (build order plan 11) — phase 3 skipped; paper decoder-led

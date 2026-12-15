@@ -375,3 +375,95 @@ Template:
 **Evidence:** commit "sessions: one module for session roles (decision 7)"; `src/irp/sessions.py`; `tests/test_sessions.py`
 **Thesis section affected:** none (implementation only)
 **Open questions:** none.
+
+## 2026-12-15 — Gate N rule v1 (written before any reliability was computed) — APPROVED
+**Step:** plan update phase 2 (`feat/coverage`)
+**What I did:** Wrote `src/irp/coverage.py` (`matched_sets`, `calib_subspace`, `coverage`, `coverage_difference`) + `tests/test_coverage.py`; added balanced `n_per_dir` to `irp.trajectories.split_half_indices/split_half_means`. Before computing any coverage difference or reliability, fixed the rule below. The only real-data number computed so far is the variance captured by the calibration PCA (for choosing k), from full-session means — no split halves, no D values.
+**Why:** Gate N decides whether the paper leads with the neural question. Fixing the rule (including k) before looking at reliability prevents choosing settings that make the gate pass.
+**Rule (Gate N):**
+1. **Data:** Chewie development sessions 09-28, 09-29, 09-30, 10-06, 10-07 (`irp.sessions`), all kept trials (no calibration/test split: this is a neural analysis), √counts, window −300…+700 ms (20 bins), 92 channels.
+2. **Balanced halves:** per session n = ⌊(smallest trials per direction) / 2⌋ per direction per half → 11, 11, 11, 11, 8; `split_half_means(n_per_dir=n)` with seeds 0–99 (100 random split-halves).
+3. **k (fixed now):** smallest k ∈ {2, 4, 6, 8} whose calibration PCA captures ≥ 70% of the centred calibration-trajectory variance (median over 8 omitted directions × 2 sets × 5 sessions, full-session balanced means). Found: k = 2 → 50%, 4 → 66%, **6 → 75%**, 8 → 79% (per session at k = 6: 75, 74, 75, 78, 72%). **k = 6.** Other k are reported as sensitivity only, never used for the decision.
+4. **Per split:** in each half h, D_h(d) = coverage(A) − coverage(B) for d = 0…7 (`coverage_difference`). ρ = Spearman correlation of D_1 and D_2 over the 8 directions; a = share of directions where sign(D_1) = sign(D_2) (D = 0 counts as disagreement). A NaN coverage drops that direction from both halves and is reported.
+5. **Session passes** if median ρ over the 100 splits ≥ **0.5** AND median a ≥ **0.75** (≥ 6 of 8 directions).
+6. **Gate N PASSES** if at least **4 of 5** development sessions pass. Otherwise FAIL → fallback: skip phase 3, continue with `calib.py`; the paper stays decoder-led.
+7. Order: Chewie 09-28 first (as a pilot of the code), then all 5; the 09-28 result does not change the rule. A chance reference (D of half 2 shuffled across directions) is reported but is not part of the rule.
+8. Results for other k (2, 4, 8) are a sensitivity check only and **cannot change a FAIL into a PASS**.
+9. If Gate N fails, **one** diagnostic check is allowed (e.g. trial counts or smoothing); any change to the rule is logged as a new dated version (v2, …) and **both** results are reported.
+**Decision:** approved by Wasif on 2026-12-15 as written (k = 6; median ρ ≥ 0.5, not raised to 0.6; median sign agreement ≥ 0.75; ≥ 4 of 5 sessions; points 8–9 added at approval). Committed before any split-half coverage or reliability was computed.
+**Evidence:** `src/irp/coverage.py`; `tests/test_coverage.py`; this entry
+**Thesis section affected:** Methodology (neural analysis A, Gate N)
+**Open questions:** Spearman over only 8 directions is coarse (one swap changes ρ a lot); the 100 splits and the 4-of-5 rule are meant to absorb this.
+
+## 2026-12-15 — Coverage pilot and Gate N (rule v1): **FAIL** (3 of 5 sessions)
+**Step:** plan update phase 2 (`feat/coverage`)
+**What I did:** `scripts/run_coverage_pilot.py` applies Gate N rule v1 (committed c1803f1 before any reliability; constants in `irp.coverage.GATE_N`, reliability per split in `coverage.split_half_reliability`, session test in `coverage.gate_n_session_passes`, + tests). Ran Chewie 09-28 first (code pilot, nothing written), then all 5 development sessions: 100 balanced split-halves each (11 trials per direction per half; 10-07: 8), D(d) = coverage(A) − coverage(B) for the 8 omitted directions in each half, k = 6 decides; k = 2, 4, 8 sensitivity; chance = half-2 D shuffled across directions.
+**Why:** Gate N checks whether the coverage comparison between two matched calibration sets is reproducible within a day before it is used on final sessions and in the paper.
+**What I found:**
+- No flagged (NaN) coverages in any session or split. Chance reference behaves as expected (median ρ −0.10 to +0.05, sign agreement 0.50).
+- **Decision setting k = 6** (median ρ [25–75%], median sign agreement, pass):
+
+  | Session | trials/dir/half | ρ | sign agreement | passes |
+  |---|---|---|---|---|
+  | 09-28 | 11 | 0.50 [0.26–0.65] | 0.625 | no (sign) |
+  | 09-29 | 11 | 0.81 [0.74–0.88] | 0.750 | yes |
+  | 09-30 | 11 | 0.69 [0.57–0.81] | 0.750 | yes |
+  | 10-06 | 11 | 0.57 [0.40–0.71] | 0.625 | no (sign) |
+  | 10-07 | 8 | 0.83 [0.78–0.91] | 0.875 | yes |
+
+  **3 of 5 sessions pass (need 4) → Gate N FAIL.** Both failures miss the sign criterion by one direction (5/8 instead of 6/8); all five ρ medians are ≥ 0.5 and far above chance.
+- **Sensitivity (cannot change the FAIL, rule point 8):** k = 2: 5 of 5 pass (ρ 0.71–0.86, sign 0.75–0.875); k = 4: 2 of 5 (09-30, 10-07); k = 8: 3 of 5 (09-28, 09-29, 10-07; 09-30 and 10-06 fail on sign 0.625).
+- **Why it fails (figure):** directions with a clear D lie on the diagonal in both halves (the ranking replicates), but in 09-28 and 10-06 several omitted directions have D ≈ 0 (sets A and B cover them about equally), so their sign flips from split to split. The sign criterion counts these near-ties as failures.
+**Decision:** Gate N v1 = **FAIL**; no `gate-N` tag. Per rule point 9, Wasif may allow **one** diagnostic check (logged as rule v2, both results reported); otherwise the fallback applies: skip phase 3 and continue with `calib.py` (paper decoder-led; A, B, C as supporting results). Decision pending (Wasif).
+**Evidence:** commit "coverage: add Gate N pilot (rule v1: FAIL, 3 of 5)"; `scripts/run_coverage_pilot.py` → `results/coverage_pilot/{D_values,D_full,splits,session_summary}.csv`, `gate_n.txt`; figures `docs/figures/coverage_D_half1_vs_half2.png`, `docs/figures/coverage_reliability_per_session.png`
+
+![D half 1 vs half 2](figures/coverage_D_half1_vs_half2.png)
+![Reliability per session](figures/coverage_reliability_per_session.png)
+
+**Thesis section affected:** Methodology (analysis A, Gate N); Results (Gate N outcome, reported as fail under v1 whatever follows)
+**Open questions:**
+- Fallback now, or one diagnostic check (rule point 9)? A natural candidate, given the figure: judge sign agreement only on directions whose full-session |D| is clearly non-zero (near-ties have no meaningful sign). This would be rule v2 and reported alongside v1.
+- D pattern per direction differs between sessions (e.g. 90° near 0 on 09-28/09-29 but positive later); relevant for phase 3 only if continued.
+
+## 2026-12-15 — Gate N rule v2 (the one diagnostic check allowed by v1 point 9) — APPROVED, written before running
+**Step:** plan update phase 2 (`feat/coverage`)
+**What I did:** Wrote rule v2 after the v1 FAIL (entry above, unchanged) and before computing anything under v2. Code: optional `smooth_sd_bins` in `irp.trajectories.window_rates` (also passed through `direction_means` and `split_half_means`; default `None` = no smoothing, unchanged behaviour); `irp.coverage.GATE_N_V2`; `scripts/run_coverage_pilot.py --rule v2` → `results/coverage_pilot_v2/`. Re-ran v1 with the new code: all v1 CSVs and `gate_n.txt` byte-identical (figures differ only in the new "v1" label in the title).
+**Why:** Wasif chose the one diagnostic check allowed by v1 point 9. Smoothing was chosen, **not** excluding near-tie directions: that exclusion would change the test after seeing which directions failed. Smoothing is a standard preprocessing step for trajectory analyses (Ma et al. 2023 / dataset README use a Gaussian with SD 100 ms) and does not depend on which directions or sessions failed.
+**Rule v2 = rule v1 with one change:**
+- **Smoothing:** Gaussian smoothing along time, SD **100 ms = 2 bins** (`scipy.ndimage.gaussian_filter1d`, mode "reflect", truncate 4 SD), applied to the binned **√counts over all 23 bins including the 3 history bins**, then the history bins are dropped (20 window bins remain). Coverage analysis only; the decoder is not affected.
+- **Unchanged from v1:** Chewie development sessions 09-28, 09-29, 09-30, 10-06, 10-07; all kept trials; balanced halves with 11, 11, 11, 11, 8 trials per direction per half; split seeds 0–99; chance reference with the same seed; **k = 6** (not re-chosen); session passes if median ρ ≥ **0.5** AND median sign agreement ≥ **0.75**; Gate N passes if ≥ **4 of 5** sessions pass; other k (2, 4, 8) are sensitivity only and cannot turn a FAIL into a PASS; NaN handling as in v1.
+- **If v2 fails, the fallback is taken with no further checks:** skip phase 3, continue with `calib.py`; the paper stays decoder-led.
+- **Reporting:** v1 (FAIL, 3 of 5) and v2 are both reported, whatever v2 gives.
+**Decision:** approved by Wasif on 2026-12-15; committed before running v2.
+**Evidence:** `src/irp/trajectories.py` (`smooth_sd_bins`), `src/irp/coverage.py` (`GATE_N_V2`), tests; this entry
+**Thesis section affected:** Methodology (analysis A, Gate N v1 → v2)
+**Open questions:** none until v2 has run.
+
+## 2026-12-15 — Gate N rule v2 result: **FAIL** (3 of 5) → fallback
+**Step:** plan update phase 2 (`feat/coverage`)
+**What I did:** Ran `scripts/run_coverage_pilot.py --rule v2` (rule v2 committed 573db5d before running) on the 5 Chewie development sessions → `results/coverage_pilot_v2/`.
+**Why:** The one diagnostic check allowed after the v1 FAIL (v1 point 9).
+**What I found:** No flagged (NaN) coverages; chance reference as before (median ρ −0.08 to +0.02, sign agreement 0.50).
+
+| Session | v1 ρ | v1 sign | v1 | v2 ρ [25–75%] | v2 sign | v2 |
+|---|---|---|---|---|---|---|
+| 09-28 | 0.50 | 0.625 | fail | 0.43 [0.21–0.62] | 0.625 | fail (ρ and sign) |
+| 09-29 | 0.81 | 0.750 | pass | 0.83 [0.76–0.88] | 0.875 | pass |
+| 09-30 | 0.69 | 0.750 | pass | 0.58 [0.45–0.74] | 0.750 | pass |
+| 10-06 | 0.57 | 0.625 | fail | 0.55 [0.40–0.71] | 0.625 | fail (sign) |
+| 10-07 | 0.83 | 0.875 | pass | 0.83 [0.73–0.90] | 0.750 | pass |
+| **Gate N** | | | **FAIL 3/5** | | | **FAIL 3/5** |
+
+- Smoothing did not change which sessions pass; it lowered ρ in 09-28 (0.50 → 0.43) and 09-30 (0.69 → 0.58), raised it slightly in 09-29.
+- Sensitivity (cannot change the FAIL): v2 k = 2: 3 of 5; k = 4: 3 of 5; k = 8: 3 of 5 (09-29, 10-06, 10-07). Note: under v1, k = 2 passed 5 of 5; under v2 it does not — so the v1 k = 2 result was not robust either.
+- Summary: the coverage comparison is clearly above chance in every session (ρ 0.43–0.83 vs ≈ 0), but not reliable enough within a day, by the pre-set standard, in 2 of 5 sessions.
+**Decision:** Gate N **FAILS** under v1 and v2. As fixed in rule v2 before running: **fallback, no further checks.** Phase 3 (coverage on final sessions) is skipped; next step is `calib.py` (build order plan 11); the paper stays decoder-led, with tuning drift (B) and coverage (A, reported with both gate results) as supporting results; potent/null (C) stays in `drift.py` as planned. No `gate-N` tag.
+**Evidence:** commit "coverage: Gate N rule v2 result (FAIL, 3 of 5) -> fallback"; `results/coverage_pilot_v2/{D_values,D_full,splits,session_summary}.csv`, `gate_n.txt`; figures `docs/figures/coverage_D_half1_vs_half2_v2.png`, `docs/figures/coverage_reliability_per_session_v2.png`
+
+![Reliability per session, v2](figures/coverage_reliability_per_session_v2.png)
+![D half 1 vs half 2, v2](figures/coverage_D_half1_vs_half2_v2.png)
+
+**Thesis section affected:** Methodology (Gate N v1 and v2, fallback); Results (negative result for analysis A, reported honestly); Discussion (why within-day coverage differences are fragile: several near-tie directions)
+**Open questions:**
+- Inform the mentor: Gate N failed (v1 and v2) → fallback to the decoder-led paper.
+- Merge `feat/coverage` into `main` (code and negative result are kept).

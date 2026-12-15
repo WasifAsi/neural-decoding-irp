@@ -124,3 +124,27 @@ def test_split_half_too_few_trials_raises():
     one_of_dir0 = np.concatenate([np.where(s.direction == 0)[0][:1], np.where(s.direction != 0)[0]])
     with pytest.raises(ValueError, match="need 2"):
         tr.split_half_means(s, trials=one_of_dir0)
+
+
+def test_split_halves_balanced_n_per_dir():
+    s = fake_session()
+    h1, h2 = tr.split_half_indices(s.direction, np.arange(len(s.direction)), seed=4, n_per_dir=1)
+    assert all(len(a) == len(b) == 1 and not set(a) & set(b) for a, b in zip(h1, h2))
+    M1, M2, counts = tr.split_half_means(s, seed=4, n_per_dir=1)
+    assert np.array_equal(counts, np.ones(8)) and M1.shape == (8, W, C)
+    with pytest.raises(ValueError, match="need 8"):           # direction 0 has 3 trials < 2 * 4
+        tr.split_half_means(s, n_per_dir=4)
+
+
+def test_window_rates_smoothing_uses_history_then_drops_it():
+    s = fake_session()
+    s.X[:] = 0
+    s.X[:, :H] = 4.0                                          # activity only in the history bins
+    raw = tr.window_rates(s)
+    sm = tr.window_rates(s, smooth_sd_bins=2)
+    assert raw.shape == sm.shape == (len(s.direction), W, C)
+    assert np.all(raw == 0)
+    assert np.all(sm[:, 0] > 0) and np.all(sm[:, 0] > sm[:, 5])  # history leaks into the first window bins
+    const = fake_session()
+    const.X[:] = 9.0
+    assert np.allclose(tr.window_rates(const, smooth_sd_bins=2), 3.0)   # smoothing keeps a constant
