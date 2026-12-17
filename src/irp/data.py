@@ -249,20 +249,16 @@ def valid_onsets(onset, peak, go, ref) -> np.ndarray:
 
 
 # ---------------------------------------------------------------- main entry
-def load_session(path, channels="common", bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=POST_MS,
-                 hist_bins=HIST_BINS) -> Session:
-    """Load one session as onset-aligned binned trials.
+def select_trials(path, bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=POST_MS, hist_bins=HIST_BINS) -> dict:
+    """Behaviour-only trial selection (steps 1-5 of load_session); never reads spike_counts.
 
-    channels: "common" = electrodes present in every session of this monkey in the same
-              folder (by name), or an explicit list of electrode names.
-    Labels come from tgtID (tgtid_direction); trials whose reach disagrees with the label are
-    dropped. Raises SessionExcluded if the reach-vs-label fit has R² <= MIN_LABEL_R2."""
+    Uses read_behaviour only: trial table (result, tgtID, go cue, bump), cursor position/velocity
+    (reach check, movement onset) and trial timing. Returns a dict with name, monkey, date,
+    direction / trial_id / onset of the kept trials (time order), plus what load_session needs to
+    cut the windows (b, s0, step, length, n_hist, n_win) and the drop counts (info).
+    Raises SessionExcluded if the reach-vs-label fit has R² <= MIN_LABEL_R2."""
     path = Path(path)
     name, monkey, date = parse_name(path)
-    if channels == "common":
-        channels = common_channels(sibling_sessions(path))
-    channels = list(channels)
-
     b = read_behaviour(path)
     t, dt = b["t"], b["dt"]
     step = int(round(bin_ms / 1000 / dt))
@@ -270,10 +266,6 @@ def load_session(path, channels="common", bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=
         raise ValueError(f"bin_ms={bin_ms} is not a multiple of the {dt * 1000:g} ms sample")
     if pre_ms % bin_ms or post_ms % bin_ms:
         raise ValueError("pre_ms and post_ms must be multiples of bin_ms")
-    missing = [c for c in channels if c not in b["unit_names"]]
-    if missing:
-        raise KeyError(f"{name}: channels not in file: {missing}")
-    col = np.array([b["unit_names"].index(c) for c in channels])
 
     n_all = len(b["result"])
     info = dict(n_trials=n_all)
@@ -322,8 +314,35 @@ def load_session(path, channels="common", bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=
     info["dropped_time_gap"] = int((keep & spans_gap).sum())
     keep &= ~spans_gap
 
-    # 6. cut and bin
     ids = np.where(keep)[0]
+    return dict(name=name, monkey=monkey, date=date, direction=direction[ids], trial_id=ids,
+                onset=onset[ids], b=b, s0=s0, step=step, length=length, n_hist=n_hist,
+                n_win=n_win, info=info)
+
+
+def load_session(path, channels="common", bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=POST_MS,
+                 hist_bins=HIST_BINS) -> Session:
+    """Load one session as onset-aligned binned trials.
+
+    channels: "common" = electrodes present in every session of this monkey in the same
+              folder (by name), or an explicit list of electrode names.
+    Trials are chosen by select_trials (labels from tgtID; trials whose reach disagrees with the
+    label are dropped). Raises SessionExcluded if the reach-vs-label fit has R² <= MIN_LABEL_R2."""
+    path = Path(path)
+    sel = select_trials(path, bin_ms, pre_ms, post_ms, hist_bins)
+    name, monkey, date, info = sel["name"], sel["monkey"], sel["date"], sel["info"]
+    if channels == "common":
+        channels = common_channels(sibling_sessions(path))
+    channels = list(channels)
+    b, s0, step, length = sel["b"], sel["s0"], sel["step"], sel["length"]
+    n_hist, n_win = sel["n_hist"], sel["n_win"]
+    missing = [c for c in channels if c not in b["unit_names"]]
+    if missing:
+        raise KeyError(f"{name}: channels not in file: {missing}")
+    col = np.array([b["unit_names"].index(c) for c in channels])
+
+    # 6. cut and bin (the only step that reads spikes)
+    ids = sel["trial_id"]
     n_bins = n_hist + n_win
     X = np.zeros((len(ids), n_bins, len(channels)), np.float32)
     V = np.zeros((len(ids), n_win, 2), np.float32)
@@ -342,8 +361,8 @@ def load_session(path, channels="common", bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=
 
     info.update(n_kept=len(ids), bin_ms=bin_ms, pre_ms=pre_ms, post_ms=post_ms,
                 n_channels=len(channels),
-                trials_per_direction=np.bincount(direction[ids], minlength=N_DIRS).tolist())
+                trials_per_direction=np.bincount(sel["direction"], minlength=N_DIRS).tolist())
     return Session(name=name, monkey=monkey, date=date, X=X, V=V,
-                   direction=direction[ids], trial_id=ids, go_time=b["go"][ids],
-                   onset_time=onset[ids], is_movement=is_movement, bin_start_ms=bin_start_ms,
+                   direction=sel["direction"], trial_id=ids, go_time=b["go"][ids],
+                   onset_time=sel["onset"], is_movement=is_movement, bin_start_ms=bin_start_ms,
                    n_hist=n_hist, channels=channels, info=info)

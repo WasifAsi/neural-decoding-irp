@@ -604,3 +604,28 @@ Template:
 **Evidence:** commit "docs: explainer 03 for the neural analyses; README/CLAUDE.md doc lists"; `docs/explained/03_neural_analyses.md`
 **Thesis section affected:** Methodology / Results (neural analyses) — draft paragraph in the explainer
 **Open questions:** none new.
+
+## 2026-12-17 — Calibration subsets drawn and frozen (`calib.py`)
+**Step:** plan 11 (`feat/calib`)
+**What I did:**
+- Rule first (own commit a9bc258): CLAUDE.md now allows drawing calibration-subset indices from trial metadata (labels, trial order, behaviour-based trial selection) before `FROZEN.md`; neural data and outcomes of final sessions stay untouched until then.
+- `irp.data.select_trials`: steps 1–5 of `load_session` (behaviour only: trial table, `tgtID`, go cue, cursor, timing); `load_session` calls it and only then reads `spike_counts`. Test: with `xds/spike_counts` deleted from a fake file, `select_trials` still works and `load_session` fails.
+- `src/irp/calib.py` (arrangements moved here from `simulate.py`, which imports them), `scripts/make_calib_subsets.py`, `tests/test_calib.py` (16 tests). Code committed (eef596f) before the one-time draw.
+**Why:** Decision 7 grid; subsets fixed once and reused, so every method is compared on the same trials and the subsets cannot be chosen after seeing results.
+**What I found / design (approved by Wasif 2026-12-17):**
+- **Rotations:** all distinct direction sets: adjacent2 8, opposite2 4, adjacent4 8, spread4 2, all8 1 = **23 sets** (every direction calibrated equally often within each arrangement).
+- **Seed scheme:** per (session, seed k ∈ {0, 1, 2}) one shuffle of each direction's calibration-pool trials with `default_rng(SeedSequence([crc32(key), k]))`, key = session name if it contains the monkey, else "monkey/session"; first r trials taken → nested 1 ⊂ 2 ⊂ 4 ⊂ 6 and **paired across arrangements and rotations** (with seed k a direction has the same trials whenever it is calibrated).
+- **Counts:** 276 per session (per budget r: 2 directions 36, 4 directions 30, 8 directions 3); **5,796 rows** = Chewie 3,036 (development 1,380, final 1,656) + Mihili 2,760 (final). Per cell: 756 (×2), 630 (×4), 63 (×8) for each r.
+- **Pool check:** every direction of every target session has ≥ 6 calibration-pool trials (audit: Chewie min 9–13, Mihili 6–11). **Mihili 02-11 at 45° has exactly 6**, so at r = 6 all three seeds use the same 6 trials for that direction (positions 15, 22, 30, 32, 47, 57); smaller r still differ in order (at r = 1, seeds 0 and 1 happen to share trial 30, a 1-in-6 chance).
+- **Checks on the frozen file:** loads with the SHA-256 check; 0 subsets use a trial outside the calibration pool; sizes = r × n_dirs everywhere; re-running the script raises `FileExistsError`.
+- **Loader split unchanged behaviour (without reading final-session spikes):** `select_trials` reproduces all 40 trial/drop/label columns of `results/audit/audit.csv` in all 23 sessions (0 mismatches); old vs new `load_session` give identical arrays, info and channels on the 7 non-final sessions. The full `run_audit.py` was **not** re-run, because it computes `mean_rate_hz` from spikes of the final sessions (now off-limits until `FROZEN.md`).
+- Gate A outputs (v1 and v2) byte-identical after moving the arrangements; `simulate.py` tests pass.
+**Freeze record** (results/ is git-ignored):
+- `results/calib_subsets/subsets.csv` SHA-256 **`704f9e7987e77239b29a155e8af79a5be0de5be58a54132a8b42d1b0cbf3cae0`**, 5,796 rows; columns monkey, session, role, cell, r, n_dirs, arrangement, rotation, seed, calibrated, omitted, trial_pos (position in the loaded Session), trial_id (original file trial index); lists space-separated; directions 0–7 (0 = 0°, CCW).
+- `config.json`: code_commit eef596f (clean), trials_per_dir [1, 2, 4, 6], arrangements + distinct rotations, seeds [0, 1, 2], seed scheme, pool = first ⌊n_kept/2⌋ kept trials, trial selection = `select_trials`, 21 sessions × 276.
+- Read back only with `irp.calib.load_subsets` (verifies the SHA-256).
+**Evidence:** commits a9bc258 (rule), eef596f (code), this entry's commit; `scripts/make_calib_subsets.py`; `results/calib_subsets/`
+**Thesis section affected:** Methodology (calibration conditions: grid, arrangements, rotations, paired seeds; final-session rule)
+**Open questions:**
+- Audit `mean_rate_hz` for final sessions can only be re-checked after `FROZEN.md` (values from B3 stand).
+- Cycle-GAN (Gate C) may need a pre-specified sub-sample of the 5,796 subsets if fits are slow; decide then, from this file.
