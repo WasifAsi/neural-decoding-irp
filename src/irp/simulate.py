@@ -17,6 +17,8 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.stats import rankdata
 
+from irp.calib import ARRANGEMENTS, arrangement, omitted  # noqa: F401  (decision-7 arrangements live in calib)
+
 N_DIR = 8
 T_BINS = 20
 D_PAT = 16
@@ -24,15 +26,6 @@ EPS_REL = 1e-8          # epsilon = EPS_REL * V_S (decided 2026-12-15)
 SIGMA_REF2 = 0.08       # reference noise variance for the fixed tau (maths_note §3)
 TAU_REF = SIGMA_REF2 / T_BINS
 N_SOURCE_PER_DIR = 30   # simulated source trials per direction (for Q_O and V_S)
-
-ARRANGEMENTS = {        # offsets from a rotation start (decision 7 arrangements)
-    "adjacent2": (0, 1),
-    "opposite2": (0, 4),
-    "adjacent4": (0, 1, 2, 3),
-    "spread4": (0, 2, 4, 6),
-    "all8": tuple(range(8)),
-}
-
 
 @dataclass
 class System:
@@ -47,16 +40,6 @@ class System:
     @property
     def d(self):
         return self.means.shape[2]
-
-
-def arrangement(kind, rotation=0):
-    """Calibrated direction indices for one arrangement, rotated by `rotation` steps."""
-    return [(rotation + o) % N_DIR for o in ARRANGEMENTS[kind]]
-
-
-def omitted(calibrated):
-    """Directions not in the calibrated set."""
-    return [k for k in range(N_DIR) if k not in set(calibrated)]
 
 
 def dct_basis(T=T_BINS, d=D_PAT):

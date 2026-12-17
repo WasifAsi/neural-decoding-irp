@@ -233,3 +233,24 @@ def test_common_channels_and_missing_channel(tmp_path):
     assert data.load_session(a).channels == ["elec1", "elec3", "elec4"]
     with pytest.raises(KeyError):
         data.load_session(b, channels=["elec2"])
+
+
+def test_select_trials_matches_load_session(fake):
+    path, _ = fake
+    sel, s = data.select_trials(path), data.load_session(path)
+    assert np.array_equal(sel["direction"], s.direction)
+    assert np.array_equal(sel["trial_id"], s.trial_id)
+    assert np.array_equal(sel["onset"], s.onset_time)
+
+
+def test_select_trials_never_reads_spike_counts(fake):
+    """With spike_counts deleted from the file, select_trials still works; load_session cannot."""
+    path, _ = fake
+    expected = data.select_trials(path)
+    with h5py.File(path, "a") as f:
+        del f["xds/spike_counts"]
+    sel = data.select_trials(path)
+    assert np.array_equal(sel["direction"], expected["direction"])
+    assert np.array_equal(sel["trial_id"], expected["trial_id"])
+    with pytest.raises(KeyError):
+        data.load_session(path, channels=NAMES)
