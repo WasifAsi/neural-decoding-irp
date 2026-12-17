@@ -22,7 +22,7 @@
 - Public macaque centre-out reaching (Miller lab): **Chewie CO 2016** (12 sessions; development + primary) and **Mihili CO 2014** (11 sessions; replication).
 - Files are **MATLAB v7.3 (HDF5)** — read with `h5py`, not `scipy.io.loadmat`.
 - Data lives **outside the repo**: path is in `configs/paths.local.yaml` (`data_root`), read via `irp.paths.load_paths()`. Never copy data into the repo and never commit `.mat`/`.npy`/results.
-- Split sessions **chronologically** (earlier = development, later = final test). Final-test sessions are not touched until settings are frozen in `FROZEN.md`.
+- Split sessions **chronologically** (earlier = development, later = final test). Final-test sessions are not touched until settings are frozen in `FROZEN.md`. Drawing calibration-subset indices from trial metadata (labels, trial order, behaviour-based trial selection) is allowed before FROZEN.md; neural data and outcomes of final sessions stay untouched until FROZEN.md.
 
 ### Data-cleaning decisions (numbering = `docs/research_log.md`, 2026-12-08; decision 7: 2026-12-15)
 Evidence: `scripts/checks/plot_reaches.py`, `scripts/checks/check_trials_channels.py`, `scripts/checks/check_onset.py` → `results/reach_check/`, `results/trial_channel_check/`, `results/onset_check/`.
