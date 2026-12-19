@@ -249,3 +249,121 @@ formula, the order was then corrected so that B4 (simulation, Gate A) came befor
   `notebooks/01_tuning_results.ipynb`
 - Commits: phase 0 merged a58807a; phase 1 merged 0c4fe03; Gate N rule v1 c1803f1; v2 rule 573db5d, v2 result
   65fce7f; `feat/coverage` merged f3882c4
+
+---
+
+## Update 2026-12-20 — what the drift analyses added (19–20 December)
+
+*Numbers: `docs/research_log.md`, entries of 2026-12-19 ("ΔPD audit", "Calibration geometry", "Drift size vs
+noise", "Drift models M0–M3", "Within-day drift") and 2026-12-20 ("drift.py", "Noise-corrected potent share").
+Every analysis below used only the Chewie source day and the 5 development days, and every rule was committed
+before its numbers were computed.*
+
+### The short version
+Day-to-day drift is **real** (3–8× larger than within-day noise) and **not caused by changed movements**. Most
+of it (88–93%) is a **shared offset per electrode** that moves with each electrode's tuning depth, like a change
+of gain. A small **shared rotation** of preferred directions (+7°) is real too, but carries little of the
+energy. Inside a day the activity changes much less, and calibration from the first half of a day mostly stays
+useful (09-30 is the exception: an odd start of the day). The decoder reads the drift **about as much as chance
+predicts**: the drift does not hide from the decoder, and it does not aim at it either.
+
+### U1 — Is the +6.8° shared turn real? (ΔPD audit)
+The number had already been seen, so this was a **retrospective check** with a rule written first: the shift must
+be clearly non-zero, share its sign across sessions, be absent inside a day, and not come from the reach itself.
+- Pooled (mean of the 5 session means): **+7.33° [+1.28, +13.29]**; **5 of 5** sessions positive.
+- Inside a day (half 2 − half 1): chronological −1.60° [−5.78, +1.68], random split −0.18° [−2.35, +1.86].
+  Both include 0, so it is not a within-day trend.
+- The reach does not rotate: pooled +0.63°, 9% of the ΔPD.
+- **Verdict: "shared rotation (real)".** Caveat: with a channel set fixed on the source day alone it is +2.67°
+  [−5.65, +12.72], i.e. not significant. The shift is seen in electrodes that are well tuned on both days.
+
+![ΔPD audit](../figures/pd_shift_audit.png)
+
+### U2 — Which calibration sets can even estimate the drift? (geometry, angles only)
+Under a simple drift model (M2: each electrode's change = offset + cosine of direction), the error of the
+estimated drift at an omitted direction depends only on the angles of the calibrated directions.
+- spread4: multiplier **0.75** for every omitted direction.
+- adjacent4: **4.34** next to the calibrated block, **8.82** on the far side.
+- 2-direction sets **cannot identify M2** at all (an opposite pair only estimates the offset).
+- Even 6 trials per direction in adjacent4 do not beat 1 trial in spread4 on the far side (1.47 vs 0.75).
+- Prediction (written first) **held**. These are drift-estimate variances, **not decoder harm**.
+
+![Calibration geometry](../figures/calib_geometry.png)
+
+### U3 — Is the drift bigger than noise, and is it behaviour? (drift size)
+Each development day was compared with the source day, against two halves of the same day with matched trial
+counts (1,000 random splits).
+- Cross-day / within-day ratio: population **4.45–7.97**, per electrode 2.64–4.37, |ΔPD| 1.78–3.30. Above 1 in
+  5 of 5 sessions for all three → **"drift exceeds noise": YES**.
+- Behaviour barely changes (reaction time 296–305 vs 299 ms; peak speed +1 to +7%). After matching trials on
+  peak speed and duration, the excess stays at 97–104% (population / per electrode) → **"behaviour explains
+  drift": NO**.
+- Timing: the rotation is positive in every window and with peak-speed alignment (+6.9°), but bigger early in
+  the movement (0 → +300 ms: +11.6°). So its **size** depends on the window, its **sign and presence** do not.
+
+![Drift size](../figures/drift_size.png)
+
+### U4 — What shape does the drift have? (drift models M0–M3)
+Leave-one-direction-out prediction of each electrode's drift, on independent halves:
+- **M2 beats M1 and M0** in 5 of 5 sessions (M2 error 0.0093–0.0158; M1 54–111% higher). M3 adds little (mean
+  +2.8%).
+- Reproducible energy: **shared offset 88–93%**, first harmonic 5.5–10%, the rest about 0.
+- Gain vs rotation: in-phase (gain) energy beats quadrature (rotation) in 5 of 5 → **"mostly gain"**.
+  Quadrature share 0.05–0.24, larger at 9–10 days (fits U1's small rotation).
+- Pure-gain check: slope 0.96 [0.79, 1.21], consistent with a pure gain change (main window only; the early
+  window gives 1.46).
+
+![Drift models](../figures/drift_models.png)
+
+### U5 — Does calibration go stale inside a day? (within-day drift)
+Each day was cut into 4 blocks of trials in time order.
+- **"Within-day drift is important": NO** (2 of 5). The change from block 1 to block 4 is real (3.3–9.6× its
+  noise floor) but smaller than the overnight change (ratio 0.20–0.77).
+- **"Calibration goes stale": NO** (1 of 5). An offset fitted on block 1 still keeps 71–82% of the best possible
+  gain at block 4, except **09-30**.
+- **09-30** has a strange **first quarter** (decoder R² by block 0.20 / 0.45 / 0.39 / 0.28): an offset fitted
+  there hurts later blocks. Because every 09-30 calibration subset comes from the first half, every harm result
+  is reported **with and without 09-30** from then on.
+- During the day, channels move slightly **back** towards the source (descriptive).
+
+![Within-day drift](../figures/within_day_drift.png)
+
+### U6 — Does the decoder "see" the drift? (`drift.py`, analysis C)
+The decoder reads an 8-dimensional **potent** subspace of the 53 channels (all 4 lags together). The rest (45
+dimensions) is **null**: changes there do not change any prediction (tested exactly).
+- Potent share of the total drift: **0.145–0.216**. Against random subspaces shaped like normal activity
+  (covariance-matched chance), this sits at the 11th–81st percentile → **verdict: "no preference"**.
+- For comparison, the decoder reads **0.445** of the source day's normal direction-related activity, but only
+  15–22% of the drift. So drift is less "readable" than tuned activity, but no less readable than random
+  activity-shaped directions.
+- Principal angles: top-16 PCs of each day vs source 42–50°, against 14–18° between two halves of one day. The
+  main activity axes change far more than noise.
+- Link to harm (5 sessions only): no pattern (Spearman with mean harm 0.00).
+
+![drift.py](../figures/drift.png)
+
+### U7 — The same with noise removed (noise-corrected potent share)
+The direction-dependent part of the drift is small and close to the noise level, and noise pulls a share towards
+chance. Multiplying two **independent** halves cancels the noise (like measuring a signal twice and keeping only
+what agrees).
+- Direction-dependent part: **0.291 / 0.291 / 0.318 / 0.366 / 0.417**; above the chance 97.5th percentile only
+  in **10-06 and 10-07** (2 of 5) → **"no preference"** (rule needs 4 of 5).
+- All 5 sit above the chance median, and the signal is real in 5 of 5 (39–56% of that part's energy, growing
+  with days). Descriptively: at 9–10 days the direction-dependent drift leans towards the read-out.
+- One implementation fix after the first run: the bootstrap resampled inside each split, which made the CIs ~10×
+  too narrow. Fixed (one resample per repetition); point values unchanged; first outputs kept, not reported.
+
+![Noise-corrected potent share](../figures/drift_nc.png)
+
+### What this changes in sections 7–10 above
+- §7's open question about the +6.8° turn is **answered**: a small, real shared rotation (U1), mostly a gain-like
+  drift otherwise (U4).
+- New viva questions:
+  - **"Is the drift just the monkey moving differently?"** — No. Behaviour barely changes, and matching trials on
+    speed and duration leaves 97–104% of the drift (U3).
+  - **"Does the drift avoid the decoder, so adaptation is unnecessary?"** — No. The share the decoder reads is what
+    chance predicts (U6, U7); and without adaptation the decoder loses most of its accuracy (Part 4).
+  - **"Why report everything without 09-30 too?"** — Its first quarter is unusual (U5), and that quarter is inside
+    every 09-30 calibration subset. The rule was fixed before any harm result.
+- Commits (merged into `main`): ΔPD audit 945deb9; geometry 756ff7e; drift size de680f9; drift models d4e7e44;
+  within-day drift 4162287; `drift.py` 064c393; noise-corrected share 4c4d536.

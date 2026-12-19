@@ -88,7 +88,7 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - Copy the key figures for that entry from `results/...` into `docs/figures/` (results are git-ignored; `docs/figures/` is committed) and reference them from the log.
 
 ## Plain-language explanation (every phase)
-- At the end of each phase — **B3 data, neural analyses (phases 0–2), B4 simulation, B5 core pipeline, B6 experiments** — write `docs/explained/NN_<phase>.md` (`01_data_preprocessing.md` is the model to copy). Written: `01_data_preprocessing.md`, `02_simulation.md`, `03_neural_analyses.md`; next: `04_core_pipeline.md`, `05_experiments.md`.
+- At the end of each phase — **B3 data, neural analyses (phases 0–2), B4 simulation, B5 core pipeline, B6 experiments** — write `docs/explained/NN_<phase>.md` (`01_data_preprocessing.md` is the model to copy). Written: `01_data_preprocessing.md`, `02_simulation.md`, `03_neural_analyses.md` (updated 2026-12-20), `04_core_pipeline.md`; next: `05_experiments.md`.
 - Same style and sections: (1) big picture in one paragraph; (2) what the data/method is; (3) what was done and why, told as a story in order; (4) problems found (table: problem / how found / reported elsewhere? / what I did); (5) the resulting pipeline or method; (6) what changed from Methodology v5; (7) still open; (8) likely viva questions with answers; (9) a draft thesis paragraph; (10) where the proof is (log, figures, code, tests, commits).
 - Simple language for Wasif's future self, short sentences, analogies where they help, figures embedded from `docs/figures/`. Numbers must match `docs/research_log.md`; the log stays the detailed record.
 
@@ -120,4 +120,21 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] Phase 2: `src/irp/coverage.py` + `scripts/run_coverage_pilot.py`; **Gate N FAILED** (rule v1: 3 of 5; rule v2, smoothing SD 2 bins: 3 of 5) → fallback, no `gate-N` tag
 - [x] `feat/coverage` merged into `main` (f3882c4); order corrected: B4 before `score.py` (2026-12-15)
 - [x] B4 on `feat/simulation`: `docs/maths_note.md` (Prop. 3 derivation), `src/irp/simulate.py` + tests, `scripts/run_gate_a.py`; **Gate A failed v1 (A2/A3 rule wording), passed v2** (tag `gate-A`); `docs/explained/02_simulation.md`
-- [ ] **Now:** `calib.py` (B5 starts) → `model.py` → `adapters.py` (incl. MMD re-check) → `score.py` → `drift.py` (incl. C) → `restrict.py`
+- [x] `calib.py`: calibration subsets drawn once and frozen (5,796 rows, SHA-256 704f9e79…); merged 30f1770 (2026-12-17)
+- [x] Smoke test `scripts/smoke_test.py` (6 checks, all pass; run before each phase); merged a64f234
+- [x] ΔPD audit (retrospective): **shared rotation** +7.3° [+1.3, +13.3], 5/5 sessions, reach does not rotate; merged 945deb9
+- [x] Calibration geometry of the 23 frozen direction sets (M2 multipliers: spread4 0.75 < adjacent4 4.34 / 8.82; 2-direction sets cannot identify M2); merged 756ff7e
+- [x] Drift size vs noise: drift exceeds noise YES; behaviour explains it NO; rotation size timing-sensitive (sign and presence are not); merged de680f9
+- [x] Drift models M0–M3: M2 beats M1/M0, M3 adds little, **mostly gain** (shared offset 88–93% of reproducible drift); merged d4e7e44
+- [x] `model.py` (plan 12): source decoder frozen (center, PCA 40, ridge 100, 53 channels, lags 0–3; source CV R² 0.715); no-adaptation R² 0.10–0.45 on development test halves; merged 38b1d7b
+- [x] `adapters.py` part 1 (plan 13): none / offset / gain_offset / mmd; full-coverage **done-when FAILED, accepted** (λ0 = 1e-3 frozen); merged ae9500c
+- [x] Within-day drift: both verdicts NO (2/5, 1/5); 09-30 start-of-day transient; merged 4162287
+- [x] `adapters.py` part 2: FA **done-when FAILED** (3/5), recorded as is; MMD re-check: **Prop. 3 does NOT hold for D(A)**; 09-30 sensitivity check pre-registered; merged 6aac5a4
+- [x] MMD cause control (3× source sample): **"objective cause"**; decision option A (R for mean-matching, R_MA for MMD/FA); merged 4c166a2
+- [x] `score.py` part 1: R, R_MA, `means` adapter; rule v1 → R_MA not usable; **rule v2** (A5 AUROC ≥ 0.7 decides, written after results, d9d8a6a): surrogate R_MA usable (0.753), MMD not (0.474); merged 708b41c
+- [x] `score.py` part 2 (real data): R 0.718 [0.632, 0.859] and R_MA 0.771 [0.696, 0.901] **work** for `means` (also without 09-30); merged 4ec1f0c
+- [x] `drift.py` (plan 16, incl. analysis C): potent share 0.15–0.22, **no preference** vs covariance-matched chance; merged 064c393
+- [x] Noise-corrected potent share: direction-dependent part 0.29–0.42, **no preference** (above chance only in 10-06 / 10-07); merged 4c4d536
+- [x] `restrict.py` (plan 15, RQ3 pilot): **pilot FAIL accepted** (selective − shrinkage E_O +0.061 [−0.056, +0.160]); γ → ∞ limits = no adaptation; selective curve never below the exact shrinkage curve; merged 718d5a0
+- [x] `docs/explained/04_core_pipeline.md` and the 2026-12-20 update of `03_neural_analyses.md` (`docs/catch-up-2026-12-20`)
+- [ ] **Now:** Gate B / `FROZEN.md` planning step (plan 17): decide with the supervisor which settings and tests to freeze, given the accepted FAILs, before any final session is read
