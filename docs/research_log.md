@@ -1150,3 +1150,43 @@ With H_C = I this is exactly the mean squared change of the omitted source predi
 **Evidence:** this entry's commit (rule + `score.py` lagged R + its test), before any real-data harm or score is computed
 **Thesis section affected:** Methods (harm scores on real data), Results (RQ2)
 **Open questions:** —
+
+## 2026-12-20 — score.py part 2: results — R and R_MA work on real data for the means adapter
+**Step:** plan 14 part 2 (`feat/score-real`); rule aa18cec + per-session addition fe1f15d (both before running)
+**What I did:** `scripts/run_score_real.py` (5 workers, one job per development session; 248 s; worker peak 273 MB working set / 301 MB committed; 1 BLAS thread). Source constants recomputed by code and matched the rule (σ̂² 0.3060, τ 0.01530, V_S 0.2249). 1,320 fits with omitted directions per adapter (264 per session) + 60 8-direction fits. MMD converged in 98.0% of fits. New: `score.source_noise_tau` (+ test). Final sessions and Mihili not read.
+**What I found:**
+
+*Harm (omitted test MSE change / V_S; > 0 = harmful):*
+
+| | offset | **means** | mmd | fa |
+|---|---|---|---|---|
+| mean harm, all 5 | +0.040 | **+0.395** | +0.059 | +0.061 |
+| deterioration frequency, all 5 | 62% | **89%** | 55% | 63% |
+| mean represented change, all 5 | −0.143 | −0.152 | −0.092 | −0.059 |
+| mean harm, without 09-30 | −0.027 | +0.389 | +0.002 | +0.003 |
+| deterioration frequency, without 09-30 | 53% | 86% | 44% | 55% |
+
+The means adapter helps the calibrated directions as much as offset (−0.15 V_S) but harms the omitted ones in 89% of fits (mean +0.40 V_S; 2-dir +0.45, 4-dir +0.33). Opposite2 and spread4 deteriorate less than adjacent arrangements for every adapter except means (figure, panel C). 8-direction fits (comparison): represented change offset −0.078, means −0.044, mmd −0.019, fa −0.091.
+
+*Pre-registered test (means; works = pooled AUROC ≥ 0.7 and session-bootstrap CI lower end > 0.5):*
+
+| Score | all 5: AUROC [95% CI] | without 09-30 |
+|---|---|---|
+| **R (means)** | **0.718 [0.632, 0.859] → WORKS** | 0.722 [0.635, 0.868] → WORKS |
+| **R_MA (means)** | **0.771 [0.696, 0.901] → WORKS** | 0.777 [0.690, 0.914] → WORKS |
+| ‖A‖_F | 0.698 [0.438, 0.752] | 0.692 [0.396, 0.756] |
+| fewer directions (−\|C\|) | 0.613 [0.543, 0.774] | 0.612 [0.531, 0.775] |
+| no-adaptation error (calibration) | 0.388 [0.212, 0.566] | 0.393 [0.183, 0.598] |
+
+- **VERDICT:** R and R_MA both **work on real data** for the means adapter, in both the primary (5 sessions) and the sensitivity (without 09-30) analysis. R_MA is the best score; ‖A‖_F comes close in pooled AUROC (0.698) but its CI includes 0.5. Higher no-adaptation error goes with *less* harm (AUROC < 0.5), as in the simulator.
+- **Per session (descriptive):** R 0.65 / 0.61 / 0.65 / 0.89 / 0.76 and R_MA 0.71 / 0.67 / 0.68 / 0.93 / 0.88 (09-28, 09-29, 09-30, 10-06, 10-07): above 0.5 in every session, so the pooled AUROC is not only a between-session effect. **Caveat:** 09-29 and 09-30 have only 1 and 3 harmless means fits of 264, so their per-session AUROCs rest on very few negatives (e.g. ‖A‖_F 0.08 in 09-29 is one fit).
+- The bootstrap CIs are skewed (point estimate near the lower end) and coarse, as expected with 5 (4) sessions.
+- *Unvalidated, descriptive:* R_MA for offset 0.505, fa 0.567; for mmd R_MA 0.718 [0.490, 0.794] and R 0.732 [0.519, 0.840] — near the bar on real data although both failed in simulation; not a validated result.
+**Decision:** R and R_MA (means) pass the pre-registered real-data test on the development sessions. These settings (τ rule, lagged R, harm definition) are candidates for FROZEN.md (plan 17); nothing frozen here.
+**Evidence:** rule aa18cec, fe1f15d; this entry's commit; `scripts/run_score_real.py`, `src/irp/score.py`; `results/score_real/` (batches/, fits.csv, test.csv, per_session_auroc.csv, deterioration.csv, summary.txt, config.json, memory.json); figure `docs/figures/score_real.png`
+![score real](figures/score_real.png)
+*Figure: A — ROC of the scores and baselines on the 1,320 means fits; B — pooled AUROC with session-bootstrap 95% CI (circle: 5 sessions, square: without 09-30), grey dots per session, dotted line 0.7; C — deterioration frequency by arrangement (mean over r), all adapters.*
+**Thesis section affected:** Results (RQ2: harm score on real data; adapter harm), Discussion (means adapter trades omitted for represented accuracy)
+**Open questions:**
+- The means adapter is the most harmful adapter on omitted directions (89%); the score flags it well, which is the RQ3 starting point (`restrict.py`).
+- mmd scores look usable on real data despite failing in simulation: worth a pre-registered test later, or leave as descriptive?
