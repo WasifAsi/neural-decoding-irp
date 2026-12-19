@@ -1348,3 +1348,34 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 *A: E_O per held-out session (LOSO-tuned). B: E_O(control) − E_O(selective), session bootstrap 95% CI (filled: 5 sessions; open: without 09-30); > 0 favours selective. C: E_O by layout. D: E_C vs E_O.*
 **Thesis section affected:** Results (RQ3 pilot), Discussion (when the penalty fails; ingredient controls)
 **Open questions:** Does the penalty need a larger γ (an edge choice everywhere)? Why does support weighting add nothing over sensitivity alone? Is spread4 the only regime where restriction is worthwhile?
+
+## 2026-12-20 — restrict.py: γ → ∞ limits and trade-off curves (descriptive, added after the results)
+**Decision (Wasif, 2026-12-20):** the pre-registered RQ3 pilot **FAIL is accepted as it is**: no rule v2, no wider grid. The two analyses below were **added after the results**. They are descriptive only, with no pass/fail, and change no verdict.
+**What I did:** `scripts/run_restrict_tradeoff.py --workers 5` (Chewie source + 5 development sessions; final and Mihili never read).
+1. **γ → ∞ limits.** For every fit and each penalty I computed the limit directly (`restrict.fit_limit`): the minimiser of D(A) + λ0′‖A‖² on the null space of the penalty matrix G (eigenvalues ≤ 1e-9 × the largest). New test: the fit at finite γ converges to this limit, and the limit's read-out change W_l A_∞ is 0; for R with full-rank H_C and Q̃ the limit equals P·A0, where P projects onto the null space of the stacked read-out [W_0; …; W_3].
+2. **Trade-off curves.** E_C against E_O across each method's whole grid (from `results/restrict/fits.csv`), pooled over the 5 sessions (all 1,320 fits) and per layout, with the γ → ∞ limits added.
+   - **"Below the shrinkage curve"** is judged against the **exact** shrinkage curve, 101 values of ρ in [0, 1]. This is cheap because the prediction change is linear in ρ.
+   - A point counts as below if **no** shrinkage point has both E_C ≤ its E_C and E_O ≤ its E_O (tolerance 1e-6). No interpolation is used.
+   - *Two comparisons were tried and discarded before this one, logged openly.* (a) Interpolating along the 13-point ρ grid sorted by E_C. This is wrong because the shrinkage curve doubles back in E_C (its minimum is at ρ ≈ 0.56, not at A0), so the line zig-zags through A0 and made selective look "below" (pooled min −0.086). (b) Linear interpolation along the coarse-grid Pareto frontier. This was still wrong: in spread4 the frontier is a single point, and in adjacent2 a chord between ρ ≈ 0.56 and 1 lies above the true curve. Neither is reported.
+- Also an implementation change: `run_restrict.py`'s per-session setup was moved into `session_context` / `fit_inputs` / `errors` so both scripts share it. Output check: the re-run 09-28 batch differs by ≤ 3e-15, and `summary.txt` is byte-identical.
+
+**What I found:**
+1. **The limits are exactly no adaptation for all three penalties.**
+   - Selective and sensitivity-only: the null space has dimension 128 of 256 in every fit, and the limit is A_∞ = P·A0 (median ‖A_∞‖/‖A0‖ = 0.69). The update survives only in directions the decoder does not read, so the prediction change is 0 (largest |W_l A_∞| entry 1e-12).
+   - Support-only: G is full rank (every h_j > 0), so A_∞ = 0.
+   - So E_O and E_C of every limit equal no adaptation in every fit (largest difference 1e-12). Per session E_O = E_C: 09-28 1.379, 09-29 1.111, 09-30 1.159, 10-06 1.212, 10-07 1.271.
+   - Why: in the limit the R penalty forbids any change in predictions, whatever H_C is. This is because H_C is invertible and Q̃ is full rank, so null(G) = {A : W_l A = 0 for every l} is the same for R and sensitivity-only. The support weights shape only the *path* to the limit, not the limit itself.
+2. **Trade-off curves:**
+   - **The selective curve does not lie below the shrinkage curve anywhere**: pooled, adjacent2, opposite2, adjacent4 and spread4 all have 0 points below. Its closest approach is its own γ → ∞ end (= none), which ties shrinkage at ρ = 0 (or is beaten by it: opposite2 by +0.004).
+   - At matched E_C the selective curve sits above shrinkage. Pooled, at its last grid point (E_C 1.134) it has E_O 1.295, while shrinkage reaches about 1.27 at that E_C (exact curve).
+   - In spread4, shrinkage at ρ ≈ 0.56 (E_C 1.171, E_O 1.178) beats every penalty point on both errors (selective's best: 1.202 / 1.210; min gap +0.032).
+   - Sensitivity-only is never below shrinkage either.
+   - **Support-only is slightly below** in adjacent2 only (4 points, by up to 0.011, near E_C 1.07). **Fixed λ0** is below in adjacent2 (5 points, up to 0.055; one point is left of anything shrinkage reaches), opposite2 (3 points, up to 0.003) and adjacent4 (2 points, 0.0003); pooled it is not below.
+   - Interpretation (descriptive): on these sessions a smaller A0 (shrinkage) is a better use of the represented-direction gain than removing its read-out-visible part selectively.
+
+**Decision:** none further. The RQ3 pilot result stands as a pre-registered null result; these analyses explain it and do not change it.
+**Evidence:** `scripts/run_restrict_tradeoff.py`, `src/irp/restrict.py` (`fit_limit`), `tests/test_restrict.py` (limit test); `results/restrict/tradeoff/` (limits.csv, curves.csv, below.csv, summary.txt, memory.json); `docs/figures/restrict_tradeoff.png`.
+![restrict trade-off](figures/restrict_tradeoff.png)
+*A–E: E_C vs E_O over each method's grid (dots), pooled and per layout. Dotted blue = exact shrinkage curve (101 ρ). Square = none, diamond = A0. The γ → ∞ limits (×) lie exactly on the none square. F: E_O per session for none and the three limits (identical).*
+**Thesis section affected:** Results (RQ3), Discussion (why the penalty fails: its limit is no adaptation; shrinkage dominates the trade-off)
+**Open questions:** would a penalty that keeps part of the read-out change (e.g. R measured against a target rather than zero change) behave differently? Not planned.

@@ -53,48 +53,61 @@ TEXT, MUTED, GRID = "#1f1f1f", "#6b6b6b", "#e6e6e6"
 COL = dict(none=MUTED, A0="#1f1f1f", lam="#8c6d31", rho="#257de0", R="#2a9d6f", supp="#8a5cd6", sens="#f47230")
 
 
-def session_job(name):
+def session_context(name):
+    """Frozen decoder, source quantities and the test half of one development session; its 2- and 4-direction subsets."""
     paths = load_paths()
     chosen = json.loads((paths["results_root"] / "model" / "chosen.json").read_text(encoding="utf-8"))
     s0 = model.load(sessions.source(MONKEY), paths)
     dec = model.Decoder(chosen["standardise"], chosen["n_pca"], chosen["alpha"]).fit_session(s0)
     src = dict(X=dec.session_X(s0), direction=s0.direction, n_hist=s0.n_hist)
-    Zs = ad._scores(dec, ad._sqrt_kept(dec, src["X"]))[..., :D]
-    Wl = score.lag_weights(dec, D)
-    V_S = float((s0.V ** 2).sum(-1).mean())
     s = model.load(name, paths)
     X = dec.session_X(s)
     test = chronological_halves(len(s.direction))[1]
-    Vt, dt = s.V[test], s.direction[test]
-    none_t = dec.predict(X, s.n_hist)[test]
     Zl = model.lagged(ad._scores(dec, ad._sqrt_kept(dec, X))[..., :D], s.n_hist, N_LAGS)[test]
-    Zl_flat = Zl.reshape(-1, Zl.shape[-1])
     subsets = calib.load_subsets(paths["results_root"] / "calib_subsets")
-    subsets = subsets[(subsets.session == name) & (subsets.n_dirs < 8)]
-    rows = []
-    for row in subsets.itertuples():
-        m = ad.make("means", dec).fit_trials(X, s.direction, s.n_hist, src, row.trial_pos)
-        assert abs(m.lambda0_ - LAM0) < 5e-5
-        om, cal = list(row.omitted), list(row.calibrated)
-        Q = score.lagged_moment(Zs[np.isin(src["direction"], om)], src["n_hist"], N_LAGS)
-        U, h = score.support_weights(m.m_hat_, m.n_, TAU)
-        G = dict(R=rs.quad_r(Wl, U, h, Q, V_S), supp=rs.quad_support(U, h), sens=rs.quad_r(Wl, np.eye(D), np.ones(D), Q, V_S))
-        A0 = rs.fit_penalized(m.m_hat_, m.m_src_, m.lambda0_)
-        meta = dict(session=name, cell=row.cell, arrangement=row.arrangement, n_dirs=row.n_dirs, r=row.r,
-                    rotation=row.rotation, seed=row.seed)
+    return dict(name=name, dec=dec, src=src, s=s, X=X,
+                Zs=ad._scores(dec, ad._sqrt_kept(dec, src["X"]))[..., :D], Wl=score.lag_weights(dec, D),
+                V_S=float((s0.V ** 2).sum(-1).mean()), Vt=s.V[test], dt=s.direction[test],
+                none_t=dec.predict(X, s.n_hist)[test], Zl_flat=Zl.reshape(-1, Zl.shape[-1]),
+                subsets=subsets[(subsets.session == name) & (subsets.n_dirs < 8)])
 
+
+def fit_inputs(ctx, row):
+    """Means adapter on one subset; omitted/calibrated lists; the three penalty matrices; A0; row metadata."""
+    m = ad.make("means", ctx["dec"]).fit_trials(ctx["X"], ctx["s"].direction, ctx["s"].n_hist, ctx["src"], row.trial_pos)
+    assert abs(m.lambda0_ - LAM0) < 5e-5
+    om, cal = list(row.omitted), list(row.calibrated)
+    src, Wl, V_S = ctx["src"], ctx["Wl"], ctx["V_S"]
+    Q = score.lagged_moment(ctx["Zs"][np.isin(src["direction"], om)], src["n_hist"], N_LAGS)
+    U, h = score.support_weights(m.m_hat_, m.n_, TAU)
+    G = dict(R=rs.quad_r(Wl, U, h, Q, V_S), supp=rs.quad_support(U, h), sens=rs.quad_r(Wl, np.eye(D), np.ones(D), Q, V_S))
+    meta = dict(session=ctx["name"], cell=row.cell, arrangement=row.arrangement, n_dirs=row.n_dirs, r=row.r,
+                rotation=row.rotation, seed=row.seed)
+    return m, om, cal, G, rs.fit_penalized(m.m_hat_, m.m_src_, m.lambda0_), meta
+
+
+def errors(ctx, A, om, cal, G_R):
+    """E_O, E_C (test half) and R for update A (None = no adaptation)."""
+    none_t, dec = ctx["none_t"], ctx["dec"]
+    pred = none_t if A is None else none_t + rs.prediction_change(A, ctx["Wl"], ctx["Zl_flat"]).reshape(none_t.shape)
+    return dict(E_O=rs.direction_rmse(ctx["Vt"], pred, ctx["dt"], om, dec.vel_sd_),
+                E_C=rs.direction_rmse(ctx["Vt"], pred, ctx["dt"], cal, dec.vel_sd_),
+                R=np.nan if A is None else float(rs.vec(A) @ G_R @ rs.vec(A)))
+
+
+def session_job(name):
+    ctx = session_context(name)
+    rows = []
+    for row in ctx["subsets"].itertuples():
+        m, om, cal, G, A0, meta = fit_inputs(ctx, row)
         configs = [("none", 0, 0.0, None), ("A0", 0, 1.0, A0)]
         configs += [("lam", i, v, rs.fit_penalized(m.m_hat_, m.m_src_, v)) for i, v in enumerate(GRIDS["lam"])]
         configs += [("rho", i, v, v * A0) for i, v in enumerate(GRIDS["rho"])]
         configs += [(k, i, v, rs.fit_penalized(m.m_hat_, m.m_src_, m.lambda0_, G[k], v))
                     for k in G_HAT for i, v in enumerate(GRIDS[k])]
         for method, idx, value, A in configs:
-            pred = none_t if A is None else none_t + rs.prediction_change(A, Wl, Zl_flat).reshape(none_t.shape)
-            rows.append(dict(meta, method=method, idx=idx, value=value,
-                             E_O=rs.direction_rmse(Vt, pred, dt, om, dec.vel_sd_),
-                             E_C=rs.direction_rmse(Vt, pred, dt, cal, dec.vel_sd_),
-                             R=np.nan if A is None else float(rs.vec(A) @ G["R"] @ rs.vec(A))))
-    return name, pd.DataFrame(rows), V_S, os.getpid(), rc.peak_mb(), rc.blas_threads()
+            rows.append(dict(meta, method=method, idx=idx, value=value, **errors(ctx, A, om, cal, G["R"])))
+    return name, pd.DataFrame(rows), ctx["V_S"], os.getpid(), rc.peak_mb(), rc.blas_threads()
 
 
 def loso(fits, sess):

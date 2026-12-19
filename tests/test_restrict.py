@@ -59,3 +59,21 @@ def test_direction_rmse():
     Vh = np.ones((4, 5, 2))
     d = np.array([0, 0, 1, 1])
     assert rs.direction_rmse(V, Vh, d, [0, 1], 2.0) == pytest.approx(np.sqrt(2) / 2)
+
+
+def test_limit_matches_huge_gamma_and_removes_the_prediction_change():
+    m_hat, m_src, U, h, Wl, Q = problem()
+    lam0 = 0.01
+    for G in (rs.quad_r(Wl, U, h, Q, 0.7), rs.quad_r(Wl, np.eye(D), np.ones(D), Q, 0.7), rs.quad_support(U, h)):
+        A_inf, k = rs.fit_limit(m_hat, m_src, lam0, G)
+        g_max = np.linalg.eigvalsh(G)[-1]
+        gaps = [np.abs(rs.fit_penalized(m_hat, m_src, lam0, G, g / g_max) - A_inf).max() for g in (1e4, 1e6, 1e8)]
+        assert gaps[0] > gaps[1] > gaps[2] and gaps[2] < 1e-4
+        assert np.allclose(np.concatenate([w @ A_inf for w in Wl]), 0, atol=1e-10)
+    assert k == 0                                                   # support-only: full rank -> A = 0
+    # R with full-rank H and Q: limit = projection of A0 onto the null space of the stacked read-out
+    Wbar = np.concatenate(list(Wl))
+    P = np.eye(D) - np.linalg.pinv(Wbar) @ Wbar
+    A_inf, k = rs.fit_limit(m_hat, m_src, lam0, rs.quad_r(Wl, U, h, Q, 0.7))
+    assert k == D * (D - np.linalg.matrix_rank(Wbar))
+    assert np.allclose(A_inf, P @ sim.fit_surrogate(m_hat, m_src, lam0), atol=1e-10)

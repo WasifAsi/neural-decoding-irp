@@ -61,3 +61,21 @@ def direction_rmse(V, Vhat, direction, dirs, vel_sd) -> float:
         m = direction == k
         out.append(np.sqrt(((V[m] - Vhat[m]) ** 2).sum(-1).mean()) / vel_sd)
     return float(np.mean(out))
+
+
+def fit_limit(m_hat, m_src, lam0, G, rtol=1e-9):
+    """γ → ∞ limit of fit_penalized: minimiser of D(A) + λ0‖A‖² on the null space of G (aᵀGa = 0).
+
+    Null space = eigenvectors of G with eigenvalue ≤ rtol × the largest. Returns (A, null dimension).
+    A full-rank G gives A = 0 (no adaptation).
+    """
+    X, Y = sim.points(m_hat), sim.points(m_src)
+    N_pts, d = X.shape
+    S, C = X.T @ X / N_pts, Y.T @ X / N_pts
+    w, V = np.linalg.eigh((G + G.T) / 2)
+    N = V[:, w <= rtol * w.max()]
+    if N.shape[1] == 0:
+        return np.zeros((d, d)), 0
+    M = np.kron(S, np.eye(d)) + lam0 * np.eye(d * d)
+    a = N @ np.linalg.solve(N.T @ M @ N, N.T @ vec(C - S))
+    return unvec(a, d), N.shape[1]
