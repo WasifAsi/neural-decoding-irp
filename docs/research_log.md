@@ -652,6 +652,25 @@ Template:
 **Thesis section affected:** Results (tuning drift), Methods (statistics)
 **Open questions:** —
 
+## 2026-12-19 — ΔPD audit result: shared rotation (retrospective)
+**Step:** extra analysis, retrospective check (`feat/pd-shift-audit`)
+**What I did:** Applied the rule committed in e5026cb (entry above) with the new `src/irp/pd_audit.py` (bootstrap CIs, within-day split ΔPD, reach angles in a fixed frame, verdict) and `scripts/run_pd_shift_audit.py`. Chewie source + 5 development sessions only; no final or Mihili session read. Step 2 and step 5 from `results/tuning/pd_change.csv`; steps 3 and 4 reload the 6 sessions.
+**Why:** The +6.8° was noticed after the tuning analysis; before building drift models on it, check that it is not noise, a within-day trend or a change in the reach itself. **Retrospective check** (the number was seen first).
+**What I found:**
+- Input check: 134 well-tuned pairs, electrode-pooled mean +6.83° (= log).
+- **Step 2, per session** (mean signed ΔPD [95% CI], n): 09-28 +1.9° [−5.2, +9.1] 31; 09-29 +5.8° [−1.2, +11.8] 33; 09-30 +10.9° [+4.4, +17.8] 26; 10-06 +10.9° [−5.5, +24.8] 18; 10-07 +7.1° [−12.5, +24.4] 26. Medians 1.8 / 7.6 / 10.9 / 11.9 / 12.4°; circular means 1.9 / 6.4 / 10.7 / 13.1 / 13.3°. **Pooled (mean of session means) +7.33° [+1.28, +13.29]**; signs **5 of 5 positive**. Only one session CI (09-30) excludes 0 alone.
+- **Step 3, within-day** (half 2 − half 1, R² ≥ 0.10 in both halves): pooled over 6 days, chronological **−1.60° [−5.78, +1.68]** (n = 204), random **−0.18° [−2.35, +1.86]** (n = 202). Both include 0; neither is a similar shift (the chronological one has the opposite sign). Largest single day: 09-28 chronological −7.2° [−17.5, +0.5].
+- **Step 4, behaviour:** source frame map R² 0.973. Reach rotation vs source (mean over 8 directions): +0.5, +0.3, +1.0, +0.0, +1.3° (per direction within about ±5°); **pooled +0.63°**, i.e. 9% of the ΔPD. The reach does not rotate.
+- **Step 5, robustness** (pooled mean [CI], signs +/−): (b) R² ≥ 0.20 both, n = 82: **+9.53° [+1.71, +17.63]**, 5/0; (c) depth-weighted: **+8.20° [+1.94, +14.18]**, 5/0; (a) source-day channel set (R² ≥ 0.10 on the source day only), n = 200: **+2.67° [−5.65, +12.72]**, 2/3. In (a), 66 of 200 electrodes have development-day R² < 0.10; their PDs are noisy (median |ΔPD| 35.7°, mean −5.8°) and dilute the shift.
+- Criteria: S1 ✓, S2 ✓ (5/5), S3 ✓, S4 ✓ (reach not similar).
+**Decision:** **Verdict = "Shared rotation (real)"** under the pre-written rule. Wasif agreed (2026-12-19, after the results) with the four operational clarifications written with the rule: "similar" = same sign and ≥ 50% of the size; two-stage bootstrap with 10,000 draws; source-day reach frame; "Inconclusive" fallback. Reported as retrospective. Caveat for the thesis: the shift is seen only among electrodes tuned on both days. With a channel set fixed on the source day alone it is not significant (robustness (a)); the rule does not use robustness for the verdict, so the verdict stands. The effect is small (≈ 7°, about the size of the within-day split-half |ΔPD| of 7.2°) and grows from +2° at 1 day to ≈ +11° at 3–9 days.
+**Evidence:** rule commit e5026cb; this entry's commit; `scripts/run_pd_shift_audit.py`; `results/pd_shift_audit/` (session_dpd.csv, within_day.csv, reach_angles.csv, robustness.csv, verdict.txt, config.json); figure `docs/figures/pd_shift_audit.png`
+![ΔPD audit](figures/pd_shift_audit.png)
+**Thesis section affected:** Results (tuning drift), Methods (statistics)
+**Open questions:**
+- Is the shared rotation a rotation of PDs or gain-aligned drift?
+- Robustness (a) disagrees: report it next to the main result; decide with the mentor whether "tuned on both days" is the right population for the tuning-drift results.
+
 ## 2026-12-19 — Smoke test passed; skeleton numbers are not results
 **Step:** chore (`chore/smoke-test`), before any further analysis
 **What I did:** Wrote `scripts/smoke_test.py` (PASS/FAIL table, exit code 1 on failure) and `tests/test_smoke_test.py` (runner turns exceptions into FAIL; environment + simulation checks; all checks on local data, skipped without `paths.local.yaml`). Data: Chewie source 2016-09-27 + development 2016-09-28 only; no final or Mihili session read (the calib check reads subset **metadata** only, allowed before `FROZEN.md`).
