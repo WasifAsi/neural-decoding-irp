@@ -695,3 +695,25 @@ Template:
 **Evidence:** this entry's commit (before `src/irp/geometry.py`)
 **Thesis section affected:** Methods (calibration conditions), Results (later harm analyses)
 **Open questions:** —
+
+## 2026-12-19 — Calibration geometry of the 23 frozen direction sets
+**Step:** extra analysis, angles only (`feat/calib-geometry`)
+**What I did:** `src/irp/geometry.py` (pure numpy: design rows [1, cos θ, sin θ] (+ cos 2θ, sin 2θ for M3), rank, identifiability, exact multiplier x0ᵀ(XᵀX)⁻¹x0, min-norm `lstsq` check, estimability, angular distance), `tests/test_geometry.py` (16 tests), `scripts/run_calib_geometry.py`. The 23 sets were built from `irp.calib.arrangement` / `distinct_rotations` (not from subsets.csv). No spikes, no session files read.
+**Why:** Check the prediction committed just before this entry (eae0156), and list the matched comparisons the frozen sets allow, before any harm analysis uses them.
+**What I found:**
+- 23 sets, 112 (set, omitted direction) rows. Closed form = min-norm `lstsq` on all identifiable rows (max |diff| 3.2e-14).
+- **M2 multiplier** (variance of the estimated drift = σ² · m / r):
+  - **spread4: 0.75** at every omitted direction (all 45° from the nearest calibrated one).
+  - **adjacent4: 4.341** next to the block (45°) and **8.816** on the far side (90° from the nearest calibrated direction; the 4 omitted directions form their own block).
+  - adjacent2 and opposite2: **not identifiable** (rank 2 < 3). The opposite pair estimates b only.
+  - all8: no omitted direction.
+- M1 multiplier = 1/n: 0.25 for both 4-direction arrangements, 0.5 for both 2-direction ones. M1 cannot tell spread from adjacent sets. M3 (5 parameters) is identifiable in none of the frozen sets that have an omitted direction.
+- M2 multiplier / r (r = 1, 2, 4, 6): spread4 0.750, 0.375, 0.188, 0.125; adjacent4 next to block 4.341, 2.171, 1.085, 0.724; adjacent4 far side 8.816, 4.408, 2.204, 1.469. Even at r = 6, adjacent4 is close to (next to block, 0.72) or above (far side, 1.47) spread4 at r = 1 (0.75).
+- **Prediction holds:** spread-4 (0.75) < adjacent-4 next to the block (4.34) < adjacent-4 far side (8.82); 2-direction sets cannot identify M2.
+- **Matched comparisons** (same omitted direction, same number of directions, so the same total trials r · n at every r): 4 directions, 80 pairs. Of these: 32 adjacent4–spread4 pairs (16 at the same distance, 45°, with M2 0.75 vs 4.34; 16 at different distances); 48 adjacent4–adjacent4 pairs (16 same distance, same M2; 32 at 45° vs 90°, M2 4.34 vs 8.82). 2 directions: 288 pairs (144 adjacent2–opposite2, 144 within an arrangement), all with M2 not identifiable. The **16 equal-distance spread4 vs adjacent4 pairs** separate the M2 geometry from distance to the nearest calibrated direction.
+**Decision:** none (descriptive). These multipliers are the variance of a drift estimate, **not decoder harm**.
+**Evidence:** prediction commit eae0156; this entry's commit; `scripts/run_calib_geometry.py`; `results/calib_geometry/` (geometry.csv, per_r.csv, summary.csv, matched.csv, config.json); figure `docs/figures/calib_geometry.png`
+![Calibration geometry](figures/calib_geometry.png)
+**Thesis section affected:** Methods (calibration conditions), Results (later harm analyses)
+**Open questions:**
+- Real drift is not exactly M2 with equal noise per direction mean; whether real omitted-direction errors follow this ordering is for the later harm analyses.
