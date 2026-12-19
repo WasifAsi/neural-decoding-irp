@@ -1379,3 +1379,16 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 *A–E: E_C vs E_O over each method's grid (dots), pooled and per layout. Dotted blue = exact shrinkage curve (101 ρ). Square = none, diamond = A0. The γ → ∞ limits (×) lie exactly on the none square. F: E_O per session for none and the three limits (identical).*
 **Thesis section affected:** Results (RQ3), Discussion (why the penalty fails: its limit is no adaptation; shrinkage dominates the trade-off)
 **Open questions:** would a penalty that keeps part of the read-out change (e.g. R measured against a target rather than zero change) behave differently? Not planned.
+
+## 2026-12-20 — Docs catch-up: status checklist, explainer 03 update, explainer 04
+**Step:** docs only (`docs/catch-up-2026-12-20`). `feat/restrict` merged into `main` (718d5a0). No new computing; no rule, build order or frozen choice changed.
+**What I did:**
+- `CLAUDE.md` "Current status": ticked everything done since 17 Dec with merge commits: calib 30f1770, smoke test a64f234, ΔPD audit 945deb9, geometry 756ff7e, drift size de680f9, drift models d4e7e44, model.py 38b1d7b, adapters part 1 ae9500c (FAIL accepted), within-day drift 4162287, adapters part 2 6aac5a4 (FA FAIL; MMD re-check does not hold), MMD cause 4c166a2, score.py part 1 708b41c (rule v2 d9d8a6a), part 2 4ec1f0c, drift.py 064c393, noise-corrected share 4c4d536, restrict.py 718d5a0 (pilot FAIL accepted). "Now:" set to the Gate B / FROZEN.md planning step (plan 17). The explainer list in the plain-language section was updated (04 written, 03 updated); nothing else in CLAUDE.md changed.
+- `docs/explained/03_neural_analyses.md`: new section "Update 2026-12-20" (U1 ΔPD audit, U2 calibration geometry, U3 drift size, U4 drift models, U5 within-day drift, U6 drift.py, U7 noise-corrected share), figures embedded, new viva questions; the earlier sections are unchanged.
+- `docs/explained/04_core_pipeline.md` (new, same 10-part style): calibration subsets, decoder, adapters parts 1–2, MMD re-check and cause control, score.py parts 1–2, restrict.py with limits and trade-off curves; 10 existing figures embedded.
+**Why:** CLAUDE.md requires an explainer at the end of each phase; B5 (plans 11–16) is finished up to the Gate B planning step.
+**What I found:** all numbers were copied from the research-log entries above; no new numbers.
+**Decision:** none.
+**Evidence:** this entry's commit; `CLAUDE.md`, `docs/explained/03_neural_analyses.md`, `docs/explained/04_core_pipeline.md`
+**Thesis section affected:** all B5 chapters (source text for Methods/Results drafts)
+**Open questions:** Gate B / FROZEN.md: what to freeze given the accepted FAILs (adapter done-whens, RQ3 pilot) — to decide with the supervisor.
