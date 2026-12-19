@@ -92,3 +92,56 @@ def reversion(change, earlier, B) -> float:
 
 
 assert N_LAGS == 4
+
+
+# ---------------------------------------------------------------- noise-corrected shares (independent halves)
+def cross_moment(DA, DB) -> np.ndarray:
+    """Symmetrised cross-moment K = (D_Aᵀ D_B + D_Bᵀ D_A) / 2 over all points (channels × channels).
+    For a subspace with projector P: ⟨D_A, P D_B⟩ = tr(Bᵀ K B); noise in independent halves cancels in expectation."""
+    A = np.asarray(DA, float).reshape(-1, np.shape(DA)[-1])
+    B = np.asarray(DB, float).reshape(-1, np.shape(DB)[-1])
+    M = A.T @ B
+    return (M + M.T) / 2
+
+
+def corrected_energy(K, B=None) -> float:
+    """Noise-corrected energy ⟨D_A, P D_B⟩ in span(B) (all channels if B is None)."""
+    return float(np.trace(K) if B is None else np.trace(B.T @ K @ B))
+
+
+def corrected_share(K, B) -> float:
+    """Noise-corrected share ⟨D_A, P D_B⟩ / ⟨D_A, D_B⟩."""
+    return corrected_energy(K, B) / corrected_energy(K)
+
+
+def bootstrap_weights(direction, rng) -> np.ndarray:
+    """Per-trial bootstrap multiplicities: within each direction, n_k draws with replacement from its n_k trials."""
+    direction = np.asarray(direction)
+    w = np.zeros(len(direction))
+    for k in np.unique(direction):
+        idx = np.flatnonzero(direction == k)
+        w[idx] = rng.multinomial(len(idx), np.full(len(idx), 1 / len(idx)))
+    return w
+
+
+def half_drifts(T_src, d_src, T_dev, d_dev, seed, weights=None) -> tuple:
+    """Independent-half drift estimates (D_A, D_B), each (8, bins, channels), from per-trial movement activity
+    T (n, bins, channels). Halves: random within each direction on both days (`split_half_indices`).
+    weights: (w_src, w_dev) bootstrap multiplicities from `bootstrap_weights`, drawn ONCE per bootstrap repetition
+    and reused for every split; each trial stays in one half, so the halves stay independent."""
+    from irp.trajectories import split_half_indices
+
+    def means(T, d, halves, w):
+        out = []
+        for idx in halves:
+            ww = None if w is None else w[idx]
+            if ww is not None and ww.sum() == 0:              # every trial of this half drawn zero times
+                ww = None
+            out.append(np.average(T[idx], axis=0, weights=ww))
+        return np.stack(out)
+
+    sA, sB = split_half_indices(d_src, np.arange(len(d_src)), seed)
+    dA, dB = split_half_indices(d_dev, np.arange(len(d_dev)), seed)
+    ws, wd = (None, None) if weights is None else weights
+    return (means(T_dev, d_dev, dA, wd) - means(T_src, d_src, sA, ws),
+            means(T_dev, d_dev, dB, wd) - means(T_src, d_src, sB, ws))
