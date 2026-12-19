@@ -1014,3 +1014,28 @@ Every harm result on the development sessions (score, restriction and experiment
 **Evidence:** this entry's commit (before the run)
 **Thesis section affected:** Results (simulation), Discussion (scope of the harm formula)
 **Open questions:** —
+
+## 2026-12-19 — MMD cause control: results — "objective cause"
+**Step:** control before `score.py` (`feat/mmd-cause`), rule in ba2954d
+**What I did:** `scripts/run_mmd_cause.py` (A4 80 cells × 300 seeds, A5 1000 fits, 3× MMD source sample, 13 workers, the re-check's memory-safe runner). The re-check script gained the `src_mult` option (1× reproduces saved rows exactly) and shared A4 scoring functions (`a4_table`, `rho_slope`, `a4_passes`); re-scoring the saved re-check batches with them gave byte-identical `recheck.txt`, `a3.csv`, `a4_cells.csv`, `a5_fits.csv` and figure. Run: 34 min; worker peak 202 MB working set / 253 MB committed; every worker 1 BLAS thread.
+**What I found:** same draws confirmed (surrogate results identical to the re-check for all A4 and A5 fits).
+
+| | surrogate | MMD 1× | **MMD 3×** |
+|---|---|---|---|
+| A4 Spearman (pass ≥ 0.9) | 0.993 | 0.547 | **0.586** |
+| A4 slope (pass 0.8–1.25) | 0.951 | 0.090 | **0.063** |
+| A4 \|C\| = 2: ρ / slope | | 0.63 / 0.21 | 0.67 / 0.17 |
+| A4 \|C\| = 4: ρ / slope | | 0.51 / −0.01 | 0.51 / −0.02 |
+| A5 AUROC (pass ≥ 0.7) | 0.801 | 0.552 | **0.532** |
+| A5 share harmful | 91% | 54% | 43% |
+| median ‖A0‖_F (A5) | 3.135 | 1.022 | **0.942** |
+
+- Both A4 and A5 still fail at 3× → **VERDICT: "objective cause"** (not fixed by tripling the source sample).
+- **Trend 1× → 3×:** the MMD update gets *smaller* (per-fit median change of ‖A0‖ −0.080; 3× below 1× in almost every A5 fit, panel C), the A4 slope moves *further* from 1 (0.090 → 0.063), the harmful share falls (54% → 43%) and AUROC falls (0.552 → 0.532); only Spearman rises slightly (0.547 → 0.586). More source data moves MMD *away* from the surrogate's behaviour, not towards it, so the gap is not a finite-sample artefact: the MMD objective (with the frozen λ0 and median-distance bandwidth) makes small, differently shaped updates that the surrogate's weak-support formula does not describe.
+**Decision:** recorded as "objective cause". The A3 "weak, not read" coupling was not part of this control (A4 and A5 only, as specified). Next: `score.py`, with Wasif's decision on how to treat the MMD adapter.
+**Evidence:** rule ba2954d; this entry's commit; `scripts/run_mmd_cause.py`; `results/mmd_cause/` (batches/, a4_cells.csv, a5_fits.csv, cause.txt, config.json, memory.json); figure `docs/figures/mmd_cause.png`
+![MMD cause](figures/mmd_cause.png)
+**Thesis section affected:** Results (simulation), Discussion (scope of the harm formula: it describes moment-matching updates, not kernel MMD)
+**Open questions:**
+- `score.py`: the linear R describes the surrogate (moment-matching) update; for MMD use the method-agnostic score, or a score derived for MMD? (Wasif)
+- Would a larger bandwidth (closer to moment matching) bring MMD back under the formula? Not tested; it would be a new rule.

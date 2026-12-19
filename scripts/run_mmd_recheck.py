@@ -205,6 +205,37 @@ def run_batch(name, args, pool, path, workers, memory):
     return pd.read_csv(path)
 
 
+def a4_predictions(cells) -> pd.DataFrame:
+    """Fixed §5.4 formula for each A4 diagonal cell (as Gate A)."""
+    rows = []
+    for cell in cells:
+        C = sim.arrangement(f"adjacent{cell['n_dirs']}")
+        system = sim.diagonal_system(C, cell["lam"], cell["p"], cell["sd"], cell["sd"], cell["b"], cell["W"])
+        Q = sim.omitted_moment_population(system, sim.omitted(C))
+        rows.append(dict(cell=cell["cell"], n_dirs=cell["n_dirs"], r=cell["r"], lam0=cell["lam0"],
+                         predicted=sim.predicted_harm(cell["lam"], cell["sd"] ** 2 / cell["r"], cell["b"],
+                                                      np.diag(cell["W"].T @ cell["W"]), np.diag(Q), cell["lam0"],
+                                                      cell["n_dirs"] * sim.T_BINS)[0]))
+    return pd.DataFrame(rows)
+
+
+def a4_table(a4, cells) -> pd.DataFrame:
+    """Per A4 cell: formula prediction and simulated mean Δ²_O (MMD and surrogate)."""
+    g = a4.groupby("cell").agg(sim_mmd=("d_mmd", "mean"), sim_sur=("d_sur", "mean"),
+                               converged=("converged", "mean")).reset_index()
+    return a4_predictions(cells).merge(g, on="cell")
+
+
+def rho_slope(predicted, simulated) -> tuple:
+    """A4 statistics: Spearman ρ and least-squares slope through the origin."""
+    return spearmanr(predicted, simulated).statistic, ga.slope0(predicted, simulated)
+
+
+def a4_passes(rho, slope) -> bool:
+    """Gate A v2 A4 threshold."""
+    return bool(rho >= 0.9 and 0.8 <= slope <= 1.25)
+
+
 def a3_score(df, col):
     """Gate A v2 A3 scoring of one fit method."""
     rows = []
@@ -266,22 +297,10 @@ def main():
     a3_tab.to_csv(out / "a3.csv", index=False)
 
     # A4
-    g = a4.groupby("cell").agg(sim_mmd=("d_mmd", "mean"), sim_sur=("d_sur", "mean"),
-                               converged=("converged", "mean")).reset_index()
-    preds = []
-    for cell in cells:
-        C = sim.arrangement(f"adjacent{cell['n_dirs']}")
-        system = sim.diagonal_system(C, cell["lam"], cell["p"], cell["sd"], cell["sd"], cell["b"], cell["W"])
-        Q = sim.omitted_moment_population(system, sim.omitted(C))
-        preds.append(dict(cell=cell["cell"], n_dirs=cell["n_dirs"], r=cell["r"], lam0=cell["lam0"],
-                          predicted=sim.predicted_harm(cell["lam"], cell["sd"] ** 2 / cell["r"], cell["b"],
-                                                       np.diag(cell["W"].T @ cell["W"]), np.diag(Q), cell["lam0"],
-                                                       cell["n_dirs"] * sim.T_BINS)[0]))
-    a4c = pd.DataFrame(preds).merge(g, on="cell")
+    a4c = a4_table(a4, cells)
     a4c.to_csv(out / "a4_cells.csv", index=False)
-    a4_res = {m: (spearmanr(a4c.predicted, a4c[col]).statistic, ga.slope0(a4c.predicted, a4c[col]))
-              for m, col in [("mmd", "sim_mmd"), ("surrogate", "sim_sur")]}
-    a4_ok = {m: bool(rho >= 0.9 and 0.8 <= k <= 1.25) for m, (rho, k) in a4_res.items()}
+    a4_res = {m: rho_slope(a4c.predicted, a4c[col]) for m, col in [("mmd", "sim_mmd"), ("surrogate", "sim_sur")]}
+    a4_ok = {m: a4_passes(*v) for m, v in a4_res.items()}
 
     # A5
     a5["harmful_mmd"], a5["harmful_sur"] = a5.d_mmd > 0, a5.d_sur > 0
