@@ -999,3 +999,18 @@ Every harm result on the development sessions (score, restriction and experiment
 - Is the "weak, not read" harm caused by the MMD objective itself or by the finite source sample it matches (the surrogate uses exact source means)? A control would be the surrogate fitted to sampled source means.
 - `score.py`: keep R for the surrogate-type update only, derive or calibrate a score for the MMD adapter, or rely on the method-agnostic score R_MA? (Decision for Wasif, before `score.py`.)
 - MMD with λ0 = 1e-3 barely moves weakly excited patterns; is the low harm share (54%) a property of MMD, or of the median-distance bandwidth in 16 dimensions?
+
+## 2026-12-19 — MMD cause control: rule (written before running)
+**Step:** control before `score.py` (`feat/mmd-cause`); simulator only, no real data.
+**Question:** does Prop. 3 fail for the MMD adapter because of the **MMD objective itself**, or because MMD matches a **finite source sample** (100 points per calibrated direction from 30 simulated source trials), while the surrogate uses exact source means?
+**Design:** A4 (the 80 diagonal cells, generator seed 2026, 300 seeds each) and A5 (1000 tuned-system fits) exactly as in the re-check (rule fd901fa; λ0 = 1e-3; kernel, bandwidth rule and optimiser unchanged), with a **larger MMD source sample**:
+- **Multiple 3×**: 90 source trials and 300 points per calibrated direction. The first 100 points per direction are exactly the re-check's sample (same generator, same draws); the extra 2 × 100 points come from 2 × 30 extra source trials drawn from an independent per-fit generator (seed tag 99), so the calibration draws, the surrogate fit and R's inputs (Q_O, V_S, support weights) are identical to the re-check. Checked before this entry: at 1× the new code reproduces saved re-check rows exactly (max |diff| 0 for 8 A5 and 6 A4 fits); at 3× the surrogate and R inputs are unchanged and only the MMD fit changes.
+- **Why 3×:** timing on a representative sample (80 A4 cells × 1 seed + 20 A5 fits, 1 thread): CPU ratio vs 1× = 1.41 (2×), 2.04 (3×), 3.46 (5×), 7.72 (10×). Scaled by the re-check's measured A4 + A5 time (902 s with 14 workers), the full run takes ≈ 21 / 31 / 52 / 116 min with 14 workers. With the worker count the RAM budget allows now (13: free RAM 4,874 MB, 70% = 3,412 MB, main 180 MB, worker peak 234 MB committed at 3×), 3× ≈ 33 min, the largest multiple near 30 minutes.
+- **Reference (1×):** the saved re-check fits (`results/mmd_recheck/batches/`), same draws.
+- **Runner:** the re-check's memory-safe runner (1 BLAS thread per worker, batches saved and skipped on re-run, 13 workers).
+**Thresholds (Gate A v2, unchanged):** A4: Spearman ≥ 0.9 and slope through the origin of simulated on predicted in [0.8, 1.25]; A5: AUROC of R(A0_MMD) ≥ 0.7 (harmful = Δ²_O > 0).
+**Verdict:** A4 and A5 both pass at 3× → **"finite-sample cause"**; both still fail → **"objective cause"**; one passes, one fails → reported descriptively. Also reported at 1× and 3×: median ‖A0_MMD‖_F (A5), A4 Spearman and slope (overall and by |C|), A5 share harmful.
+**Caveat written in advance:** 3× is a modest increase; "objective cause" at 3× means "not fixed by tripling the source sample", and the 1× → 3× trend (direction and size of the change in slope and ‖A0‖) is reported with it.
+**Evidence:** this entry's commit (before the run)
+**Thesis section affected:** Results (simulation), Discussion (scope of the harm formula)
+**Open questions:** —

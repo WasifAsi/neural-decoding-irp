@@ -58,8 +58,13 @@ TEXT, MUTED, GRID = "#1f1f1f", "#6b6b6b", "#e6e6e6"
 SUR, MMD = "#6b6b6b", "#f47230"
 
 
-def both_fits(system, C, r, lam0_sur, rng, with_score=False):
-    """One calibration draw; surrogate and MMD fits; Δ²_O for both (and R for both if with_score)."""
+EXTRA_SEED = 99                       # mmd-cause control: tag of the independent extra-source generator
+
+
+def both_fits(system, C, r, lam0_sur, rng, with_score=False, src_mult=1, extra_rng=None):
+    """One calibration draw; surrogate and MMD fits; Δ²_O for both (and R for both if with_score).
+    src_mult > 1 (mmd-cause control): the MMD source sample gets (src_mult − 1) × more trials and points per
+    direction from `extra_rng`; `rng` is used exactly as with src_mult = 1, so every other draw is unchanged."""
     omit = sim.omitted(C)
     cal = sim.draw_trials(system, C, r, rng)
     m_hat = cal.mean(axis=1)
@@ -67,6 +72,12 @@ def both_fits(system, C, r, lam0_sur, rng, with_score=False):
     src = sim.to_source(sim.draw_trials(system, C, N_SRC_TRIALS, rng), system.A_star)
     Y = np.concatenate([sim.points(src[i])[rng.choice(N_SRC_TRIALS * sim.T_BINS, N_SRC_POINTS, replace=False)]
                         for i in range(len(C))])
+    if src_mult > 1:
+        k = src_mult - 1
+        ext = sim.to_source(sim.draw_trials(system, C, k * N_SRC_TRIALS, extra_rng), system.A_star)
+        Y = np.concatenate([Y] + [sim.points(ext[i])[extra_rng.choice(k * N_SRC_TRIALS * sim.T_BINS,
+                                                                      k * N_SRC_POINTS, replace=False)]
+                                  for i in range(len(C))])
     A_mmd, _, info = ad.fit_mmd(sim.points(cal), Y, LAMBDA0_MMD)
     Q = sim.omitted_moment_population(system, omit)
     out = dict(d_sur=sim.harm_sq(A_sur, system, Q), d_mmd=sim.harm_sq(A_mmd, system, Q), converged=info["success"],
@@ -100,22 +111,29 @@ def a4_cell(i):
 
 
 def a4_job(args):
-    i, seed = args
+    i, seed, mult = (*args, 1) if len(args) == 2 else args
     cell = a4_cell(i)
     C = sim.arrangement(f"adjacent{cell['n_dirs']}")
     system = sim.diagonal_system(C, cell["lam"], cell["p"], cell["sd"], cell["sd"], cell["b"], cell["W"])
-    return dict(cell=cell["cell"], seed=seed,
-                **both_fits(system, C, cell["r"], cell["lam0"], np.random.default_rng([4, cell["cell"], seed])))
+    extra = np.random.default_rng([4, cell["cell"], seed, EXTRA_SEED]) if mult > 1 else None
+    row = dict(cell=cell["cell"], seed=seed, **both_fits(system, C, cell["r"], cell["lam0"],
+                                                         np.random.default_rng([4, cell["cell"], seed]),
+                                                         src_mult=mult, extra_rng=extra))
+    return row if mult == 1 else dict(row, src_mult=mult)
 
 
-def a5_job(i):
+def a5_job(args):
+    i, mult = (args, 1) if np.ndim(args) == 0 else args
     rng = np.random.default_rng([5, i])
+    extra = np.random.default_rng([5, i, EXTRA_SEED]) if mult > 1 else None
     system = sim.tuned_system(rng)
     kind = str(rng.choice(["adjacent2", "opposite2", "adjacent4", "spread4"]))
     C = sim.arrangement(kind, int(rng.integers(8)))
     r = int(rng.choice([1, 2, 4, 6]))
     lam0 = float(rng.choice([0.003, 0.01, 0.03])) * np.trace(sim.second_moment(system.means)) / sim.D_PAT
-    return dict(fit=i, arrangement=kind, r=r, lam0=lam0, **both_fits(system, C, r, lam0, rng, with_score=True))
+    row = dict(fit=i, arrangement=kind, r=r, lam0=lam0,
+               **both_fits(system, C, r, lam0, rng, with_score=True, src_mult=mult, extra_rng=extra))
+    return row if mult == 1 else dict(row, src_mult=mult)
 
 
 JOBS = dict(A5=a5_job, A3=a3_job, A4=a4_job)
