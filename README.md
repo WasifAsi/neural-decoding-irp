@@ -1,26 +1,28 @@
 # neural-decoding-irp
 
 Code for the individual research project (IRP):
-**Diagnosing and Reducing Harmful Cross-Session Neural Adaptation Under Incomplete Calibration**
+**How Motor-Cortex Activity Drifts Across Days, and When It Breaks Neural Decoders Under Incomplete Calibration** (working title, since 2026-12-18)
 
 Author: Wasif Asi Mohamed Akram — BSc (Hons) AI & Data Science, IIT / Robert Gordon University
-Supervisor: Mr. Fouzul Hassan
+Mentor: Mr. Fouzul Hassan
 
 ## Project in one paragraph
 
-A velocity decoder trained on one day's motor-cortex recording loses accuracy on later days, so it is recalibrated with a few new trials. In practice those calibration trials often cover only some reach directions. This project asks whether such incomplete calibration helps the calibrated directions but silently **harms the omitted ones**. It derives a harm estimate from how strongly calibration excites each part of the neural activity, tests whether that estimate predicts omitted-direction harm on held-out sessions (for a linear adapter and for established linear and deep alignment methods), uses it to restrict harmful updates, and, as an extension, to choose which directions to calibrate.
+Motor-cortex activity recorded with the same electrodes changes from day to day. This project is **neuroscience-led** (since 2026-12-18): it first describes how that activity drifts across days and how much of the drift remains after matching movement behaviour (RQ1); then asks which parts of the drift (shared, cosine, higher-order) predict the activity of reach directions left out of calibration (RQ2); then relates drift in the dimensions a fixed linear readout uses to errors on omitted directions, beyond the total amount of drift (RQ3); and finally asks how well information available at calibration time predicts harm from relearning a decoder, and how much a restricted update reduces it (RQ4).
 
 ## Status
 
 | Phase | State |
 |---|---|
 | **B3 Data** (audit, cleaning, loader) | **Done** (budget grid {1, 2, 4, 6} trials per direction × {2, 4, 8} directions and session split decided 2026-12-15) |
-| **Neural analyses (phases 0–2)** | **Done** — trajectories, tuning drift (B), coverage pilot (A); Gate N failed v1 and v2 → decoder-led; see [docs/explained/03_neural_analyses.md](docs/explained/03_neural_analyses.md) |
+| **Neural analyses (phases 0–2)** | **Done** — trajectories, tuning drift (B), coverage pilot (A); Gate N failed v1 and v2; see [docs/explained/03_neural_analyses.md](docs/explained/03_neural_analyses.md) |
 | **B4 Simulation (Gate A)** | **Done** — harm-formula derivation (`docs/maths_note.md`), `simulate.py`; Gate A failed v1 on rule wording (A2, A3), **passed v2** (tag `gate-A`); see [docs/explained/02_simulation.md](docs/explained/02_simulation.md) |
-| B5 Core pipeline (model, adapters, score, restriction) | Not started |
-| B6 Experiments (RQ1–RQ4, Mihili replication) | Not started |
+| **Calibration subsets** (`calib.py`) | **Done** — 5,796 subsets frozen (tag `calib-frozen`) |
+| Drift analyses (ΔPD audit, calibration geometry, RQ1, RQ2, Jango/Spike audit) | Next |
+| Decoder pipeline (`model.py`, `drift.py`, `adapters.py`, `score.py`, `restrict.py`, Gate B) | Not started |
+| Final sessions (after `FROZEN.md`) | Not started |
 
-**Plan update (2026-12-15):** neural analyses done on development sessions — tuning drift (B) and population coverage (A). Coverage failed its reliability checkpoint (Gate N, rules v1 and v2: 3 of 5 sessions), so the paper is decoder-led again; potent/null drift (C) moves into `drift.py`. B4 is done (Gate A passed); next: B5 (`calib.py` → `model.py` → `adapters.py` → `score.py` → `drift.py` → `restrict.py`). See [docs/plan_update_2026-12-15.md](docs/plan_update_2026-12-15.md).
+**Plan update (2026-12-18):** the mentor approved (17 Dec 2026) moving from BCI-led to neuroscience-led, on condition the change is backed by evidence. New research questions and build order: (1) audit of the mean signed ΔPD +6.8°, (2) calibration-geometry check on the 23 frozen sets, (3) RQ1, (4) RQ2 drift models M0–M3, (5) Jango/Spike audit, (6) `model.py`, (7) same-day control feasibility, (8) `drift.py`, (9) controlled simulation, (10) `adapters.py` + `score.py`, (11) `restrict.py`, Gate B, `FROZEN.md`, (12) final sessions. Theory predictions for omitted-direction error are committed before any real-data test. The planner RQ and Cycle-GAN are dropped. See [docs/plan_update_2026-12-18.md](docs/plan_update_2026-12-18.md) (supersedes [docs/plan_update_2026-12-15.md](docs/plan_update_2026-12-15.md)).
 
 ## Data
 
@@ -87,7 +89,7 @@ The check scripts use the same functions as the loader (`irp.data`), so they alw
 
 | Folder | What goes there |
 |---|---|
-| `src/irp/` | Library code. Built: data, sessions, trajectories, tuning, coverage, simulate. Planned: calib, model, adapters, score, restrict, drift, planner, evaluate |
+| `src/irp/` | Library code. Built: data, sessions, trajectories, tuning, coverage, simulate, calib. Planned: model, drift, adapters, score, restrict, evaluate |
 | `configs/` | One YAML per experiment |
 | `scripts/` | Entry points that run audits and experiments |
 | `scripts/checks/` | Data checks that produced the evidence for the cleaning rules |

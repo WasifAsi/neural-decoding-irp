@@ -629,3 +629,19 @@ Template:
 **Open questions:**
 - Audit `mean_rate_hz` for final sessions can only be re-checked after `FROZEN.md` (values from B3 stand).
 - Cycle-GAN (Gate C) may need a pre-specified sub-sample of the 5,796 subsets if fits are slow; decide then, from this file.
+
+## 2026-12-18 — Plan update: neuroscience-led project
+**Step:** docs (`docs/plan-2026-12-18`), before the ΔPD audit
+**What I did:** Wrote `docs/plan_update_2026-12-18.md`. `CLAUDE.md`: new working title and RQ1–RQ4, new build order and "Now" line, 2026-12-15 plan update marked superseded, "Supervisor" → "mentor"; all data-cleaning rules, session roles and working rules unchanged. `README.md`: title, project paragraph, status table and plan summary. No code or results changed.
+**Why:** On 17 Dec 2026 the mentor (Mr. Fouzul Hassan) approved changing the project from BCI-led to neuroscience-led, on condition that the change is backed by evidence.
+**What I found:** no new results. Theory predictions committed now, before any real-data test (drift model M2 = b + u cos θ + v sin θ, equal noise per direction mean): omitted-direction error multiplier 0.75 for spread-4 sets; 4.34 next to and 8.82 opposite an adjacent-4 block; 2-direction sets not identifiable. Second test: gain-aligned drift (amplitude along each electrode's existing PD) vs PD rotation.
+**Decision:**
+- Working title: "How Motor-Cortex Activity Drifts Across Days, and When It Breaks Neural Decoders Under Incomplete Calibration" (alternative: "How the Structure of Motor Cortical Drift Constrains Readout Relearning").
+- New RQ1–RQ4 (see plan file). Dropped: old planner RQ and Cycle-GAN. Kept: data, preprocessing, session roles, frozen calibration subsets (tag `calib-frozen`), Prop. 3 maths, Gate A result.
+- New build order: (1) ΔPD +6.8° audit, (2) calibration-geometry check on the 23 frozen sets, (3) RQ1, (4) RQ2 models M0–M3 (M4 descriptive), (5) Jango/Spike audit, (6) `model.py`, (7) same-day control feasibility, (8) `drift.py` potent/null vs equal-rank random subspaces, (9) controlled simulation, (10) `adapters.py` + `score.py`, (11) `restrict.py`, Gate B, `FROZEN.md`, (12) final sessions.
+- Statistics: the session is the unit; seeds and nested draws averaged within a session; each animal in its own frame (Chewie right hand / left-hemisphere M1, Mihili left hand / right-hemisphere M1, per the dataset README).
+**Evidence:** this entry's commit; `docs/plan_update_2026-12-18.md`
+**Thesis section affected:** Introduction (title, RQs), Methodology (order, statistics)
+**Open questions:**
+- Final title (working vs alternative) to agree with the mentor.
+- Older docs (`docs/explained/01`, `03`, `plan_update_2026-12-15.md`, earlier log entries) still say "supervisor"; left as historical record.

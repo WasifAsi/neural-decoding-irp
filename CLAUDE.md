@@ -1,22 +1,26 @@
 # CLAUDE.md — project guide for Claude Code
 
 ## Who I am and how to work with me
-- I am Wasif, final-year BSc (Hons) AI & Data Science student (IIT / Robert Gordon University). This repo is the code for my individual research project (IRP). Supervisor: Mr. Fouzul Hassan.
+- I am Wasif, final-year BSc (Hons) AI & Data Science student (IIT / Robert Gordon University). This repo is the code for my individual research project (IRP). Mentor: Mr. Fouzul Hassan.
 - I am new to structuring a research codebase. Work **one small step at a time**. Before running or changing anything, say in 1–2 plain sentences what you will do and why. After it runs, explain what the output means.
 - I learn visually: when explaining data shapes or pipelines, use small diagrams, tables or printed examples.
 - Ask me before: deleting files, large refactors, adding new dependencies, or pushing to GitHub.
 - Write simple, readable code with short docstrings. Prefer numpy / scikit-learn over clever abstractions.
 
 ## The project
-**Title:** Diagnosing and Reducing Harmful Cross-Session Neural Adaptation Under Incomplete Calibration
+**Neuroscience-led since 2026-12-18** (mentor approved 17 Dec 2026, on condition the change is backed by evidence; `docs/plan_update_2026-12-18.md`).
 
-**Idea in one line:** a velocity decoder trained on one day's motor-cortex recording is adapted to a later day using calibration trials from only a few reach directions. Adaptation can help the calibrated directions but silently *harm* the omitted ones. We derive a harm estimate, use it to predict and restrict that harm, and to choose which directions to calibrate.
+**Working title:** How Motor-Cortex Activity Drifts Across Days, and When It Breaks Neural Decoders Under Incomplete Calibration (alternative for discussion: *How the Structure of Motor Cortical Drift Constrains Readout Relearning*)
+
+**Idea in one line:** first describe how motor-cortex activity drifts across days and how much of that drift remains after matching behaviour; then find which parts of the drift predict the activity of reach directions left out of calibration; then show when that drift breaks a decoder relearned from incomplete calibration, and whether information available at calibration time can predict and restrict the harm.
 
 **Research questions**
-- **RQ1** How do calibration trial count, direction coverage and angular arrangement determine which update components are identifiable, and how well does this predict represented- and omitted-direction decoding?
-- **RQ2** How well does the derived harm estimate predict omitted-direction deterioration on held-out sessions, beyond simple predictors, for the proposed adapter and for established linear and deep alignment methods?
-- **RQ3** How does the selective restriction compare with tuned uniform shrinkage and ingredient controls, and under which drift conditions does it fail?
-- **RQ4** (optional extension) How much omitted-direction harm can be avoided by choosing calibration directions with the estimate, compared with random, adjacent and evenly spread selections at the same budget?
+- **RQ1** How does recorded motor-cortex activity change with time across days, and how much of that change remains after matching movement behaviour?
+- **RQ2** Which components of that change (shared, cosine, higher-order) predict the activity for directions left out of calibration?
+- **RQ3** How does drift in the dimensions a fixed linear readout uses relate to errors on omitted directions, beyond the total amount of drift?
+- **RQ4** How well can information available at calibration time predict harm from relearning, and how much can a restricted update reduce it?
+
+Dropped on 2026-12-18: the old planner RQ (choosing calibration directions) and Cycle-GAN. Kept: data, preprocessing, session roles, frozen calibration subsets (tag `calib-frozen`), Prop. 3 maths, Gate A result.
 
 ## Data
 - Public macaque centre-out reaching (Miller lab): **Chewie CO 2016** (12 sessions; development + primary) and **Mihili CO 2014** (11 sessions; replication).
@@ -32,7 +36,7 @@ Evidence: `scripts/checks/plot_reaches.py`, `scripts/checks/check_trials_channel
 4. **Trials:** keep only rewarded (`'R'`) trials with a valid movement onset; drop bump trials (`bumpTime` not NaN); labels from `tgtID` (decision 2), never `tgtCtr` (can hold garbage, e.g. −1e34 in Mihili 0227). Direction index 0–7 (0 = 0°, counter-clockwise) everywhere. (`tgtDir`, used only by the checks, is in **radians** although the README says degrees: `deg = rad·180/π`, round to the nearest 45°, mod 360.) Detect jumps or gaps in `time_frame` and drop trials that span one; count them in the audit.
 5. **Channels:** use **only electrodes present in every session of that monkey** — Chewie 92 (drops elec8, 17, 38, 70), Mihili 94 (drops elec79, 92) — always matched by electrode name (`unit_names`), never by column index (zero-spike electrodes are skipped when files are written, so column positions differ between sessions). Very low-firing channels are dropped later in `model.py` (threshold fitted on the source session).
 6. **Bins and window (Methodology v5; approved 2026-12-08):** 50 ms bins (configurable). Onset = last time before peak speed (peak searched in [go, go + 1 s]) where speed < 20% of that peak; valid if peak ≥ 30% of the session median peak and onset − go is 100–700 ms. Window = [onset − 300 ms, onset + 700 ms] = 20 bins, plus ≤ 3 past-only history bins; windows never cross trial boundaries.
-7. **Calibration budget grid and session split (decided 2026-12-15 by Wasif; supervisor to be informed):**
+7. **Calibration budget grid and session split (decided 2026-12-15 by Wasif; mentor to be informed):**
    - **Grid:** {1, 2, 4, 6} trials per direction × {2, 4, 8} directions (totals 2–48 trials).
    - **Arrangements:** 2 directions = adjacent (45° apart) or opposite (180°); 4 directions = adjacent (4 neighbours) or spread (every other direction); 8 directions = all. 3 paired seeds. Which rotations of each arrangement to use is decided in the `calib.py` step.
    - **Calibration pool:** calibration trials are drawn only from the first chronological half of each target session (first ⌊n/2⌋ kept trials, as in `scripts/run_audit.py`); the second half is the test block.
@@ -58,28 +62,33 @@ FROZEN.md        dated, frozen hyperparameters and tests (Step 17)
 requirements-dev.txt  dev tools (ruff)
 ```
 
-## Plan update (2026-12-15) — Gate N FAILED, fallback in effect
-- Phases 0–2 of `docs/plan_update_2026-12-15.md` are done and merged: `trajectories.py`, `tuning.py` (analysis **B**), `coverage.py` (analysis **A**). **Gate N failed** (rule v1: 3 of 5; rule v2 with smoothing: 3 of 5) → phase 3 (coverage on final sessions) is skipped; no `gate-N` tag.
-- The paper is **decoder-led again**; A and B are supporting results; **C** (potent/null drift) is part of `drift.py`.
-- **Order corrected 2026-12-15:** `score.py` depends on the harm formula, so **B4 (maths + `simulate.py`, Gate A) comes back before `score.py`**. Follow the build-order table below: B4 → `calib.py` → `model.py` → `adapters.py` → `score.py` → `drift.py` (incl. C) → `restrict.py` → pilot/freeze (Gate B) → Cycle-GAN (Gate C) → experiments.
-- History, Gate N rules and results: `docs/plan_update_2026-12-15.md` and the research log.
+## Plan update (2026-12-18) — neuroscience-led, ACTIVE
+- On 17 Dec 2026 the mentor approved moving from BCI-led to **neuroscience-led**, on condition the change is backed by evidence. Full record: `docs/plan_update_2026-12-18.md`.
+- **Theory predictions committed before real-data tests** (drift model M2 = b + u cos θ + v sin θ, equal noise per direction mean): omitted-direction error multiplier **0.75** for spread-4 sets; **4.34** next to and **8.82** opposite an adjacent-4 block; 2-direction sets **not identifiable**. Also test whether drift is gain-aligned (amplitude change along each electrode's existing PD) or a PD rotation.
+- **Statistics:** the session is the unit; seeds and nested draws are averaged within a session; each animal in its own frame (Chewie right hand / left-hemisphere M1, Mihili left hand / right-hemisphere M1, per the dataset README).
+- ~~Plan update (2026-12-15)~~ — **superseded by 2026-12-18.** Its record (Gate N failed v1 and v2, no `gate-N` tag; B4 before `score.py`) stays in `docs/plan_update_2026-12-15.md` and the research log.
 
 ## Build order (do not skip ahead)
 Rule: **make the simple linear/regression pipeline work completely before any deep learning.**
 
-| Step | Module | Goal | Done when |
-|---|---|---|---|
-| 3 / plan 7 | `data.py`, `scripts/run_audit.py` | Load a session: binned spikes, cursor velocity (`curs_v`), target direction, trial times. Audit all sessions. | `results/audit/audit.csv` with date, trials per direction, channels, bin size for every session; budget grid and session split written down |
-| plan 9 | `simulate.py` | Synthetic data with controlled excitation and known drift; check the harm formula | **Gate A:** weakly excited components give measurable harm matching the formula |
-| plan 11 | `calib.py` | Calibration subsets: {1, 2, 4, 6} trials per direction × {2, 4, 8} directions from the calibration half; 2 dirs adjacent/opposite, 4 dirs adjacent/spread, 8 = all; 3 paired seeds (decision 7) | Subsets saved to disk and reused, never regenerated |
-| plan 12 | `model.py` | Source preprocessing + PCA + ridge velocity decoder | Within-session R² reasonable; "no adaptation" baseline table across sessions shows cross-session degradation |
-| plan 13 | `adapters.py` | Linear residual adapter (composition-matched alignment); FA stabilisation (Degenhart 2020). Common `fit(calibration) -> predict(x)` interface | With full 8-direction coverage both beat no adaptation; **MMD re-check** (decided 2026-12-15): re-run the B4 simulator with the MMD-fitted adapter and report whether the surrogate's Prop. 3 conclusions hold for $D(A)$ (`docs/maths_note.md`) |
-| plan 14 | `score.py` | Derived harm score (linear + method-agnostic) and baselines | Matches simulation |
-| plan 16 | `drift.py` | Principal angles between source/target PCA subspaces + no-adaptation error; **potent/null drift (analysis C):** split the day-to-day change in trial-averaged activity into the source decoder's read-out ("potent") and silent ("null") parts, potent share vs chance (Kaufman et al. 2014) | |
-| plan 15 | `restrict.py` | Selective penalty vs uniform shrinkage, fixed penalties, ingredient controls | |
-| plan 17 | — | Pilot on development sessions, freeze settings in `FROZEN.md` | **Gate B:** measurable omitted-direction harm on real data |
-| plan 18 | `adapters.py` | Cycle-GAN alignment (Ma et al. 2023) wrapped into the same pipeline (PyTorch) | **Gate C:** fits compute |
-| plan 19–21 | `evaluate.py`, `planner.py` | Main experiments RQ1–RQ3, planner RQ4, Mihili replication | |
+Done before 2026-12-18 (kept): `data.py` + audit (B3), `sessions.py`, `trajectories.py`, `tuning.py`, `coverage.py`, `simulate.py` + Prop. 3 maths (Gate A, tag `gate-A`), `calib.py` (5,796 frozen subsets, tag `calib-frozen`).
+
+| # | Step | Goal / notes |
+|---|---|---|
+| 1 | Audit of mean signed ΔPD = +6.8° | Retrospective check (number already seen): decision rule written first; within-day split controls, reach-angle check, robustness |
+| 2 | Calibration-geometry check | The 23 frozen direction sets: which identify M2; compare with the committed multipliers |
+| 3 | RQ1 | Drift vs within-day noise; behaviour-matched drift |
+| 4 | RQ2 | Drift models M0–M3 (M4 descriptive only) |
+| 5 | Jango / Spike audit | Same kind of audit as B3 |
+| 6 | `model.py` | Source preprocessing + PCA + ridge velocity decoder; "no adaptation" baseline table |
+| 7 | Same-day control feasibility | |
+| 8 | `drift.py` | Potent/null drift vs equal-rank random subspaces (Kaufman et al. 2014) |
+| 9 | Controlled simulation | Extends `simulate.py` |
+| 10 | `adapters.py` + `score.py` | Common `fit(calibration) -> predict(x)` interface; harm score; MMD re-check of Prop. 3 (`docs/maths_note.md`) |
+| 11 | `restrict.py`, **Gate B**, `FROZEN.md` | Restricted update vs uniform shrinkage; pilot on development sessions; freeze settings |
+| 12 | Final sessions | Only after `FROZEN.md` |
+
+Dropped: old planner RQ (`planner.py`) and Cycle-GAN (old Gate C).
 
 Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC with a pre-specified session-level bootstrap test, drift-stratified results.
 
@@ -113,11 +122,13 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] Label source switched to `tgtID` + reach check (decisions 2–3); audit re-run with the new loader (research log, "Audit re-run with tgtID labels")
 - [x] Budget grid and session split decided (2026-12-15) and recorded as decision 7 above
 - [x] `feat/data-audit` merged into `main` (end of B3, merge commit 3dd7b1e)
-- [x] Plan update of 2026-12-15 activated — see "Plan update (2026-12-15) — ACTIVE" above
+- [x] Plan update of 2026-12-15 activated — superseded by the 2026-12-18 update
 - [x] Phase 0: `src/irp/trajectories.py` (direction means, balanced draws, split halves, chronological halves) + `tests/test_trajectories.py`; `run_audit.py` uses `chronological_halves`; real-data check `scripts/checks/plot_trajectories.py` (merged into `main`, a58807a)
 - [x] Phase 1: `src/irp/tuning.py` + `tests/test_tuning.py`; `scripts/run_tuning.py` (well-tuned cut-off R² ≥ 0.10, decided 2026-12-15); PD-shift figures; viewer notebook `notebooks/01_tuning_results.ipynb` (merged into `main`, 0c4fe03)
 - [x] Cleanup: session roles moved into `src/irp/sessions.py` (`chore/sessions`); scripts import it; outputs unchanged
 - [x] Phase 2: `src/irp/coverage.py` + `scripts/run_coverage_pilot.py`; **Gate N FAILED** (rule v1: 3 of 5; rule v2, smoothing SD 2 bins: 3 of 5) → fallback, no `gate-N` tag
 - [x] `feat/coverage` merged into `main` (f3882c4); order corrected: B4 before `score.py` (2026-12-15)
 - [x] B4 on `feat/simulation`: `docs/maths_note.md` (Prop. 3 derivation), `src/irp/simulate.py` + tests, `scripts/run_gate_a.py`; **Gate A failed v1 (A2/A3 rule wording), passed v2** (tag `gate-A`); `docs/explained/02_simulation.md`
-- [ ] **Now:** `calib.py` (B5 starts) → `model.py` → `adapters.py` (incl. MMD re-check) → `score.py` → `drift.py` (incl. C) → `restrict.py`
+- [x] `feat/calib`: 5,796 calibration subsets frozen (SHA-256 704f9e79…, tag `calib-frozen`; merged 30f1770)
+- [x] Plan update of 2026-12-18 (neuroscience-led, mentor approved 17 Dec 2026) recorded in `docs/plan_update_2026-12-18.md`
+- [ ] **Now:** step 1, audit of the mean signed ΔPD +6.8° → calibration-geometry check → RQ1 → RQ2 → Jango/Spike audit → `model.py` (full order in the build-order table above)
