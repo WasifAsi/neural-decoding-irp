@@ -1215,6 +1215,8 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 
 **g) Within-day reversion (descriptive):** with the within-day step's blocks (4 contiguous blocks, `within_day.blocks`) and direction-balanced movement-bin offsets (`within_day.balanced_mean`), earlier = m_b1 − m_src, change = m_b4 − m_b2 (the control without a shared block). Reversion fraction in subspace X = −⟨P_X change, P_X earlier⟩ / ‖P_X earlier‖² (1 = full return to the source), for X = potent and null, per session; also the potent share of the change.
 
+**h) Added 2026-12-20 (Wasif, after approving the rule, before running; descriptive only, not part of the verdict):** potent share of the **source day's own activity variance**, to compare the drift's potent share with how much of normal activity the decoder reads: (1) **trial means**: the 80 direction × movement-bin means M_src, centred over the 80 points; (2) **single trials**: all single-trial movement-period bins, centred (= tr(Bᵀ Σ B) / tr Σ with Σ the covariance used for the primary chance). Also reported against the same two chance levels.
+
 **Run time / memory:** one pass over 6 sessions, 1,000 random subspaces × 3 parts × 5 sessions; expected < 2 min, one process (< 1 GB). Outputs: `results/drift/` (shares.csv, chance.csv, angles.csv, link.csv, reversion.csv, summary.txt, config.json), figure `docs/figures/drift.png`.
 **Evidence:** this entry's commit (rule + `src/irp/drift.py` + `tests/test_drift.py`), before any drift is computed
 **Thesis section affected:** Results (analysis C: potent/null drift; drift description), Discussion
