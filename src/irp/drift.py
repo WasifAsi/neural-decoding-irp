@@ -92,3 +92,42 @@ def reversion(change, earlier, B) -> float:
 
 
 assert N_LAGS == 4
+
+
+# ---------------------------------------------------------------- noise-corrected shares (independent halves)
+def cross_moment(DA, DB) -> np.ndarray:
+    """Symmetrised cross-moment K = (D_Aᵀ D_B + D_Bᵀ D_A) / 2 over all points (channels × channels).
+    For a subspace with projector P: ⟨D_A, P D_B⟩ = tr(Bᵀ K B); noise in independent halves cancels in expectation."""
+    A = np.asarray(DA, float).reshape(-1, np.shape(DA)[-1])
+    B = np.asarray(DB, float).reshape(-1, np.shape(DB)[-1])
+    M = A.T @ B
+    return (M + M.T) / 2
+
+
+def corrected_energy(K, B=None) -> float:
+    """Noise-corrected energy ⟨D_A, P D_B⟩ in span(B) (all channels if B is None)."""
+    return float(np.trace(K) if B is None else np.trace(B.T @ K @ B))
+
+
+def corrected_share(K, B) -> float:
+    """Noise-corrected share ⟨D_A, P D_B⟩ / ⟨D_A, D_B⟩."""
+    return corrected_energy(K, B) / corrected_energy(K)
+
+
+def half_drifts(T_src, d_src, T_dev, d_dev, seed, resample_rng=None) -> tuple:
+    """Independent-half drift estimates (D_A, D_B), each (8, bins, channels), from per-trial movement activity
+    T (n, bins, channels). Halves: random within each direction on both days (`split_half_indices`).
+    resample_rng: bootstrap over trials, resampling with replacement inside each half (halves stay independent)."""
+    from irp.trajectories import split_half_indices
+
+    def means(T, d, halves):
+        out = []
+        for idx in halves:
+            if resample_rng is not None:
+                idx = resample_rng.choice(idx, len(idx), replace=True)
+            out.append(T[idx].mean(0))
+        return np.stack(out)
+
+    sA, sB = split_half_indices(d_src, np.arange(len(d_src)), seed)
+    dA, dB = split_half_indices(d_dev, np.arange(len(d_dev)), seed)
+    return means(T_dev, d_dev, dA) - means(T_src, d_src, sA), means(T_dev, d_dev, dB) - means(T_src, d_src, sB)
