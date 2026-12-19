@@ -686,3 +686,12 @@ Template:
 **Evidence:** this entry's commit; `scripts/smoke_test.py`; `tests/test_smoke_test.py`
 **Thesis section affected:** Implementation (reproducibility checks)
 **Open questions:** —
+
+## 2026-12-19 — Calibration geometry: prediction (written before computing)
+**Step:** extra analysis, angles only (`feat/calib-geometry`), prediction only
+**What I did:** Wrote down the prediction before computing any multiplier.
+**Prediction:** "Under drift model M2 (Δr(θ) = b + u cos θ + v sin θ, independent equal-variance direction means), the error of the estimated drift at an omitted direction is σ²/r · x0ᵀ(XᵀX)⁻¹x0 (x = [1, cos θ, sin θ], r = trials per direction). Prediction for later harm analyses: omitted-direction error ordered spread-4 < adjacent-4 (next to the block) < adjacent-4 (far side); 2-direction sets cannot identify M2 (an opposite pair identifies only b). This is the variance of a drift estimate, NOT decoder harm."
+**Why:** Fix the expected ordering before the numbers are computed and before any harm analysis uses them.
+**Evidence:** this entry's commit (before `src/irp/geometry.py`)
+**Thesis section affected:** Methods (calibration conditions), Results (later harm analyses)
+**Open questions:** —
