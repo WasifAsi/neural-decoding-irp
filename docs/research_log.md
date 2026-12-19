@@ -825,3 +825,22 @@ Template:
 **Evidence:** this entry's commit (before `src/irp/model.py`)
 **Thesis section affected:** Methods (decoder), Results (baseline)
 **Open questions:** —
+
+## 2026-12-19 — model.py: source decoder chosen and frozen; no-adaptation baseline
+**Step:** plan 12 (`feat/model`)
+**What I did:** Applied the settings rule committed in 427db50 (entry above). `src/irp/model.py`: `Decoder` (sqrt → drop channels < 1 Hz on source → standardise → PCA on single bins → lags 0–3 of the PCA scores → ridge with intercept); `fit` once, then frozen (`RuntimeError` on a second fit); `predict_session` / `features_session` match channels by name; exposes `pca_basis` (k × kept channels), `readout` (4 lags × k × 2) and `kept_channels`; `load()` refuses final sessions; `cv_grid`, `summarize_cv`, `select`. `tests/test_model.py` (8 tests: known linear map recovered, R² > 0.9999; shapes; frozen and never refitted by predict; past-only features; channels matched by name; folds and selection rule; metrics; final sessions refused). `scripts/run_model.py` (45 s). Smoke-test skeleton now uses `irp.model` (fixed PCA 10, α = 1, not the chosen settings).
+**Why:** Plan 12: a source decoder with settings fixed on the source day only, and the cross-session degradation without adaptation.
+**What I found:**
+- **Channels:** source-day rates are bimodal: 37 of 92 channels < 0.5 Hz (median rate 2.3 Hz; quartiles 0.21 and 9.1 Hz). **39 dropped (< 1 Hz), 53 kept.**
+- **CV (source, 5 chronological folds, 112 settings):** best = centre, all 53 dims, α = 100: R² **0.721 ± 0.006** (SE). Chosen by the 1-SE rule: **centre, k = 40, α = 100**, R² 0.715 ± 0.008. α between 0.01 and 100 gives nearly the same R²; α = 1,000 and 10,000 are worse. z-scoring gives no gain (0.718 at best).
+- **Source within-day CV (chosen settings, per fold):** R² 0.695–0.734, **mean 0.715**; RMSE / velocity SD **0.53**; movement period R² 0.80, RMSE 0.62.
+- **No-adaptation baseline** (frozen decoder, development test halves, 84–104 trials): R² **0.10 / 0.45 / 0.33 / 0.34 / 0.27** at +1 / +2 / +3 / +9 / +10 days; RMSE / SD 0.99 / 0.79 / 0.84 / 0.89 / 0.91. Movement period R² 0.44 / 0.53 / 0.45 / 0.45 / 0.37. Every session is far below the within-day 0.72 → **clear cross-session degradation**, not monotone in days.
+- Per direction RMSE / SD ranges 0.58–1.25; the worst directions differ by session (09-28: 270° 1.25; 10-06: 45° 1.17).
+- Diagnostic (not part of the rule): on 09-28 the frozen decoder has a constant velocity offset of (+0.32, −0.13) (velocity SD ≈ 0.35); without that offset R² would be 0.57. This fits the drift-models result that most drift is a shared offset per electrode.
+**Decision:** settings frozen: `center`, k = 40, α = 100, 1 Hz channel threshold (39 channels dropped), 4 lags. Saved in `results/model/chosen.json` and `decoder.npz`. Plan-12 "done when" is met: the within-day R² is reasonable (0.72), and the baseline table shows the degradation.
+**Evidence:** rule commit 427db50; this entry's commit; `scripts/run_model.py`; `results/model/` (cv_grid.csv, cv_summary.csv, chosen.json, source_cv.csv, baseline.csv, baseline_per_direction.csv, decoder.npz); figure `docs/figures/model_baseline.png`
+![Model and baseline](figures/model_baseline.png)
+**Thesis section affected:** Methods (decoder, settings selection), Results (no-adaptation baseline)
+**Open questions:**
+- The source within-day CV (5 folds, 80% training) and the development test halves differ in trial count; the CV value is a reference, not a matched comparison.
+- The 1-SE choice (k = 40) sits only just inside the band (0.715 vs threshold 0.715).
