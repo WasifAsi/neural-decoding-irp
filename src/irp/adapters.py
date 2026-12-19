@@ -13,6 +13,9 @@ Adapters:
     gain_offset  (sqrt(x) − o) / g per channel; calibration direction means ≈ g · source means + o
     mmd          z_16 ↦ (I + A) z_16, A = argmin MMD²(adapted calibration, composition-matched source)
                  + λ0 ‖A‖_F²   (docs/maths_note.md, eq:fit0)
+    means        z_16 ↦ (I + A) z_16, A = closed-form trajectory-means fit (maths_note §5.1, Gate A's surrogate) of
+                 the calibration direction × bin means onto the source day's (rule: research log 2026-12-19,
+                 "score.py part 1: rule")
     fa           FA stabilisation after Degenhart et al. 2020: new-day FA loadings aligned to the source
                  loadings on stable channels (rule: research log 2026-12-19, "adapters.py part 2: rules")
 """
@@ -22,6 +25,7 @@ from scipy.optimize import minimize
 from scipy.spatial.distance import pdist
 from sklearn.decomposition import FactorAnalysis
 
+from irp import simulate as sim
 from irp.data import N_DIRS
 from irp.model import chrono_folds, lagged
 from irp.trajectories import chronological_halves
@@ -32,7 +36,8 @@ BANDWIDTH_FACTORS = (0.5, 1.0, 2.0)
 N_SRC_PER_DIR = 100
 G_CLIP = (0.25, 4.0)
 MAX_ITER = 200
-KINDS = ("none", "offset", "gain_offset", "mmd", "fa")
+KINDS = ("none", "offset", "gain_offset", "mmd", "fa", "means")
+MEANS_RIDGE = 0.01       # means adapter: λ0′ = 0.01 × mean signal power of the source direction × bin means
 FA_GRID = (2, 4, 6, 8, 10, 12, 16, 20)
 STABLE_FRAC = 0.6        # B = round(0.6 × kept channels) = 32 of 53
 PSI_FLOOR = 0.01         # new-day noise variance >= 0.01 × source channel variance
@@ -197,6 +202,43 @@ class MMDAdapter(Adapter):
         return Z
 
 
+# ---------------------------------------------------------------- trajectory-means adapter (surrogate)
+def dir_bin_means(Z, direction, n_hist, dirs) -> np.ndarray:
+    """(len(dirs), W, d) direction × window-bin means of scores Z (n, H + W, d)."""
+    return np.stack([Z[direction == k][:, n_hist:].mean(0) for k in dirs])
+
+
+class MeansAdapter(Adapter):
+    """Mean-matching adapter: the closed-form fit A0 = (C − S)(S + λ0′ I)⁻¹ of §5.1 in the top d PCs.
+
+    Calibration direction × bin means are mapped onto the source day's means of the same directions.
+    λ0′ = MEANS_RIDGE × trace(second moment of the source means over all 8 directions) / d (Gate A's ridge
+    for realistic systems). Keeps m_hat_ and n_ (total calibration trials) for the weak-support weights H_C.
+    """
+    kind = "means"
+
+    def __init__(self, dec, d_adapt=D_ADAPT, ridge=MEANS_RIDGE):
+        super().__init__(dec)
+        if d_adapt > dec.components_.shape[0]:
+            raise ValueError("adapter space larger than the decoder's PCA")
+        self.d, self.ridge = d_adapt, ridge
+
+    def _fit(self, X_cal, dir_cal, n_hist, source):
+        Zc = _scores(self.dec, _sqrt_kept(self.dec, X_cal))[..., :self.d]
+        Zs = _scores(self.dec, _sqrt_kept(self.dec, source["X"]))[..., :self.d]
+        all_src = dir_bin_means(Zs, source["direction"], source["n_hist"], range(N_DIRS))
+        self.lambda0_ = self.ridge * np.trace(sim.second_moment(all_src)) / self.d
+        self.m_hat_ = dir_bin_means(Zc, dir_cal, n_hist, self.dirs_)
+        self.m_src_ = all_src[self.dirs_]
+        self.n_ = len(dir_cal)
+        self.A_ = sim.fit_surrogate(self.m_hat_, self.m_src_, self.lambda0_)
+
+    def _scores(self, X):
+        Z = super()._scores(X)
+        Z[..., :self.d] = Z[..., :self.d] @ (np.eye(self.d) + self.A_).T
+        return Z
+
+
 # ---------------------------------------------------------------- FA stabilisation
 def window_points(dec, X, n_hist) -> np.ndarray:
     """(n, W, C_kept) sqrt counts of the window bins."""
@@ -288,7 +330,7 @@ class FAAdapter(Adapter):
 def make(kind, dec, **options) -> Adapter:
     """Adapter factory: kind in KINDS."""
     cls = dict(none=NoAdapter, offset=OffsetAdapter, gain_offset=GainOffsetAdapter, mmd=MMDAdapter,
-               fa=FAAdapter)[kind]
+               fa=FAAdapter, means=MeansAdapter)[kind]
     return cls(dec, **options)
 
 

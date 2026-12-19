@@ -1039,3 +1039,79 @@ Every harm result on the development sessions (score, restriction and experiment
 **Open questions:**
 - `score.py`: the linear R describes the surrogate (moment-matching) update; for MMD use the method-agnostic score, or a score derived for MMD? (Wasif)
 - Would a larger bandwidth (closer to moment matching) bring MMD back under the formula? Not tested; it would be a new rule.
+
+## 2026-12-19 — Decision: harm scores per adapter (option A)
+**Decision (Wasif, 2026-12-19):** option A for `score.py`. The linear harm score **R** (eq:risk) is used only with a **mean-matching adapter**, where Gate A validated it. The method-agnostic score **R_MA** (eq:ma) is used for **MMD and FA**, and must first be validated in the simulator. A wider MMD bandwidth is left as future work. `feat/mmd-cause` merged into `main` (4c166a2).
+
+## 2026-12-19 — score.py part 1: rule (written before computing)
+**Step:** plan 14 part 1 (`feat/score`). Simulator + code; one descriptive real-data run (item a, development 8-direction cells only).
+**eq:ma** copied verbatim from Methodology v5 (`main.tex` lines 388–394) into `docs/maths_note.md` §7:
+R_MA = 1 / (|P_O| (V_S + ε)) · Σ_{x ∈ P_O} [ f(x)ᵀ H_C f(x) / (‖f(x)‖² + ε_w) ] · ‖ŷ_new(x) − ŷ_old(x)‖².
+f(x) = the adapter's top 16 PCA patterns; P_O = individual source time bins of the omitted directions; V_S = mean squared source velocity; ŷ_old = no adaptation, ŷ_new = after the adapter.
+**H_C (Wasif, 2026-12-19):** exactly Gate A's H_C, the same for R and R_MA: Û diag(τ / (n λ̂_j + τ)) Ûᵀ from the measured calibration direction means, n = r·|C| total calibration trials, τ = 0.08 / 20 (`simulate.support_weights`). No κ term (κ is only in the §5.4 expected-harm formula; maths note §5.6 point 1).
+**a) New adapter `means`:** the closed-form trajectory-means fit of maths note §5.1, A0 = (Ĉ − Ŝ)(Ŝ + λ0′ I)⁻¹ (`simulate.fit_surrogate`), in the top 16 PCs (others pass through), with calibration direction × bin means (window bins) and the **source day's** direction × bin means for the calibrated directions. Ridge as Gate A's realistic (A5) systems: λ0′ = 0.01 × mean signal power, signal power = trace of the second moment of the source direction × bin means over all 8 directions / 16. Same `fit → predict` interface. Reported **descriptively** on the frozen 8-direction subsets (development test halves, R² and RMSE / SD) next to none / offset / mmd / fa (read from `results/adapters_fa/fits.csv`); no new done-when.
+**b) `score.py`:** `R` (eq:risk; same code as Gate A's `simulate.harm_score`) for the means adapter; `r_ma` (eq:ma) for any adapter (needs only predictions). **ε_w units fix** (maths note decision 6): ε = 1e-8 V_S (velocity units, unchanged), ε_w = 1e-8 × mean_{x∈P_O} ‖f(x)‖² (pattern units).
+**c) R_MA validation (simulator):** A4 (80 diagonal cells × 300 seeds) and A5 (1000 fits) with the **same draws as the MMD re-check** (both fits per draw: surrogate and MMD, λ0 = 1e-3). P_O, Q_O and V_S come from one source draw: in A5 it is the re-check's own `source_stats` draw (so R is identical to the re-check); in A4 (no R there before) it is drawn after the fits, leaving all earlier draws unchanged. Same draws checked against the saved re-check batches (Δ²_O for both fits; R in A5).
+- **"R_MA usable" for an adapter** (Gate A v2 thresholds): A4 Spearman ≥ 0.9 between the per-cell mean R_MA and the per-cell mean simulated Δ²_O (80 cells, 300 seeds each), **and** A5 AUROC(R_MA) ≥ 0.7 with harmful = Δ²_O > 0. Slope through the origin of simulated Δ²_O on mean R_MA reported descriptively (R_MA may be on another scale). Judged separately for the surrogate and for MMD. No threshold changes after seeing results.
+- Reported next to it (descriptive): the same statistics for R.
+**d) Baselines to beat later (listed now):** update size ‖A‖_F; number of calibrated directions |C|; no-adaptation error (omitted-direction error of the frozen decoder). In the simulator A5 their AUROCs are reported descriptively (no-adaptation error = tr(W A* Q_O^tgt A*ᵀ Wᵀ)).
+**Tests:** R reproduces the saved Gate A A5 R values for the surrogate (first fits regenerated with Gate A's generator); R_MA depends only on predictions (a change in A that leaves the predictions on P_O unchanged leaves R_MA unchanged); Prop. 1: a change in the null space of the calibration excitation leaves the calibration data term unchanged while R_MA rises by exactly the H_C-weighted prediction change; the means adapter recovers a known pattern-space shift.
+**Runner:** the re-check's memory-safe runner (1 BLAS thread per worker, batches saved and skipped on re-run; workers chosen to keep total memory under 70% of free RAM).
+**Evidence:** this entry's commit (before `score.py`)
+**Thesis section affected:** Methods (harm scores; means adapter), Results (simulation: R_MA validation)
+**Open questions:** —
+
+## 2026-12-20 — score.py part 1: results — R_MA not usable (surrogate or MMD); means adapter descriptive
+**Step:** plan 14 part 1 (`feat/score`), rule in 1a28b06
+**What I did:**
+- `src/irp/score.py`: `harm_score` (R, eq:risk; Gate A's code), `r_ma` (eq:ma), `ma_weights`, `support_weights` (Gate A's H_C, re-exported), baselines `update_size`, `no_adaptation_error`. ε_w = 1e-8 × mean ‖f(x)‖² (units fix, maths note decision 6).
+- `adapters.make("means", ...)`: closed-form trajectory-means fit (§5.1) in the top 16 PCs, λ0′ = 0.01 × mean source signal power; keeps m_hat_ and n_ for H_C.
+- `simulate.source_stats(..., return_points=True)` and `run_mmd_recheck.both_fits(..., with_ma=True)` (defaults unchanged; re-check re-scored from its saved batches: same verdict, figure unchanged).
+- Tests (`tests/test_score.py`, 8): R equals Gate A's R on the same draws, bit for bit; R reproduces the maths-note worked example (0.082 / 0.0016); R_MA is unchanged by changes in A that leave predictions unchanged (W B = 0); Prop. 1: A + B P_N keeps the calibration data term (rel. < 1e-10) and R_MA(B P_N) equals the share-in-N-weighted mean of the omitted prediction change (τ → 0), weights 1 on N and 0 on well-supported patterns; ε_w scale-free; means adapter recovers a known pattern-space map (A = B to 1e-6, predictions = source) and uses only calibrated directions.
+- `scripts/run_score_sim.py`: A4 80 × 300, A5 1000, 11 workers (free RAM 4,071 MB → 70% = 2,850 MB), 912 s, worker peak 241 MB committed, 1 BLAS thread. Same draws as the re-check confirmed (Δ²_O of both fits in A4 and A5, and R in A5, identical).
+- `scripts/run_means_adapter.py`: means on the 60 development 8-direction subsets (none refitted as a check: max |ΔR²| 2e-16 vs `results/adapters_fa`).
+
+**What I found — (c) R_MA validation (pass: A4 Spearman ≥ 0.9 and A5 AUROC ≥ 0.7):**
+
+| | A4 Spearman | A4 slope (descr.) | A5 AUROC | Verdict |
+|---|---|---|---|---|
+| surrogate, **R_MA** | 0.696 | 12.27 | 0.753 | **NOT usable** (A4 fails) |
+| surrogate, R (descr.) | 0.736 | 9.01 | 0.801 | — |
+| MMD, **R_MA** | 0.402 | 5.78 | 0.474 | **NOT usable** (both fail) |
+| MMD, R (descr.) | 0.515 | 11.15 | 0.552 | — |
+
+Baselines, A5 AUROC (descriptive): surrogate — ‖A‖_F 0.685, fewer calibrated directions 0.682, no-adaptation error 0.148; MMD — ‖A‖_F 0.355, fewer directions 0.574, no-adaptation error 0.143. (No-adaptation error is *inversely* related to harm: large drift → adaptation helps.)
+
+- For the surrogate R_MA ranks harmful fits nearly as well as R (0.753 vs 0.801) and better than the baselines, but per A4 cell it tracks the simulated Δ²_O with ρ 0.70 only.
+- **Important for reading A4:** R itself gets ρ 0.736 on this criterion. Gate A's A4 compared the fixed §5.4 *formula* with simulated Δ²_O, never R; R measures the unchecked part of the update, not the net harm (gain − cost), so cells where a large unchecked change is also a needed correction score high but harm little (panel A). The rule's A4 criterion for R_MA is therefore one that Gate A's R would also fail. Recorded, not changed.
+- For MMD neither score separates harmful fits (AUROC ≈ 0.5), consistent with the MMD re-check and cause control.
+
+**(a) means adapter, development test halves, seed-mean R², mean over 5 sessions** (r = 1 / 2 / 4 / 6): means 0.290 / 0.332 / 0.363 / 0.364; none 0.297; offset 0.363–0.369; mmd 0.308–0.317; fa 0.355–0.398. Without 09-30: means 0.282 / 0.348 / 0.391 / 0.396 (none 0.288). Beats none in 1 / 3 / 3 / 3 of 5 sessions (loses on 09-29 and 09-30; on 09-30 it still does clearly better than offset / mmd / fa, e.g. 0.253 at r = 4 vs fa 0.182, offset 0.128). At r = 1 it is below none (ridge-dominated, noisy means). Descriptive; no done-when.
+**Decision:** none here. R_MA as defined fails its pre-registered usability test for both fits. Open for Wasif before score.py part 2 (see questions).
+**Evidence:** rule 1a28b06; this entry's commit; `src/irp/score.py`, `tests/test_score.py`, `scripts/run_score_sim.py`, `scripts/run_means_adapter.py`; `results/score_sim/` (batches/, a4_cells.csv, a5_fits.csv, score_sim.txt, config.json, memory.json), `results/means_adapter/` (fits.csv, test_summary.csv, summary.txt); figures `docs/figures/score_sim.png`, `docs/figures/means_adapter.png`
+![score sim](figures/score_sim.png)
+*Figure (score_sim.png): A, B — per-cell mean R_MA against simulated mean Δ²_O over the 80 A4 cells (surrogate, MMD); C — A5 ROC curves of R_MA (solid) and R (dotted). The "pass ≥ 0.9" in panels A and B is rule v1; under rule v2 (2026-12-20, below) A4 is descriptive and only panel C (AUROC ≥ 0.7) decides usability: surrogate R_MA usable, MMD R_MA not usable.*
+![means adapter](figures/means_adapter.png)
+**Thesis section affected:** Methods (harm scores, means adapter), Results (simulation: score validation; adapters table)
+**Open questions:**
+- R_MA fails A4 (ρ 0.70) for the surrogate while passing A5 (0.753); R also fails the same A4 criterion. Was the A4 criterion for a *risk* score meant to be against net Δ²_O (as written), or should a future rule test scores against the harmful/cost part only? Any change needs a new, dated rule (v2), not a re-read of this one.
+- MMD: neither R nor R_MA works (AUROC ≈ 0.5). For RQ2 the MMD adapter may need to be reported as "no validated harm score" unless a new score is derived.
+- Real-data wiring of R for the means adapter (lagged readout → W in 16-PC space, τ on real data) is part 2.
+
+## 2026-12-20 — score.py part 1: rule v2 (specification fix, written AFTER seeing the results)
+**Step:** plan 14 part 1 (`feat/score`); decided by Wasif 2026-12-20. Same pattern as Gate A v1 → v2.
+**Why a fix:** rule v1 (1a28b06) required A4 Spearman ≥ 0.9 for R_MA. But A4 tests the **expected-harm formula** (§5.4) against simulated net harm Δ²_O; it was never a test of a score. A score measures the support-weighted size of the update's effect on omitted movements, not net harm (gain − cost), so it is not expected to rank A4 cells by net harm. Evidence: Gate A's own R, validated at Gate A, scores ρ 0.736 on the v1 A4 criterion. v1 therefore asked R_MA to pass a test R itself would fail — a specification error, not a property of R_MA.
+**Written after seeing the results:** yes. v2 was written on 2026-12-20, after the v1 results (2cb6a64) were known. The v1 verdict stays in the log unchanged ("not usable" for both); v2 is reported next to it, never in place of it.
+**Rule v2:** a harm score is **"usable"** for an adapter if it passes **A5: AUROC ≥ 0.7** (harmful = Δ²_O > 0) — the test R itself passed at Gate A (0.804; 0.801 on the re-check draws). A4 (Spearman, slope) is reported **descriptively**. Thresholds unchanged (Gate A v2); no new computing — v2 is applied to the saved results (`results/score_sim/`).
+**Applied (no recomputation):**
+
+| Adapter | R_MA A5 AUROC | v1 verdict | **v2 verdict** | A4 ρ / slope (descriptive) |
+|---|---|---|---|---|
+| surrogate (mean-matching) | 0.753 | not usable | **usable** | 0.696 / 12.27 |
+| MMD | 0.474 | not usable | **not usable** | 0.402 / 5.78 |
+
+For comparison (descriptive): R 0.801 (surrogate), 0.552 (MMD); best baseline for the surrogate ‖A‖_F 0.685.
+**Decision:** for `score.py` part 2, R_MA is a validated score for mean-matching updates (next to R); for MMD there is still **no validated harm score**. FA has not been tested in the simulator (no simulated FA adapter); R_MA's use for FA rests on this v2 result for the surrogate only and must be stated as unvalidated for FA.
+**Evidence:** v1 rule 1a28b06; v1 results 2cb6a64; this entry's commit; `results/score_sim/score_sim.txt`, `config.json`; figure `docs/figures/score_sim.png` (unchanged; caption above)
+**Thesis section affected:** Methods (score validation rule, with the v1 → v2 history), Results (simulation)
+**Open questions:** whether to validate R_MA for FA in the simulator (needs a simulated FA-type update) before RQ2.

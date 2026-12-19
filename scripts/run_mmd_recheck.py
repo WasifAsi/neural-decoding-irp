@@ -36,7 +36,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from irp import adapters as ad, simulate as sim
+from irp import adapters as ad, score, simulate as sim
 from irp.paths import REPO_ROOT, load_paths
 
 spec = importlib.util.spec_from_file_location("run_gate_a", Path(__file__).with_name("run_gate_a.py"))
@@ -61,10 +61,12 @@ SUR, MMD = "#6b6b6b", "#f47230"
 EXTRA_SEED = 99                       # mmd-cause control: tag of the independent extra-source generator
 
 
-def both_fits(system, C, r, lam0_sur, rng, with_score=False, src_mult=1, extra_rng=None):
+def both_fits(system, C, r, lam0_sur, rng, with_score=False, src_mult=1, extra_rng=None, with_ma=False):
     """One calibration draw; surrogate and MMD fits; Δ²_O for both (and R for both if with_score).
     src_mult > 1 (mmd-cause control): the MMD source sample gets (src_mult − 1) × more trials and points per
-    direction from `extra_rng`; `rng` is used exactly as with src_mult = 1, so every other draw is unchanged."""
+    direction from `extra_rng`; `rng` is used exactly as with src_mult = 1, so every other draw is unchanged.
+    with_ma (score.py part 1): also R_MA for both fits and the no-adaptation error, from the same source draw
+    as R (drawn after the fits, so all earlier draws are unchanged)."""
     omit = sim.omitted(C)
     cal = sim.draw_trials(system, C, r, rng)
     m_hat = cal.mean(axis=1)
@@ -82,11 +84,16 @@ def both_fits(system, C, r, lam0_sur, rng, with_score=False, src_mult=1, extra_r
     Q = sim.omitted_moment_population(system, omit)
     out = dict(d_sur=sim.harm_sq(A_sur, system, Q), d_mmd=sim.harm_sq(A_mmd, system, Q), converged=info["success"],
                norm_mmd=float(np.linalg.norm(A_mmd)), norm_sur=float(np.linalg.norm(A_sur)))
-    if with_score:
-        Q_O, V_S = sim.source_stats(system, omit, rng)
+    if with_score or with_ma:
+        Q_O, V_S, F = sim.source_stats(system, omit, rng, return_points=True)
         U, h = sim.support_weights(m_hat, r * len(C))
         out.update(R_sur=sim.harm_score(A_sur, system.W, U, h, Q_O, V_S),
                    R_mmd=sim.harm_score(A_mmd, system.W, U, h, Q_O, V_S))
+        if with_ma:
+            W, eye = system.W, np.eye(system.d)
+            out.update({f"Rma_{m}": score.r_ma(F, F @ (W @ (eye + A)).T, F @ W.T, U, h, V_S)
+                        for m, A in (("sur", A_sur), ("mmd", A_mmd))},
+                       noadapt=float(np.trace(W @ system.A_star @ Q @ system.A_star.T @ W.T)))
     return out
 
 
