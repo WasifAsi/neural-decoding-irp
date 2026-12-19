@@ -896,3 +896,25 @@ Template:
 - Should the "done when" compare against none per session or on the mean (offset beats none on the mean: 0.369 vs 0.297)? Changing it now would be a post-hoc rule change and must be logged as v2.
 - gain_offset: shrink gains towards 1 (or fit one population gain) instead of per-channel slopes?
 - The same-day control needs another source of held-out trials (e.g. leave-one-subset-out) because of the empty cells.
+
+## 2026-12-19 — Plan 13 part 1 decision: FAIL accepted
+**Decision (Wasif, 2026-12-19):** the pre-registered "done when" FAIL of plan 13 part 1 is accepted as it is; no rule v2. λ0 = 1e-3 stays frozen. `feat/adapters` merged into `main` (ae9500c).
+
+## 2026-12-19 — Within-day drift: decision rule (written before computing)
+**Step:** extra analysis before any harm analysis (`feat/within-day-drift`); CLAUDE.md, the build order and the frozen subsets are not changed.
+**Why:** in plan 13 part 1 an offset fitted on the first half of 09-30 over-corrected the second half (oracle offset helped, first-half offset hurt). Every calibration subset comes from the first half, so drift inside a day may make calibration stale.
+**Data:** Chewie source day + the 5 development sessions; no final or Mihili session. The frozen decoder of plan 12 (center, k = 40, α = 100), its **53 kept channels**, sqrt counts.
+**Blocks:** each day's kept trials in trial order split into **4 contiguous blocks** (`np.array_split`, sizes differ by ≤ 1).
+**Offset vector of a block:** per channel, mean sqrt count over the **movement bins** (`is_movement`, onset → +500 ms), averaged over trials within each direction, then over directions with equal weight (direction-balanced). Directions used = those present in every block of that day (and on the source day); the count is reported. Source reference = the whole source day, same directions.
+**Verdict 1 — "Within-day drift is important"** if in **≥ 3 of 5** development days
+‖m_block4 − m_block1‖ ≥ 0.5 · ‖m_block1 − m_source‖ (Euclidean norm over the 53 channels). Reported per day with the ratio. Descriptive noise floor (not part of the verdict): ‖mean(odd trials of block 1) − mean(even trials of block 1)‖ / √2, the norm expected from sampling noise alone for a difference of two block means.
+**Verdict 2 — "Calibration goes stale"**: offset correction = `irp.adapters` offset adapter (same as plan 13: full 20-bin window, composition-matched to the source), applied before the frozen decoder. For block b of a day:
+gain_fixed(b) = R²(offset fitted on block 1, on block b) − R²(none, block b); oracle(b) = R²(offset fitted on block b itself, on block b) − R²(none, block b). Kept fraction at block 4 = gain_fixed(4) / oracle(4). "Stale" in a day if kept fraction < 0.5. If oracle(4) < 0.02 (no offset worth correcting at block 4) the day is marked **"no offset to correct"** and does **not** count as stale. Verdict YES if stale in **≥ 3 of 5** days. R² pooled over both velocity components and all window bins of the block's trials.
+**Otherwise** each part is reported descriptively.
+**Also measured per block (descriptive):** frozen source decoder R² and RMSE / source velocity SD; behaviour: trial rate (kept trials per minute, (n − 1) / (last go − first go)), reaction time (onset − go, ms), peak speed (max ‖curs_v‖ in the window, stored units), duration (onset → first bin after the peak where speed < 20% of that trial's peak, clipped at the window end, ms). Medians per block.
+**Source day:** decoder with the frozen settings trained on the first chronological half, tested on the second half (R² and RMSE / SD), compared with the 5-fold chronological CV R² 0.715.
+**Continuation of across-day drift?** Per day, Pearson r across the 53 channels between within-day change (m_block4 − m_block1) and across-day change (m_block1 − m_source), 95% CI by Fisher z. Because m_block1 appears in both with opposite sign, sampling noise in block 1 biases r **negative**; a pre-specified control without a shared block: r(m_block4 − m_block2, m_block1 − m_source). Read as "continuation" only if the control r is positive with CI above 0.
+**Staleness curve:** gain_fixed(b) and oracle(b) for b = 1..4 per day (b = 1: fixed = oracle).
+**Evidence:** this entry's commit (before any within-day code)
+**Thesis section affected:** Results (drift), Limitations (calibration timing)
+**Open questions:** —
