@@ -380,7 +380,29 @@ With $n=r$ (my version-1 suggestion), the first row would wrongly get no credit 
    ($\bar\lambda_j=0$, $s_j>0$) is its own cell, judged under A4 / descriptively.
 6. $\epsilon=\epsilon_w=10^{-8}V_S$. *Note for `score.py`:* $\epsilon_w$ is added to $\lVert f(x)\rVert^2$ in $R_{\mathrm{MA}}$
    (pattern units), so $10^{-8}V_S$ mixes units; harmless at this size, but revisit when $R_{\mathrm{MA}}$ is built.
+   **Fixed 2026-12-19 (`score.py`):** $\epsilon=10^{-8}V_S$ (velocity units, unchanged) and
+   $\epsilon_w=10^{-8}\cdot\frac{1}{\lvert\mathcal P_O\rvert}\sum_{x\in\mathcal P_O}\lVert f(x)\rVert^2$ (pattern units), so each constant
+   has the units of the quantity it is added to.
    Not used at Gate A.
 7. Wherever $R$ is evaluated (A2, A5, ...), it is computed as on real data: $H_C$ from the measured, noisy
    calibration means ($\hat\lambda_j$), not the true $\bar\lambda_j$. A noise-corrected variant
    ($\max(\hat\lambda_j-\hat s_j,0)$) is reported descriptively only (§3).
+
+
+## 7. Method-agnostic score (copied verbatim from Methodology v5, `main.tex` lines 388–394; added 2026-12-19)
+
+\subsection{Method-agnostic score}
+To check other alignment methods, a related score compares the original and updated predictions on source examples $\mathcal P_O$ of omitted movements, weighting each example by how weakly calibration supports it:
+\begin{equation}
+ R_{\mathrm{MA}}=\frac{1}{\lvert\mathcal P_O\rvert(V_S+\epsilon)}\sum_{x\in\mathcal P_O}\frac{f(x)^{\mathsf T}H_Cf(x)}{\lVert f(x)\rVert^2+\epsilon_w}\,\big\lVert\hat y_{\mathrm{new}}(x)-\hat y_{\mathrm{old}}(x)\big\rVert^2 .
+ \label{eq:ma}
+\end{equation}
+Here $\epsilon_w$ is another small constant. The score uses calibration activity (through $H_C$), the source examples and the two sets of predictions, but not the method's internal parameters, so it can score factor-analysis stabilisation and Cycle-GAN. It is validated empirically.
+
+**Definitions (same file):** $f(x)$ = the $d$ shared patterns from the source-fitted PCA (here the adapter's top 16
+PCs); $\mathcal P_O$ = individual source examples (time bins) of the omitted movements; $V_S$ = mean squared source
+velocity; $\hat y_{\mathrm{old}}$ = prediction with no adaptation, $\hat y_{\mathrm{new}}$ = prediction after the adapter;
+$H_C$ = weak-support weights (eq:support). **$H_C$ is exactly the one $R(A)$ uses at Gate A** (§3, "How $R$ is
+computed"): $\hat U\operatorname{diag}\big(\tau/(n\hat\lambda_j+\tau)\big)\hat U^{\mathsf T}$ from the measured calibration means, $n=r\lvert C\rvert$
+total calibration trials, $\tau=\sigma^2_{\mathrm{ref}}/T$. It contains no $\kappa$ term (κ appears only in the expected-harm
+formula of §5.4; see §5.6 point 1). $\epsilon$, $\epsilon_w$: decision 6 (fixed 2026-12-19).

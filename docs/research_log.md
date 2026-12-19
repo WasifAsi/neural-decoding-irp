@@ -1039,3 +1039,24 @@ Every harm result on the development sessions (score, restriction and experiment
 **Open questions:**
 - `score.py`: the linear R describes the surrogate (moment-matching) update; for MMD use the method-agnostic score, or a score derived for MMD? (Wasif)
 - Would a larger bandwidth (closer to moment matching) bring MMD back under the formula? Not tested; it would be a new rule.
+
+## 2026-12-19 — Decision: harm scores per adapter (option A)
+**Decision (Wasif, 2026-12-19):** option A for `score.py`. The linear harm score **R** (eq:risk) is used only with a **mean-matching adapter**, where Gate A validated it. The method-agnostic score **R_MA** (eq:ma) is used for **MMD and FA**, and must first be validated in the simulator. A wider MMD bandwidth is left as future work. `feat/mmd-cause` merged into `main` (4c166a2).
+
+## 2026-12-19 — score.py part 1: rule (written before computing)
+**Step:** plan 14 part 1 (`feat/score`). Simulator + code; one descriptive real-data run (item a, development 8-direction cells only).
+**eq:ma** copied verbatim from Methodology v5 (`main.tex` lines 388–394) into `docs/maths_note.md` §7:
+R_MA = 1 / (|P_O| (V_S + ε)) · Σ_{x ∈ P_O} [ f(x)ᵀ H_C f(x) / (‖f(x)‖² + ε_w) ] · ‖ŷ_new(x) − ŷ_old(x)‖².
+f(x) = the adapter's top 16 PCA patterns; P_O = individual source time bins of the omitted directions; V_S = mean squared source velocity; ŷ_old = no adaptation, ŷ_new = after the adapter.
+**H_C (Wasif, 2026-12-19):** exactly Gate A's H_C, the same for R and R_MA: Û diag(τ / (n λ̂_j + τ)) Ûᵀ from the measured calibration direction means, n = r·|C| total calibration trials, τ = 0.08 / 20 (`simulate.support_weights`). No κ term (κ is only in the §5.4 expected-harm formula; maths note §5.6 point 1).
+**a) New adapter `means`:** the closed-form trajectory-means fit of maths note §5.1, A0 = (Ĉ − Ŝ)(Ŝ + λ0′ I)⁻¹ (`simulate.fit_surrogate`), in the top 16 PCs (others pass through), with calibration direction × bin means (window bins) and the **source day's** direction × bin means for the calibrated directions. Ridge as Gate A's realistic (A5) systems: λ0′ = 0.01 × mean signal power, signal power = trace of the second moment of the source direction × bin means over all 8 directions / 16. Same `fit → predict` interface. Reported **descriptively** on the frozen 8-direction subsets (development test halves, R² and RMSE / SD) next to none / offset / mmd / fa (read from `results/adapters_fa/fits.csv`); no new done-when.
+**b) `score.py`:** `R` (eq:risk; same code as Gate A's `simulate.harm_score`) for the means adapter; `r_ma` (eq:ma) for any adapter (needs only predictions). **ε_w units fix** (maths note decision 6): ε = 1e-8 V_S (velocity units, unchanged), ε_w = 1e-8 × mean_{x∈P_O} ‖f(x)‖² (pattern units).
+**c) R_MA validation (simulator):** A4 (80 diagonal cells × 300 seeds) and A5 (1000 fits) with the **same draws as the MMD re-check** (both fits per draw: surrogate and MMD, λ0 = 1e-3). P_O, Q_O and V_S come from one source draw: in A5 it is the re-check's own `source_stats` draw (so R is identical to the re-check); in A4 (no R there before) it is drawn after the fits, leaving all earlier draws unchanged. Same draws checked against the saved re-check batches (Δ²_O for both fits; R in A5).
+- **"R_MA usable" for an adapter** (Gate A v2 thresholds): A4 Spearman ≥ 0.9 between the per-cell mean R_MA and the per-cell mean simulated Δ²_O (80 cells, 300 seeds each), **and** A5 AUROC(R_MA) ≥ 0.7 with harmful = Δ²_O > 0. Slope through the origin of simulated Δ²_O on mean R_MA reported descriptively (R_MA may be on another scale). Judged separately for the surrogate and for MMD. No threshold changes after seeing results.
+- Reported next to it (descriptive): the same statistics for R.
+**d) Baselines to beat later (listed now):** update size ‖A‖_F; number of calibrated directions |C|; no-adaptation error (omitted-direction error of the frozen decoder). In the simulator A5 their AUROCs are reported descriptively (no-adaptation error = tr(W A* Q_O^tgt A*ᵀ Wᵀ)).
+**Tests:** R reproduces the saved Gate A A5 R values for the surrogate (first fits regenerated with Gate A's generator); R_MA depends only on predictions (a change in A that leaves the predictions on P_O unchanged leaves R_MA unchanged); Prop. 1: a change in the null space of the calibration excitation leaves the calibration data term unchanged while R_MA rises by exactly the H_C-weighted prediction change; the means adapter recovers a known pattern-space shift.
+**Runner:** the re-check's memory-safe runner (1 BLAS thread per worker, batches saved and skipped on re-run; workers chosen to keep total memory under 70% of free RAM).
+**Evidence:** this entry's commit (before `score.py`)
+**Thesis section affected:** Methods (harm scores; means adapter), Results (simulation: R_MA validation)
+**Open questions:** —
