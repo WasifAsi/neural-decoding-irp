@@ -6,17 +6,26 @@ Re-runs Gate A's A3, A4 (80 diagonal cells) and A5 with the MMD-fitted adapter A
 Gate A v2 thresholds. Cells, budgets and seed counts are Gate A's (imported from run_gate_a.py, not copied).
 On every calibration draw the surrogate is refitted too (matched reference).
 
-    python scripts/run_mmd_recheck.py
+    python scripts/run_mmd_recheck.py --workers N          (full run)
+    python scripts/run_mmd_recheck.py --tiny --workers N   (2 seeds, 20 A5 fits; own folder, no docs figure)
 
-Outputs in results/mmd_recheck/: a3.csv, a4_cells.csv, a5_fits.csv, recheck.txt, config.json,
-mmd_recheck.png (copied to docs/figures/).
+Memory-safe: one numpy/BLAS thread per worker (OMP/MKL/OPENBLAS_NUM_THREADS = 1, set before the pool starts
+and inherited by the spawned workers); workers get only small indices and build their own simulated data
+from fixed per-fit seeds, so results do not depend on the number of workers. Batches run in the order
+A5, A3, A4; each is saved to batches/ as soon as it finishes and skipped on a re-run.
+
+Outputs in results/mmd_recheck/ (tiny: results/mmd_recheck_tiny_w<N>/): batches/{a5,a3,a4}.csv (raw fits),
+a3.csv, a4_cells.csv, a5_fits.csv, recheck.txt, config.json, memory.json, mmd_recheck.png
+(full run only: copied to docs/figures/).
 """
+import argparse
 import importlib.util
 import json
+import multiprocessing as mp
 import os
 import subprocess
 import sys
-from concurrent.futures import ProcessPoolExecutor
+import time
 from pathlib import Path
 
 import matplotlib
@@ -40,6 +49,9 @@ N_SRC_TRIALS = sim.N_SOURCE_PER_DIR
 N_SRC_POINTS = ad.N_SRC_PER_DIR
 SEEDS = dict(A3=200, A4=300)          # Gate A seed counts
 N_A5 = 1000
+TINY = dict(A3=2, A4=2, A5=20)
+THREAD_VARS = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
+PROGRESS_EVERY = 500
 A3_LAM0 = 0.01                        # Gate A's surrogate penalty in A3
 GATE_A_V2 = dict(A3="PASS", A4_spearman=0.993, A4_slope=0.955, A5_auroc=0.804)
 TEXT, MUTED, GRID = "#1f1f1f", "#6b6b6b", "#e6e6e6"
@@ -77,8 +89,19 @@ def a3_job(args):
                 **both_fits(system, C, r, A3_LAM0, np.random.default_rng([3, ci_, bi, seed])))
 
 
+_A4_CELLS = []
+
+
+def a4_cell(i):
+    """A4 cell i, rebuilt inside the worker (a4_cells() is deterministic, generator seed 2026)."""
+    if not _A4_CELLS:
+        _A4_CELLS.extend(ga.a4_cells())
+    return _A4_CELLS[i]
+
+
 def a4_job(args):
-    cell, seed = args
+    i, seed = args
+    cell = a4_cell(i)
     C = sim.arrangement(f"adjacent{cell['n_dirs']}")
     system = sim.diagonal_system(C, cell["lam"], cell["p"], cell["sd"], cell["sd"], cell["b"], cell["W"])
     return dict(cell=cell["cell"], seed=seed,
@@ -93,6 +116,75 @@ def a5_job(i):
     r = int(rng.choice([1, 2, 4, 6]))
     lam0 = float(rng.choice([0.003, 0.01, 0.03])) * np.trace(sim.second_moment(system.means)) / sim.D_PAT
     return dict(fit=i, arrangement=kind, r=r, lam0=lam0, **both_fits(system, C, r, lam0, rng, with_score=True))
+
+
+JOBS = dict(A5=a5_job, A3=a3_job, A4=a4_job)
+_BLAS_THREADS = []
+
+
+def peak_mb() -> dict:
+    """Peak working set and peak committed memory of this process, in MB (Windows: K32GetProcessMemoryInfo)."""
+    if sys.platform != "win32":
+        import resource
+        return dict(peak_ws=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, peak_commit=np.nan)
+    import ctypes
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
+            (n, ctypes.c_size_t) for n in ("PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage",
+                                           "QuotaPagedPoolUsage", "QuotaPeakNonPagedPoolUsage",
+                                           "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage")]
+    k32 = ctypes.WinDLL("kernel32")
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    k32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+    c = Counters()
+    c.cb = ctypes.sizeof(c)
+    k32.K32GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(c), c.cb)
+    return dict(peak_ws=c.PeakWorkingSetSize / 2**20, peak_commit=c.PeakPagefileUsage / 2**20)
+
+
+def blas_threads() -> int:
+    """Largest thread count of any BLAS/OpenMP pool loaded in this process (threadpoolctl)."""
+    if not _BLAS_THREADS:
+        from threadpoolctl import threadpool_info
+        _BLAS_THREADS.append(max([p["num_threads"] for p in threadpool_info()] or [1]))
+    return _BLAS_THREADS[0]
+
+
+def run_job(task):
+    """Worker entry: (batch, small args) -> (row, pid, memory, BLAS threads)."""
+    name, args = task
+    return JOBS[name](args), os.getpid(), peak_mb(), blas_threads()
+
+
+def batch_args(name, seeds, n_a5):
+    if name == "A5":
+        return list(range(n_a5))
+    if name == "A3":
+        return [(ci_, bi, s) for ci_ in range(len(ga.A3_CELLS)) for bi in range(len(ga.BUDGETS))
+                for s in range(seeds["A3"])]
+    return [(i, s) for i in range(len(ga.a4_cells())) for s in range(seeds["A4"])]
+
+
+def run_batch(name, args, pool, path, workers, memory):
+    """Run one batch unless it is already saved; save it as soon as it finishes; return the saved table."""
+    if path.exists():
+        print(f"{name}: already saved ({path.name}), skipped", flush=True)
+        return pd.read_csv(path)
+    rows, t0 = [], time.time()
+    chunk = max(1, min(25, len(args) // (4 * workers)))
+    for i, (row, pid, mem, thr) in enumerate(pool.imap(run_job, [(name, a) for a in args], chunksize=chunk), 1):
+        rows.append(row)
+        old = memory.get(pid, dict(peak_ws=0, peak_commit=0))
+        memory[pid] = dict(peak_ws=max(old["peak_ws"], mem["peak_ws"]),
+                           peak_commit=max(old["peak_commit"], mem["peak_commit"]), blas_threads=thr)
+        if i % PROGRESS_EVERY == 0 or i == len(args):
+            print(f"{name}: {i}/{len(args)} fits, {time.time() - t0:.0f} s", flush=True)
+    tmp = path.with_suffix(".tmp")
+    pd.DataFrame(rows).to_csv(tmp, index=False)
+    tmp.replace(path)                                  # a half-written file never looks finished
+    return pd.read_csv(path)
 
 
 def a3_score(df, col):
@@ -113,17 +205,28 @@ def a3_score(df, col):
 
 
 def main():
-    out = load_paths()["results_root"] / "mmd_recheck"
-    out.mkdir(parents=True, exist_ok=True)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--workers", type=int, default=1, help="worker processes (results do not depend on it)")
+    ap.add_argument("--tiny", action="store_true", help="2 seeds and 20 A5 fits, in its own folder")
+    ap.add_argument("--out", type=Path, help="output folder (default results/mmd_recheck[_tiny_w<N>])")
+    opt = ap.parse_args()
+    seeds = dict(A3=TINY["A3"], A4=TINY["A4"]) if opt.tiny else dict(SEEDS)
+    n_a5 = TINY["A5"] if opt.tiny else N_A5
+    out = opt.out or load_paths()["results_root"] / ("mmd_recheck" + (f"_tiny_w{opt.workers}" if opt.tiny else ""))
+    (out / "batches").mkdir(parents=True, exist_ok=True)
     cells = ga.a4_cells()
-    a3_args = [(ci_, bi, s) for ci_ in range(len(ga.A3_CELLS)) for bi in range(len(ga.BUDGETS))
-               for s in range(SEEDS["A3"])]
-    a4_args = [(cell, s) for cell in cells for s in range(SEEDS["A4"])]
-    with ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1)) as ex:
-        a5 = pd.DataFrame(list(ex.map(a5_job, range(N_A5), chunksize=10)))
-        a3 = pd.DataFrame(list(ex.map(a3_job, a3_args, chunksize=50)))
-        a4 = pd.DataFrame(list(ex.map(a4_job, a4_args, chunksize=50)))
-    print(f"fits: A3 {len(a3)}, A4 {len(a4)}, A5 {len(a5)}")
+
+    for v in THREAD_VARS:                              # inherited by the spawned workers before numpy loads
+        os.environ[v] = "1"
+    memory, t0 = {}, time.time()
+    with mp.get_context("spawn").Pool(opt.workers) as pool:
+        a5, a3, a4 = (run_batch(b, batch_args(b, seeds, n_a5), pool, out / "batches" / f"{b.lower()}.csv",
+                                opt.workers, memory) for b in ("A5", "A3", "A4"))
+    if memory:
+        (out / "memory.json").write_text(json.dumps(dict(
+            workers=opt.workers, seconds=round(time.time() - t0, 1), main_peak=peak_mb(),
+            per_worker={str(k): v for k, v in memory.items()}), indent=2), encoding="utf-8")
+    print(f"fits: A3 {len(a3)}, A4 {len(a4)}, A5 {len(a5)}", flush=True)
 
     # A3
     a3_res = {}
@@ -168,14 +271,14 @@ def main():
     a5_res = {"mmd": sim.auroc(a5.R_mmd, a5.harmful_mmd), "surrogate": sim.auroc(a5.R_sur, a5.harmful_sur)}
     a5_ok = {m: bool(v >= 0.7) for m, v in a5_res.items()}
 
-    holds = a3_res["mmd"][0] and a4_ok["mmd"] and a5_ok["mmd"]
+    holds = bool(a3_res["mmd"][0] and a4_ok["mmd"] and a5_ok["mmd"])
     conv = pd.concat([a3.converged, a4.converged, a5.converged]).mean()
     by_cell = a3_tab[a3_tab.method == "mmd"].groupby(["cell", "judged"]).agg(
         mean_min=("mean", "min"), mean_max=("mean", "max"), passes=("passes", "sum"), n=("passes", "size"))
     def pf(ok):
         return "PASS" if ok else "FAIL"
 
-    cells = dict(
+    table = dict(
         A3=[GATE_A_V2["A3"]] + [f"{pf(a3_res[m][0])} (harm {a3_res[m][1]}/{a3_res[m][2]}, "
                                 f"≈0 {a3_res[m][3]}/{a3_res[m][4]})" for m in ("surrogate", "mmd")],
         A4=[f"ρ {GATE_A_V2['A4_spearman']:.3f}, slope {GATE_A_V2['A4_slope']:.3f}"]
@@ -184,10 +287,10 @@ def main():
         + [f"{pf(a5_ok[m])} (AUROC {a5_res[m]:.3f})" for m in ("surrogate", "mmd")])
     lines = [
         "MMD re-check of the B4 simulator (rule: research log 2026-12-19, part 2 b; Gate A v2 thresholds).",
-        f"MMD λ0 = {LAMBDA0_MMD:g} (frozen); seeds: A3 {SEEDS['A3']}, A4 {SEEDS['A4']} per cell, A5 {N_A5} fits; "
+        f"MMD λ0 = {LAMBDA0_MMD:g} (frozen); seeds: A3 {seeds['A3']}, A4 {seeds['A4']} per cell, A5 {n_a5} fits; "
         f"MMD optimiser converged in {conv:.1%} of fits.", "",
         f"{'check':<6}{'Gate A v2 (surrogate)':<26}{'surrogate, same draws':<36}{'MMD':<36}"]
-    lines += [f"{k:<6}{v[0]:<26}{v[1]:<36}{v[2]:<36}" for k, v in cells.items()]
+    lines += [f"{k:<6}{v[0]:<26}{v[1]:<36}{v[2]:<36}" for k, v in table.items()]
     lines += [
         "",
         f"A5 share harmful: surrogate {a5.harmful_sur.mean():.0%}, MMD {a5.harmful_mmd.mean():.0%}; "
@@ -205,13 +308,14 @@ def main():
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                             cwd=REPO_ROOT).stdout.strip()
     (out / "config.json").write_text(json.dumps(dict(
-        code_commit=commit, lambda0_mmd=LAMBDA0_MMD, seeds=SEEDS, n_a5=N_A5, n_src_trials=N_SRC_TRIALS,
+        code_commit=commit, lambda0_mmd=LAMBDA0_MMD, seeds=seeds, n_a5=n_a5, n_src_trials=N_SRC_TRIALS,
         n_src_points_per_dir=N_SRC_POINTS, a3=dict(zip(["ok", "harm_pass", "harm_n", "zero_pass", "zero_n"],
                                                         a3_res["mmd"])),
         a4=dict(spearman=a4_res["mmd"][0], slope=a4_res["mmd"][1]), a5_auroc=a5_res["mmd"], holds=holds),
         indent=2, default=float), encoding="utf-8")
     figure(a3_tab, a4c, a5, a4_res, a5_res, out / "mmd_recheck.png")
-    (REPO_ROOT / "docs" / "figures" / "mmd_recheck.png").write_bytes((out / "mmd_recheck.png").read_bytes())
+    if not opt.tiny:
+        (REPO_ROOT / "docs" / "figures" / "mmd_recheck.png").write_bytes((out / "mmd_recheck.png").read_bytes())
 
 
 def style(ax):
