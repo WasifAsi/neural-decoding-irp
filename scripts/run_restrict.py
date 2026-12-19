@@ -1,0 +1,298 @@
+"""restrict.py (plan 15, RQ3): selective penalty vs controls for the means adapter, development sessions.
+Rule: research log 2026-12-20, "restrict.py: rule" (+ descriptive additions), written before running.
+Chewie source + the 5 development sessions; final sessions and Mihili are never read.
+
+    python scripts/run_restrict.py --workers N
+
+One worker per session (1 BLAS thread); each session's grid of fits saved to batches/<session>.csv as soon as it
+finishes and skipped on a re-run. Outputs in results/restrict/: batches/, fits.csv, tuning.csv, outcomes.csv,
+criterion.csv, by_layout.csv, summary.txt, config.json, memory.json, restrict.png (copied to docs/figures/).
+"""
+import argparse
+import json
+import multiprocessing as mp
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).parent))
+import run_mmd_recheck as rc  # noqa: E402  (memory helpers)
+
+from irp import adapters as ad, calib, model, restrict as rs, score, sessions  # noqa: E402
+from irp.model import N_LAGS  # noqa: E402
+from irp.paths import REPO_ROOT, load_paths  # noqa: E402
+from irp.trajectories import chronological_halves  # noqa: E402
+
+MONKEY = "Chewie"
+DEVELOPMENT = sessions.development(MONKEY)
+D = ad.D_ADAPT
+TAU, LAM0, VS_RULE = 0.0153, 0.0018, 0.2249
+G_HAT = dict(R=0.030, supp=0.145, sens=0.918)              # median largest eigenvalues (timing test, in the rule)
+C_GRID = np.arange(-2, 3.51, 0.5)                          # 12 exponents
+GRIDS = dict(lam=LAM0 * 10.0 ** np.arange(0, 6.01, 0.5),
+             rho=np.r_[0, 10.0 ** np.arange(-2.75, 0.01, 0.25)],
+             **{k: np.r_[0, LAM0 / g * 10.0 ** C_GRID] for k, g in G_HAT.items()})
+METHODS = ("none", "A0", "lam", "rho", "R", "supp", "sens")
+NAMES = dict(none="none", A0="A0", lam="fixed λ0", rho="shrinkage ρA0", R="selective A_γ", supp="support-only",
+             sens="sensitivity-only")
+LAYOUTS = ("adjacent2", "opposite2", "adjacent4", "spread4")
+DROP = "Chewie_20160930_001"
+N_BOOT, BOOT_SEED = 10_000, 2026
+TEXT, MUTED, GRID = "#1f1f1f", "#6b6b6b", "#e6e6e6"
+COL = dict(none=MUTED, A0="#1f1f1f", lam="#8c6d31", rho="#257de0", R="#2a9d6f", supp="#8a5cd6", sens="#f47230")
+
+
+def session_job(name):
+    paths = load_paths()
+    chosen = json.loads((paths["results_root"] / "model" / "chosen.json").read_text(encoding="utf-8"))
+    s0 = model.load(sessions.source(MONKEY), paths)
+    dec = model.Decoder(chosen["standardise"], chosen["n_pca"], chosen["alpha"]).fit_session(s0)
+    src = dict(X=dec.session_X(s0), direction=s0.direction, n_hist=s0.n_hist)
+    Zs = ad._scores(dec, ad._sqrt_kept(dec, src["X"]))[..., :D]
+    Wl = score.lag_weights(dec, D)
+    V_S = float((s0.V ** 2).sum(-1).mean())
+    s = model.load(name, paths)
+    X = dec.session_X(s)
+    test = chronological_halves(len(s.direction))[1]
+    Vt, dt = s.V[test], s.direction[test]
+    none_t = dec.predict(X, s.n_hist)[test]
+    Zl = model.lagged(ad._scores(dec, ad._sqrt_kept(dec, X))[..., :D], s.n_hist, N_LAGS)[test]
+    Zl_flat = Zl.reshape(-1, Zl.shape[-1])
+    subsets = calib.load_subsets(paths["results_root"] / "calib_subsets")
+    subsets = subsets[(subsets.session == name) & (subsets.n_dirs < 8)]
+    rows = []
+    for row in subsets.itertuples():
+        m = ad.make("means", dec).fit_trials(X, s.direction, s.n_hist, src, row.trial_pos)
+        assert abs(m.lambda0_ - LAM0) < 5e-5
+        om, cal = list(row.omitted), list(row.calibrated)
+        Q = score.lagged_moment(Zs[np.isin(src["direction"], om)], src["n_hist"], N_LAGS)
+        U, h = score.support_weights(m.m_hat_, m.n_, TAU)
+        G = dict(R=rs.quad_r(Wl, U, h, Q, V_S), supp=rs.quad_support(U, h), sens=rs.quad_r(Wl, np.eye(D), np.ones(D), Q, V_S))
+        A0 = rs.fit_penalized(m.m_hat_, m.m_src_, m.lambda0_)
+        meta = dict(session=name, cell=row.cell, arrangement=row.arrangement, n_dirs=row.n_dirs, r=row.r,
+                    rotation=row.rotation, seed=row.seed)
+
+        configs = [("none", 0, 0.0, None), ("A0", 0, 1.0, A0)]
+        configs += [("lam", i, v, rs.fit_penalized(m.m_hat_, m.m_src_, v)) for i, v in enumerate(GRIDS["lam"])]
+        configs += [("rho", i, v, v * A0) for i, v in enumerate(GRIDS["rho"])]
+        configs += [(k, i, v, rs.fit_penalized(m.m_hat_, m.m_src_, m.lambda0_, G[k], v))
+                    for k in G_HAT for i, v in enumerate(GRIDS[k])]
+        for method, idx, value, A in configs:
+            pred = none_t if A is None else none_t + rs.prediction_change(A, Wl, Zl_flat).reshape(none_t.shape)
+            rows.append(dict(meta, method=method, idx=idx, value=value,
+                             E_O=rs.direction_rmse(Vt, pred, dt, om, dec.vel_sd_),
+                             E_C=rs.direction_rmse(Vt, pred, dt, cal, dec.vel_sd_),
+                             R=np.nan if A is None else float(rs.vec(A) @ G["R"] @ rs.vec(A))))
+    return name, pd.DataFrame(rows), V_S, os.getpid(), rc.peak_mb(), rc.blas_threads()
+
+
+def loso(fits, sess):
+    """Per held-out session and method: grid index with the lowest mean E_O on the other sessions; tuned rows."""
+    f = fits[fits.session.isin(sess)]
+    means = f.groupby(["method", "session", "idx"]).E_O.mean().reset_index()
+    tuned, choices = [], []
+    for s in sess:
+        for m in METHODS:
+            t = means[(means.method == m) & (means.session != s)].groupby("idx").E_O.mean()
+            i = int(t.idxmin())
+            choices.append(dict(held_out=s, method=m, idx=i, value=float(GRIDS[m][i]) if m in GRIDS else np.nan,
+                                n_grid=len(GRIDS[m]) if m in GRIDS else 1))
+            tuned.append(f[(f.session == s) & (f.method == m) & (f.idx == i)])
+    return pd.concat(tuned, ignore_index=True), pd.DataFrame(choices)
+
+
+def boot_ci(x, seed=BOOT_SEED, n=N_BOOT):
+    x = np.asarray(x, float)
+    rng = np.random.default_rng(seed)
+    b = x[rng.integers(0, len(x), (n, len(x)))].mean(1)
+    return float(x.mean()), *np.percentile(b, [2.5, 97.5])
+
+
+def analyse(fits, sess, label):
+    tuned, choices = loso(fits, sess)
+    wide = tuned.pivot_table(index=["session", "cell"], columns="method", values=["E_O", "E_C"])
+    per = wide.groupby("session").mean()
+    rows = []
+    for m in METHODS:
+        if m == "R":
+            continue
+        d = per[("E_O", m)] - per[("E_O", "R")]
+        mean, lo, hi = boot_ci(d)
+        rows.append(dict(sessions=label, comparison=f"{NAMES[m]} − selective", mean=mean, ci_lo=lo, ci_hi=hi,
+                         **{s.split("_")[1]: v for s, v in d.items()}))
+    delta = per[("E_O", "R")] - per[("E_O", "rho")]
+    mean, lo, hi = boot_ci(delta)
+    ec_ratio = per[("E_C", "R")].mean() / per[("E_C", "rho")].mean()
+    crit = dict(sessions=label, delta_mean=mean, ci_lo=lo, ci_hi=hi, ec_ratio=ec_ratio,
+                part1=bool(mean < 0 and hi < 0), part2=bool(ec_ratio <= 1.05))
+    crit["PASS"] = crit["part1"] and crit["part2"]
+    out = pd.DataFrame([dict(sessions=label, method=m, E_O=per[("E_O", m)].mean(), E_C=per[("E_C", m)].mean(),
+                             deterioration=float((wide[("E_O", m)] > wide[("E_O", "none")]).mean()))
+                        for m in METHODS])
+    lay = tuned.groupby(["method", "arrangement"])[["E_O", "E_C"]].mean().reset_index().assign(split="layout", sessions=label)
+    byr = tuned.groupby(["method", "r"])[["E_O", "E_C"]].mean().reset_index().assign(split="r", sessions=label)
+    choices["sessions"] = label
+    flags = choices.groupby("method").idx.agg(lambda x: int(x.max() - x.min())).rename("spread").reset_index()
+    flags["flag_gt1"] = flags.spread > 1
+    choices = choices.merge(flags, on="method")
+    choices["at_edge"] = [(m in GRIDS) and (i in (0, n - 1)) for m, i, n in zip(choices.method, choices.idx, choices.n_grid)]
+    return dict(crit=crit, controls=pd.DataFrame(rows), outcomes=out, layout=pd.concat([lay, byr]), choices=choices,
+                per=per, tuned=tuned)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--workers", type=int, default=1)
+    opt = ap.parse_args()
+    paths = load_paths()
+    out = paths["results_root"] / "restrict"
+    (out / "batches").mkdir(parents=True, exist_ok=True)
+    for v in rc.THREAD_VARS:
+        os.environ[v] = "1"
+    todo = [n for n in DEVELOPMENT if not (out / "batches" / f"{n}.csv").exists()]
+    memory, t0 = {}, time.time()
+    if todo:
+        with mp.get_context("spawn").Pool(min(opt.workers, len(todo))) as pool:
+            for name, df, V_S, pid, mem, thr in pool.imap_unordered(session_job, todo):
+                assert abs(V_S - VS_RULE) < 5e-5
+                tmp = out / "batches" / f"{name}.csv.tmp"
+                df.to_csv(tmp, index=False)
+                tmp.replace(out / "batches" / f"{name}.csv")
+                memory[pid] = dict(mem, blas_threads=thr)
+                print(f"{name}: {df.cell.nunique()} fits × {len(df) // df.cell.nunique()} configs saved, "
+                      f"{time.time() - t0:.0f} s", flush=True)
+        (out / "memory.json").write_text(json.dumps(dict(workers=min(opt.workers, len(todo)), seconds=round(time.time() - t0, 1),
+                                                         main_peak=rc.peak_mb(), per_worker={str(k): v for k, v in memory.items()}),
+                                                    indent=2), encoding="utf-8")
+    fits = pd.concat([pd.read_csv(out / "batches" / f"{n}.csv") for n in DEVELOPMENT], ignore_index=True)
+    fits.to_csv(out / "fits.csv", index=False)
+    res = {lab: analyse(fits, ss, lab) for lab, ss in
+           (("all 5 sessions", DEVELOPMENT), ("without 09-30", [s for s in DEVELOPMENT if s != DROP]))}
+    crit = pd.DataFrame([r["crit"] for r in res.values()])
+    crit.to_csv(out / "criterion.csv", index=False)
+    pd.concat([r["controls"] for r in res.values()]).to_csv(out / "controls.csv", index=False)
+    pd.concat([r["outcomes"] for r in res.values()]).to_csv(out / "outcomes.csv", index=False)
+    pd.concat([r["layout"] for r in res.values()]).to_csv(out / "by_layout.csv", index=False)
+    pd.concat([r["choices"] for r in res.values()]).to_csv(out / "tuning.csv", index=False)
+
+    pd.set_option("display.width", 230)
+    lines = ["restrict.py (RQ3 pilot): selective penalty vs controls, means adapter, development sessions "
+             "(rule: research log 2026-12-20).", f"Fits: {fits.cell.nunique() * 0 + len(fits[fits.method == 'none'])} "
+             "(2- and 4-direction); E = RMSE / source velocity SD, directions weighted equally; tuning = leave-one-session-out.", ""]
+    for lab, r in res.items():
+        c = r["crit"]
+        ch = r["choices"]
+        lines += [f"=== {lab} ===",
+                  "Mean over held-out sessions:", r["outcomes"].drop(columns="sessions").round(4).to_string(index=False), "",
+                  "Per held-out session E_O:", r["per"]["E_O"][list(METHODS)].round(4).to_string(), "",
+                  f"Criterion: Δ = E_O(selective) − E_O(shrinkage) = {c['delta_mean']:+.4f} [{c['ci_lo']:+.4f}, {c['ci_hi']:+.4f}] "
+                  f"(part 1 {'met' if c['part1'] else 'NOT met'}); E_C ratio selective / shrinkage = {c['ec_ratio']:.3f} "
+                  f"(part 2 {'met' if c['part2'] else 'NOT met'}) -> {'PASS' if c['PASS'] else 'FAIL'}",
+                  "Controls minus selective (E_O; < 0 = control better):",
+                  r["controls"].drop(columns="sessions").round(4).to_string(index=False), "",
+                  "Tuned grid index per held-out session (value in brackets; spread = max − min index):",
+                  ch.pivot_table(index="method", columns="held_out", values="idx").to_string(),
+                  ch.drop_duplicates("method")[["method", "spread", "flag_gt1"]].to_string(index=False),
+                  "At a grid edge: " + (", ".join(f"{m} ({s.split('_')[1]})" for m, s in
+                                                  zip(ch[ch.at_edge].method, ch[ch.at_edge].held_out)) or "none"), "",
+                  "By layout (E_O / E_C):",
+                  r["layout"][r["layout"].split == "layout"].pivot_table(index="arrangement", columns="method",
+                                                                       values="E_O")[list(METHODS)].loc[list(LAYOUTS)].round(4).to_string(),
+                  r["layout"][r["layout"].split == "layout"].pivot_table(index="arrangement", columns="method",
+                                                                       values="E_C")[list(METHODS)].loc[list(LAYOUTS)].round(4).to_string(),
+                  "By r (E_O):", r["layout"][r["layout"].split == "r"].pivot_table(index="r", columns="method",
+                                                                                  values="E_O")[list(METHODS)].round(4).to_string(), ""]
+    lines += [f"VERDICT (primary, all 5 sessions): {'PASS' if res['all 5 sessions']['crit']['PASS'] else 'FAIL'}; "
+              f"without 09-30: {'PASS' if res['without 09-30']['crit']['PASS'] else 'FAIL'}"]
+    text = "\n".join(lines)
+    print(text)
+    (out / "summary.txt").write_text(text + "\n", encoding="utf-8")
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=REPO_ROOT).stdout.strip()
+    (out / "config.json").write_text(json.dumps(dict(code_commit=commit, tau=TAU, lambda0=LAM0, g_hat=G_HAT,
+                                                     grids={k: list(map(float, v)) for k, v in GRIDS.items()},
+                                                     n_boot=N_BOOT, boot_seed=BOOT_SEED,
+                                                     criterion=crit.to_dict(orient="records")), indent=2, default=str),
+                                     encoding="utf-8")
+    figure(res, out / "restrict.png")
+    (REPO_ROOT / "docs" / "figures" / "restrict.png").write_bytes((out / "restrict.png").read_bytes())
+
+
+def style(ax):
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.tick_params(colors=MUTED)
+    ax.grid(color=GRID, lw=0.8, zorder=0)
+    ax.set_axisbelow(True)
+
+
+def figure(res, path):
+    r = res["all 5 sessions"]
+    fig, axes = plt.subplots(1, 4, figsize=(20, 4.6))
+    labels = [f"{s.split('_')[1][4:6]}-{s.split('_')[1][6:]}" for s in DEVELOPMENT]
+    ax = axes[0]
+    per = r["per"]["E_O"].loc[DEVELOPMENT]
+    for j, m in enumerate(METHODS):
+        ax.plot(range(5), per[m], marker="o", ms=4, lw=2 if m in ("R", "rho") else 1, color=COL[m], label=NAMES[m])
+    ax.set_xticks(range(5), labels)
+    ax.set_ylabel("E_O (omitted RMSE / vel SD), LOSO-tuned", color=TEXT)
+    ax.set_title("A  omitted-direction error per held-out session", fontsize=9, loc="left", color=TEXT)
+    ax.legend(frameon=False, fontsize=7)
+    style(ax)
+
+    ax = axes[1]
+    comps = [("rho", "shrinkage")] + [(m, NAMES[m]) for m in ("supp", "sens", "lam", "A0", "none")]
+    for i, lab in enumerate(("all 5 sessions", "without 09-30")):
+        c = res[lab]
+        for j, (m, nm) in enumerate(comps):
+            if m == "rho":
+                mean, lo, hi = -c["crit"]["delta_mean"], -c["crit"]["ci_hi"], -c["crit"]["ci_lo"]
+            else:
+                row = c["controls"][c["controls"].comparison == f"{NAMES[m]} − selective"].iloc[0]
+                mean, lo, hi = row["mean"], row.ci_lo, row.ci_hi
+            ax.errorbar(j + (i - 0.5) * 0.3, mean, yerr=[[mean - lo], [hi - mean]], fmt="os"[i], color=COL[m], capsize=3,
+                        label=lab if j == 0 else None, mfc="white" if i else COL[m])
+    ax.axhline(0, color=MUTED, lw=0.8)
+    ax.set_xticks(range(len(comps)), [nm for _, nm in comps], fontsize=7, rotation=20)
+    ax.set_ylabel("E_O(control) − E_O(selective)  (> 0: selective better)", color=TEXT)
+    ax.set_title("B  session-bootstrap 95% CI (filled: 5 sessions; open: without 09-30)", fontsize=9, loc="left", color=TEXT)
+    ax.legend(frameon=False, fontsize=7)
+    style(ax)
+
+    ax = axes[2]
+    lay = r["layout"][r["layout"].split == "layout"]
+    x = np.arange(len(LAYOUTS))
+    for j, m in enumerate(METHODS):
+        v = lay[lay.method == m].set_index("arrangement").loc[list(LAYOUTS), "E_O"]
+        ax.bar(x + (j - 3) * 0.12, v, 0.12, color=COL[m], label=NAMES[m])
+    ax.set_xticks(x, LAYOUTS)
+    lo = lay.E_O.min()
+    ax.set_ylim(lo * 0.9, lay.E_O.max() * 1.03)
+    ax.set_ylabel("E_O, mean over held-out sessions", color=TEXT)
+    ax.set_title("C  omitted error by calibration layout", fontsize=9, loc="left", color=TEXT)
+    style(ax)
+
+    ax = axes[3]
+    o = r["outcomes"].set_index("method")
+    for m in METHODS:
+        ax.scatter(o.E_C[m], o.E_O[m], color=COL[m], s=40, zorder=3)
+        ax.annotate(NAMES[m], (o.E_C[m], o.E_O[m]), fontsize=7, color=COL[m], xytext=(4, 3), textcoords="offset points")
+    ax.set_xlabel("E_C (represented)", color=TEXT)
+    ax.set_ylabel("E_O (omitted)", color=TEXT)
+    ax.set_title("D  trade-off, mean over held-out sessions", fontsize=9, loc="left", color=TEXT)
+    style(ax)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    main()
