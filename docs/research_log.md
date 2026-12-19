@@ -645,3 +645,25 @@ Template:
 **Open questions:**
 - Final title (working vs alternative) to agree with the mentor.
 - Older docs (`docs/explained/01`, `03`, `plan_update_2026-12-15.md`, earlier log entries) still say "supervisor"; left as historical record.
+
+## 2026-12-19 — ΔPD audit: decision rule (written before computing)
+**Step:** new build order step 1 (`feat/pd-shift-audit`), rule only
+**What I did:** Wrote down the decision rule for the audit of the mean signed ΔPD = +6.8° (entry "Tuning drift": Chewie, 5 development sessions vs source, well-tuned pairs R² ≥ 0.10 in both sessions, 134 pairs). Committed before any new number is computed.
+**Why:** +6.8° has already been seen, so this is a **retrospective check**, not a blind test. Fixing the rule first stops it from being bent to fit the result.
+**Data:** Chewie source 2016-09-27 + the 5 development sessions only (`irp.sessions`); no final or Mihili session is read.
+**Rule (no changes after seeing results).** Verdicts:
+- **"Shared rotation (real)"** if all of: (S1) the pooled mean signed ΔPD 95% CI excludes 0; (S2) at least 4 of 5 sessions have a mean signed ΔPD of the same sign as the pooled mean; (S3) the within-day controls (step 3) have CIs that include 0; (S4) reach angles (step 4) do **not** rotate by a similar amount.
+- **"Behavioural"** if reach angles rotate in the same direction as ΔPD by a similar amount.
+- **"Not different from noise"** if the pooled CI includes 0, **or** the within-day controls show a similar shift.
+- Order: "Behavioural" is checked first, then "Not different from noise", then "Shared rotation (real)". If none applies (e.g. CI excludes 0 but only 3 of 5 signs agree), the verdict is **"Inconclusive"**, and the failed criteria are named.
+**Operational definitions (fixed now, needed to apply the words above):**
+- Angles: ΔPD = PD(dev) − PD(source), wrapped to [−180°, 180°), positive = counter-clockwise in the target frame (`irp.tuning.pd_difference`).
+- Per-session CI: percentile bootstrap, resample electrodes within the session, B = 10,000, seed 0.
+- Pooled estimate = **mean of the 5 session means** (the session is the unit); the electrode-pooled mean is reported too. Pooled CI: two-stage bootstrap (resample sessions with replacement, then electrodes within each drawn session), B = 10,000, seed 0.
+- "Similar amount / similar shift": same sign as the pooled ΔPD **and** magnitude ≥ 50% of |pooled ΔPD|.
+- Within-day controls (S3): each of the 6 days (source + 5 development), two splits: chronological halves (`irp.trajectories.chronological_halves`) and one random direction-balanced split (`split_half_indices`, seed 0); PDs fitted with `irp.tuning.fit_cosine` on `movement_rates`; electrodes with R² ≥ 0.10 in both halves; ΔPD = second − first half. For each split type, a pooled CI over the 6 days (same two-stage bootstrap). S3 passes if both pooled CIs include 0. Within-day "similar shift" = either split type's pooled mean meets the "similar" definition. Per-day CIs are reported, not used in the verdict.
+- Reach angle (step 4): cursor displacement from movement onset to onset + 500 ms (end of the movement window, `MOVE_MS`), mapped into the target frame with the **source day's** 2×2 frame map (`irp.data.fit_frame_map` on the source day's trials), so a rotation across days is not absorbed. Per session and direction: circular mean angle; change = dev − source per direction; per-session reach rotation = mean of the 8 per-direction changes. Pooled reach rotation = mean of the 5 session values. S4 fails (and "Behavioural" applies) if the pooled reach rotation is "similar" to the pooled ΔPD.
+- Robustness (step 5, reported, does not change the verdict): (a) fixed channel set = electrodes with source R² ≥ 0.10, no condition on the development day; (b) R² ≥ 0.20 in both; (c) weighted by tuning depth, weight = √(depth_source · depth_dev).
+**Evidence:** this entry's commit (before the audit code)
+**Thesis section affected:** Results (tuning drift), Methods (statistics)
+**Open questions:** —
