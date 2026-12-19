@@ -11,9 +11,9 @@ check fails.
     3 pipeline      direction means + chronological halves; tuning fits; ΔPD 09-28 = pd_change.csv
     4 calib         frozen subsets.csv SHA-256 = 704f9e79...; a few 09-28 subsets (metadata only)
     5 simulation    one tiny irp.simulate fit
-    6 skeleton      PCA(10) + ridge, source -> 09-28 test half, then ridge refit on one frozen
+    6 skeleton      irp.model.Decoder (PCA 10 + ridge), source -> 09-28 test half, then readout refit on one frozen
                     subset (4 directions x 4 trials). NOT A RESULT: numbers are not interpreted;
-                    it only proves the end-to-end path runs before model.py is built.
+                    it only proves the end-to-end path (loader -> irp.model -> frozen subsets) runs.
 """
 import importlib.metadata as md
 import platform
@@ -24,9 +24,9 @@ import time
 import numpy as np
 import pandas as pd
 
-from irp import calib, data, sessions, simulate, tuning
+from irp import calib, data, model, sessions, simulate, tuning
 from irp.paths import load_paths
-from irp.trajectories import chronological_halves, direction_means, window_rates
+from irp.trajectories import chronological_halves, direction_means
 
 SOURCE = sessions.source("Chewie")
 DEV = "Chewie_20160928_001"
@@ -118,50 +118,33 @@ def check_simulation():
     return bool(ok), f"tuned_system d=8, spread4 r=2: Δ²_O {out['delta2']:.3g}, score {out['R']:.3g}"
 
 
-def _features(session):
-    """(n * W, C) sqrt counts per window bin and (n * W, 2) velocity, trial-major."""
-    R = window_rates(session)
-    return R.reshape(-1, R.shape[-1]), session.V.reshape(-1, 2)
-
-
-def _rows(trials, W=20):
-    return (np.asarray(trials)[:, None] * W + np.arange(W)).ravel()
-
-
 def check_skeleton():
-    from sklearn.decomposition import PCA
-    from sklearn.linear_model import Ridge
-    from sklearn.preprocessing import StandardScaler
-
+    """irp.model.Decoder (PCA 10, ridge α = 1; fixed, not the chosen settings) fitted on the source day,
+    applied to the 09-28 test half; then only the ridge readout is refitted on one frozen subset."""
     s0, s1 = _session(SOURCE), _session(DEV)
-    X0, V0 = _features(s0)
-    X1, V1 = _features(s1)
-    keep = X0.std(0) > 0
-    scaler = StandardScaler().fit(X0[:, keep])
-    pca = PCA(10, random_state=0).fit(scaler.transform(X0[:, keep]))
-    Z0, Z1 = pca.transform(scaler.transform(X0[:, keep])), pca.transform(scaler.transform(X1[:, keep]))
-    src = Ridge(alpha=1.0).fit(Z0, V0)
-    vel_sd = V0.std(0).mean()
+    dec = model.Decoder("zscore", 10, 1.0).fit_session(s0)
+    h0 = chronological_halves(len(s0.direction))
+    within = model.Decoder("zscore", 10, 1.0).fit(s0.X[h0[0]], s0.V[h0[0]], s0.n_hist)
+    r2_within = model.r2(s0.V[h0[1]], within.predict(s0.X[h0[1]]))
 
     sub = calib.load_subsets(load_paths()["results_root"] / "calib_subsets")
     sub = sub[(sub.session == DEV) & (sub.cell == "4x4") & (sub.arrangement == "spread4")
               & (sub.rotation == 0) & (sub.seed == 0)].iloc[0]
     test = chronological_halves(len(s1.direction))[1]
     test_omit = test[np.isin(s1.direction[test], sub.omitted)]
-    refit = Ridge(alpha=1.0).fit(Z1[_rows(sub.trial_pos)], V1[_rows(sub.trial_pos)])
-
-    def nrmse(model, trials):
-        r = _rows(trials)
-        return float(np.sqrt(((model.predict(Z1[r]) - V1[r]) ** 2).mean()) / vel_sd)
-
-    within = Ridge(alpha=1.0).fit(Z0[_rows(chronological_halves(len(s0.direction))[0])],
-                                  V0[_rows(chronological_halves(len(s0.direction))[0])])
-    r2_within = within.score(Z0[_rows(chronological_halves(len(s0.direction))[1])],
-                             V0[_rows(chronological_halves(len(s0.direction))[1])])
-    a, b = nrmse(src, test_omit), nrmse(refit, test_omit)
-    ok = all(np.isfinite([a, b, r2_within, nrmse(src, test)]))
-    return ok, (f"NOT A RESULT — source within-day R² {r2_within:.2f}; 09-28 test nRMSE {nrmse(src, test):.2f}; "
-                f"omitted {sub.omitted}: no-adapt {a:.2f} -> refit on {len(sub.trial_pos)} trials {b:.2f} "
+    F1 = dec.features_session(s1)                                        # frozen source features
+    Fs = F1[sub.trial_pos].reshape(-1, F1.shape[-1])
+    Vs = s1.V[sub.trial_pos].reshape(-1, 2)
+    fm, vm = Fs.mean(0), Vs.mean(0)
+    coef = np.linalg.solve((Fs - fm).T @ (Fs - fm) + np.eye(Fs.shape[1]), (Fs - fm).T @ (Vs - vm))
+    refit = F1 @ coef + (vm - fm @ coef)
+    no_adapt = dec.predict_session(s1)
+    a = model.nrmse(s1.V[test_omit], no_adapt[test_omit], dec.vel_sd_)
+    b = model.nrmse(s1.V[test_omit], refit[test_omit], dec.vel_sd_)
+    full = model.nrmse(s1.V[test], no_adapt[test], dec.vel_sd_)
+    ok = all(np.isfinite([a, b, r2_within, full]))
+    return ok, (f"NOT A RESULT — irp.model; source within-day R² {r2_within:.2f}; 09-28 test nRMSE {full:.2f}; "
+                f"omitted {sub.omitted}: no-adapt {a:.2f} -> readout refit on {len(sub.trial_pos)} trials {b:.2f} "
                 f"(change {b - a:+.2f})")
 
 
