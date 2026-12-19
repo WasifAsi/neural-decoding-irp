@@ -1190,3 +1190,32 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 **Open questions:**
 - The means adapter is the most harmful adapter on omitted directions (89%); the score flags it well, which is the RQ3 starting point (`restrict.py`).
 - mmd scores look usable on real data despite failing in simulation: worth a pre-registered test later, or leave as descriptive?
+
+## 2026-12-20 — drift.py (plan 16, incl. analysis C): rule (written before computing)
+**Step:** plan 16 (`feat/drift`). `feat/score-real` merged into `main` (4ec1f0c).
+**Data:** Chewie source 2016-09-27 + the 5 development sessions; final sessions and Mihili are never read. Channel space = sqrt counts of the frozen decoder's **53 kept channels**.
+
+**a) Drift.** Per session, M = trial-averaged sqrt counts per **direction × movement-period bin** (`is_movement`: onset → +500 ms, 10 bins) → (8, 10, 53). **Δ = M_dev − M_src.** Parts as in the drift-models step: **shared offset** = mean of Δ over the 8 directions (per bin, the same for every direction); **direction-dependent** = Δ − shared. Shares use the uncentred energy ‖·‖²_F over the 80 direction × bin points.
+
+**b) Potent / null subspace (lags handled exactly).** The frozen decoder (center, PCA 40, lags 0–3, ridge 100) predicts ŷ_t = Σ_{l=0..3} G_l (x_{t−l} − μ) + b with **G_l = W_lᵀ C** (2 × 53), C = PCA components (40 × 53, scale 1 for "center"), W_l = lag-l block (40 × 2) of the ridge coefficients. A change Δ added to the activity changes the prediction at bin t by Σ_l G_l Δ_{t−l}.
+- **Potent subspace** = row space of the stacked read-outs [G_0; G_1; G_2; G_3] (8 × 53): **dimension p = 8** (checked on the frozen decoder; only the decoder is read). **Null** = its orthogonal complement (45 dimensions). A pattern is null only if **no lag** can read it, so for **any** trajectory the potent part reproduces the decoder's prediction change exactly and the null part changes no prediction at any bin. Code: `irp.drift.lag_readouts`, `potent_basis`, `project`.
+- **Test** (`tests/test_drift.py`, passes): random changes on every bin and trial of a synthetic day; decoder predictions with S + P_pot Δ equal those with S + Δ, and with S + P_null Δ equal those with S (atol 1e-9).
+- Descriptive extra: the 2-dimensional **lag-summed** read-out span(Σ_l G_lᵀ), exact for changes that are constant over 4 consecutive bins (e.g. a slow offset).
+
+**c) Potent share and chance levels.** Potent share = ‖P_pot Δ‖²_F / ‖Δ‖²_F.
+- (i) **Uniform** chance: 1,000 random 8-dimensional subspaces, Haar-uniform in the 53-dim channel space (Gaussian 53 × 8, QR).
+- (ii) **PRIMARY, covariance-matched** chance (alignment-index style, Elsayed et al. 2016): 1,000 random 8-dim subspaces spanned by columns U Λ^½ g, g ~ N(0, I), orthonormalised by QR, where U Λ Uᵀ = covariance of the **source day's single-trial movement-period bins** (all trials and directions, 53 channels, centred). Seed 2026, the same draws for every session and part.
+- **Noise floor:** the same share for within-day split-half differences on the source day: M_src(A) − M_src(B), direction-balanced random halves (`trajectories.split_half_indices`), 20 splits (seeds 0–19), mean share reported (also ‖·‖_F of the floor vs ‖Δ‖_F).
+
+**d) Verdict (primary chance, total Δ, no rule change after seeing results):** "**drift avoids the read-out**" if the potent share is below the 2.5th percentile of the covariance-matched chance in **≥ 4 of 5** sessions; "**drift is concentrated in the read-out**" if above the 97.5th percentile in ≥ 4 of 5; otherwise "**no preference**". The shared-offset and direction-dependent parts get the same comparison, **descriptive** only; uniform chance and the lag-summed read-out also descriptive.
+
+**e) Principal angles (descriptive).** Source subspace = the decoder's top-16 and top-40 PCs; each development day: PCA (center) of its own sqrt counts over all 20 window bins, top-16 / top-40. Angles via `scipy.linalg.subspace_angles` (degrees); summary = mean and largest angle. Against within-day split-half angles: per day (source and each development day) PCA on each half of a direction-balanced random split (20 splits, seeds 0–19), mean over splits.
+
+**f) Link to harm (descriptive, n = 5 sessions):** per session, potent share vs (1) the frozen decoder's test-half R² without adaptation (`results/adapters_fa/test_summary.csv`, adapter none) and (2) the mean harm of the means adapter over its 264 fits (`results/score_real/fits.csv`). Spearman ρ reported, no test.
+
+**g) Within-day reversion (descriptive):** with the within-day step's blocks (4 contiguous blocks, `within_day.blocks`) and direction-balanced movement-bin offsets (`within_day.balanced_mean`), earlier = m_b1 − m_src, change = m_b4 − m_b2 (the control without a shared block). Reversion fraction in subspace X = −⟨P_X change, P_X earlier⟩ / ‖P_X earlier‖² (1 = full return to the source), for X = potent and null, per session; also the potent share of the change.
+
+**Run time / memory:** one pass over 6 sessions, 1,000 random subspaces × 3 parts × 5 sessions; expected < 2 min, one process (< 1 GB). Outputs: `results/drift/` (shares.csv, chance.csv, angles.csv, link.csv, reversion.csv, summary.txt, config.json), figure `docs/figures/drift.png`.
+**Evidence:** this entry's commit (rule + `src/irp/drift.py` + `tests/test_drift.py`), before any drift is computed
+**Thesis section affected:** Results (analysis C: potent/null drift; drift description), Discussion
+**Open questions:** —
