@@ -844,3 +844,23 @@ Template:
 **Open questions:**
 - The source within-day CV (5 folds, 80% training) and the development test halves differ in trial count; the CV value is a reference, not a matched comparison.
 - The 1-SE choice (k = 40) sits only just inside the band (0.715 vs threshold 0.715).
+
+## 2026-12-19 — adapters.py part 1: design rule (written before fitting)
+**Step:** plan 13 part 1 (`feat/adapters`), rule only
+**Data:** Chewie source + the 5 development sessions; frozen 8-direction calibration subsets (cell 1x8 … 6x8, seeds 0–2) from `results/calib_subsets/` (SHA-256 704f9e79…). The 2- and 4-direction cells are **not** run in this step. No final or Mihili session is read.
+**Frozen decoder** (plan 12): center, k = 40, α = 100, 53 channels, lags 0–3. Patterns z = per-bin PCA scores.
+**Adapter space:** the top **16** PCA components (as the 16 × 16 adapter in `docs/maths_note.md` and Gate A); components 17–40 pass through unchanged. These 16 cover **59.5%** of the source variance (standardised window bins; all 40 cover 91.2%; checked on the frozen source PCA, above the 50% stop line).
+**Interface:** every adapter is fitted only on calibration trials (plus source-day statistics), never on test-half trials, and returns velocity predictions through the frozen decoder.
+**Adapters:**
+- **none**: the frozen decoder.
+- **offset** (added 2026-12-19, motivated by the drift-models result that 88–93% of drift is a per-electrode shared offset): per kept channel, in sqrt-count space, shift = mean over the calibration trials and window bins − the source mean over the **same directions** with equal weight per direction (composition-matched). The shift is subtracted from every bin (history bins included) before the frozen decoder.
+- **gain_offset** (added 2026-12-19, same motivation, mostly gain-like drift): per kept channel, the direction means (mean over trials and window bins) of the calibrated directions: calibration ≈ g · source + o, least squares over the calibrated directions (needs ≥ 2). Adapted activity = (x − o) / g. g is clipped to [0.25, 4]; a channel whose source direction means are flat (SD < 1e-6) gets g = 1 and the offset only.
+- **A0 (linear residual, MMD)**: z_16 ↦ (I + A) z_16 per bin, A = argmin D(A) + λ0 ‖A‖_F², where D = MMD² between the adapted calibration patterns (all window bins of the calibration trials) and source patterns with the **same direction mix**: per calibrated direction, 100 window-bin points drawn once (seed 0) from all source trials of that direction, equal weight per direction. Kernel: sum of Gaussian RBF kernels with bandwidths {0.5, 1, 2} × h, h = median pairwise distance of the source points (fixed per fit, computed on the source points only). Biased (V-statistic) MMD². Optimiser: L-BFGS-B from A = 0, analytic gradient (checked against finite differences in the tests), at most 200 iterations.
+- **λ0 grid:** {1e-5, 1e-4, 1e-3, 1e-2, 1e-1}. **Tuned on the development sessions with full 8-direction calibration only**: score = R² of the adapted decoder on the calibration-half trials **not used by that subset** (never the test half); chosen λ0 = highest mean score over 5 sessions × 3 seeds × r ∈ {1, 2, 4, 6}; then fixed for all later work.
+**Report:** per development session, r ∈ {1, 2, 4, 6} and seed: test-half (second chronological half) R² and RMSE / source velocity SD, full window and movement period, for none, offset, gain_offset and A0 (chosen λ0).
+**"Done when" (CLAUDE.md, plan 13), operational:** with full 8-direction coverage, an adapter "beats no adaptation" if its mean test-half R² over the 3 seeds is higher than none in at least 4 of 5 sessions, at every r. Reported per adapter.
+**Same-day control table:** per development session and direction, the calibration-half trials not used by any frozen subset (any arrangement, rotation, r or seed).
+**Deferred to part 2:** FA stabilisation (Degenhart 2020) and the MMD re-check of the B4 simulator.
+**Evidence:** this entry's commit (before `src/irp/adapters.py`)
+**Thesis section affected:** Methods (adapters), Results (full-coverage adaptation)
+**Open questions:** —
