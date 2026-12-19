@@ -1273,3 +1273,33 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 *Figure: A — noise-corrected potent share per session and part with trial-bootstrap 95% CI, against the covariance-matched 95% chance range (bars). B — corrected energy of the direction-dependent part [CI] vs its uncorrected energy.*
 **Thesis section affected:** Results (analysis C), Methods (noise correction, bootstrap)
 **Open questions:** does the direction-dependent drift's lean towards the read-out keep growing with days? Only testable on the final sessions (after FROZEN.md) or on Mihili.
+
+## 2026-12-20 — restrict.py (plan 15, RQ3): rule (written before running)
+**Step:** plan 15 (`feat/restrict`). `feat/drift-nc` merged into `main` (4c4d536). Chewie source + 5 development sessions; final and Mihili never read. Adapter: **means only** (the one R is validated for); MMD and FA are not penalised in this step. Follows Methodology v5 (eq:fitg; Table "Baselines and controls"; Table "Settings and tuning"; success criterion "Penalty (RQ3)").
+
+**a) Selective penalty.** A_γ = argmin_A [D(A) + λ0′ ‖A‖_F² + γ R(A)] (eq:fitg). D(A) = the means adapter's data term (mean over calibration direction × window-bin points, top 16 PCs, of ‖(I + A) m̂ − m_src‖²); λ0′ = the means adapter's ridge = **0.0018** (0.01 × mean source signal power; source day only, the same for every fit); R = the lagged real-data R of `score.harm_score_lagged` (τ = 0.0153, H_C from the measured calibration means, n = r·|C|, Q̃ from the omitted directions' source trials, V_S = 0.2249) — exactly as in score.py part 2.
+- **Solver (closed form):** every penalty is quadratic, P(A) = aᵀGa with a = vec(A) (column-major); R: G = Jᵀ(Q̃ ⊗ I₂)J/(V_S + ε), J = [H^½ ⊗ W_0; …; H^½ ⊗ W_3]. Then **(S ⊗ I + λ0′ I + γG) a = vec(C − S)**, S = m̂ᵀm̂/N, C = m_srcᵀm̂/N (256 × 256 linear system). Code: `irp.restrict.fit_penalized`, `quad_r`, `quad_support`.
+- **Tests** (`tests/test_restrict.py`, pass): the quadratic forms equal R (lagged) and ‖A H^½‖² (rel. 1e-10); **γ = 0 gives exactly A0** (= `simulate.fit_surrogate`, atol 1e-12); along a γ grid (0, 1e-6 … 1e2), **R(A_γ) never increases** and falls below 1% of R(A0); the fast prediction change Σ_l W_l A z_{t−l} equals the adapter's own prediction change (atol 1e-10).
+- 8-direction subsets: no omitted directions, so R is undefined and A_γ = A0 (v5); they are not part of RQ3.
+
+**b) Methods compared** (each a closed-form fit on the same calibration data):
+1. **none** (A = 0); 2. **A0** (means adapter, λ0′); 3. **fixed regularisation**: λ0 ∈ grid (γ = 0); 4. **uniform shrinkage** ρA0; 5. **selective** A_γ (penalty R); 6. **support-only**: penalty ‖A H_C^½‖_F² (H_C without W and Q_O); 7. **sensitivity-only**: penalty R with H_C = I (W and Q_O without H_C).
+
+**c) Grids (log, 13 values each, equal budget) and tuning.**
+- **Penalty grids** are scaled by each penalty's typical curvature so that all three cover the same range relative to the ridge: γ_P ∈ {0} ∪ {λ0′ / Ĝ_P × 10^c : c = −2, −1.5, …, 3.5}, with Ĝ_P = median largest eigenvalue of G_P measured in the timing test (calibration-side quantities only, no outcomes): **Ĝ_R = 0.030, Ĝ_support = 0.145, Ĝ_sensitivity = 0.918**. (Data-term curvature for reference: largest eigenvalue of S ≈ 2.5.)
+- **Fixed regularisation:** λ0 ∈ λ0′ × {10^0, 10^0.5, …, 10^6} (10^0 = A0).
+- **Shrinkage:** ρ ∈ {0} ∪ {10^−2.75, 10^−2.5, …, 10^0} (ρ = 1 = A0, ρ = 0 = none).
+- **Tuning = leave-one-session-out over the 5 development sessions**, the same for every method: for held-out session s, each method's grid value is the one with the lowest **mean E_O over all 2- and 4-direction fits of the other 4 sessions** (their test halves). That value is then applied to every fit of session s. **What each choice may see:** the other 4 sessions' calibration fits and test-half errors; of session s, only its own calibration trials (to fit A). Session s's test half is used only for its reported outcome, never for any choice. τ, λ0′ and the decoder are fixed (no tuning here).
+
+**d) Outcomes and pilot criterion.** Fits: the frozen 2- and 4-direction subsets of the 5 development sessions (adjacent2 480, opposite2 240, adjacent4 480, spread4 120 = 1,320 fits). On the test half (window bins), with the source velocity SD (`dec.vel_sd_`):
+- **E_O** = mean over the omitted directions (equal weight) of each direction's RMSE / vel_sd (v5: RMSE, directions weighted equally); **E_C** (represented, the plan's E_R) = the same over the calibrated directions. Predictions = frozen decoder + Σ_l W_l A z_{t−l} (exact).
+- **Per held-out session:** Δ_s = mean over its 264 fits of E_O(A_γ) − E_O(ρA0), each with its LOSO-tuned value.
+- **Pilot criterion (development data; the real test is on the final sessions after FROZEN.md):** PASS if (1) the mean of Δ_s over sessions < 0 **and** its session-level bootstrap 95% CI (10,000 resamples of the sessions with replacement, percentile, seed 2026) excludes 0, **and** (2) mean E_C(A_γ) ≤ 1.05 × mean E_C(ρA0) (means over sessions of per-session means).
+- **Do the single-ingredient controls do as well?** (descriptive): the same Δ and CI for support-only − A_γ, sensitivity-only − A_γ and fixed-λ0 − A_γ ("as well" = CI includes 0 or favours the control). Also reported: none, A0, every method's E_O and E_C per session, by arrangement and r, and deterioration frequency (E_O above none's).
+- **Sensitivity (pre-registered):** everything repeated **without 09-30**, i.e. LOSO over 4 sessions with 09-30 removed from tuning and evaluation, 4-session bootstrap. The 5-session result is the primary verdict; the two are reported together.
+- Tuned values are reported per held-out session; a value at the edge of its grid is flagged (grids are not extended after seeing results). With 5 (4) sessions the session bootstrap is coarse.
+
+**e) Run time / memory (timing test, 16 subsets of 09-28, no outcomes):** one closed-form solve 0.67 ms; per fit ≈ 13 × 5 grid fits + 1 + errors ≈ 0.1–0.2 s → 1,320 fits ≈ 3–4 min in one process; run with the memory-safe pattern (one worker per session, ≤ 5 workers within 70% of free RAM (5,665 MB now), 1 BLAS thread, one saved batch per session, skipped on re-run) ≈ 1 min; worker ≈ 300 MB. Outputs: `results/restrict/` (batches/, fits.csv, tuning.csv, outcomes.csv, criterion.csv, summary.txt, config.json, memory.json), figure `docs/figures/restrict.png`.
+**Evidence:** this entry's commit (rule + `src/irp/restrict.py` + tests), before any restricted fit is evaluated
+**Thesis section affected:** Methods (selective penalty, controls, tuning), Results (RQ3 pilot)
+**Open questions:** —
