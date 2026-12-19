@@ -741,3 +741,28 @@ Template:
 **Evidence:** this entry's commit (before the code)
 **Thesis section affected:** Results (drift size, behaviour), Methods (statistics)
 **Open questions:** —
+
+## 2026-12-19 — Drift size vs noise, behaviour and timing: results
+**Step:** extra analysis (`feat/drift-size`)
+**What I did:** Applied the rule committed in 82c6145 (entry above) with `src/irp/drift_size.py` (measures a–c, matched-count split noise floor, behaviour per trial, greedy caliper matching, window / peak-aligned rates, verdict helpers; 7 tests) and `scripts/run_drift_size.py`. Chewie source + 5 development sessions only; no final or Mihili session read. Run time 75 s.
+**Why:** Before modelling drift, check that day-to-day change is larger than within-day noise, is not explained by changed movements, and that the +7° rotation is not an artefact of the analysis window.
+**What I found:**
+- **Step 1: cross-day / within-day ratio** (median [2.5–97.5 % over 1,000 splits], k = 10, 10, 10, 10, 8 trials per direction per half), sessions 09-28 / 09-29 / 09-30 / 10-06 / 10-07:
+  - (a) population: 4.45 [3.87, 4.96], 6.78 [6.36, 7.24], 7.97 [7.29, 8.61], 5.64 [4.83, 6.47], 7.63 [7.13, 8.10].
+  - (b) per-electrode: 2.64 [2.30, 3.06], 2.92 [2.51, 3.41], 4.34 [3.84, 4.88], 2.66 [2.21, 3.32], 4.37 [3.88, 4.93].
+  - (c) |ΔPD|: 1.97 [1.27, 2.98], 1.78 [1.15, 2.68], 2.27 [1.40, 3.51], 3.08 [1.80, 5.06], 3.30 [2.25, 4.91].
+  - Signed ΔPD at matched counts (cross / within): +2.1 / −0.05, +5.6 / +0.05, +10.8 / −0.01, +12.0 / −0.02, +7.1 / +0.03°.
+- **Step 2: behaviour** (session medians, source → development days): reaction time 299 → 296–305 ms; duration 452 → 443–479 ms; peak speed 0.98 → 1.00–1.05 (+1 to +7 %); path deviation 0.050 → 0.051–0.063 (up to +27 %, on 09-30 and 10-07).
+- **Step 3: behaviour matching** (caliper 0.5 source-SD): 94–122 pairs per session, ≥ 9 per direction, km = 6, 6, 5, 5, 4. Balance (median over directions of |median difference| / source SD): before 0.21–0.47 (peak speed) and 0.14–0.44 (duration); after 0.04–0.10 and 0.06–0.10. Matched ratios stay well above 1 for (a) 3.44–5.66 and (b) 2.17–3.23. Matched excess as a fraction of unmatched excess (same km): (a) 98–101 %, (b) 97–104 %, (c) 68–104 %. Signed ΔPD on all matched pairs: +2.2, +4.6, +9.8, +9.1, +9.0°.
+- **Step 4: timing** (pooled signed ΔPD, mean of session means [two-stage 95 % CI]): main 0→+500 **+7.33 [+1.28, +13.29]**; −100→+400 +6.20 [+0.21, +11.40]; 0→+300 **+11.59 [+3.43, +20.43]**; +100→+600 +7.14 [+0.66, +14.49]; peak ± 250 ms +6.94 [+0.70, +12.57] (no trial dropped). Positive in every variant; no CI includes 0.
+- Growth with days (**exploratory**, 5 lags from one source day): Spearman ρ of excess vs days: (a) 0.7 (p = 0.19), (b) 0.9 (p = 0.037), |ΔPD| 0.9 (p = 0.037), signed ΔPD 0.7 (p = 0.19).
+**Decision (verdicts under the pre-written rule):**
+1. **"Drift exceeds noise": YES** for (a) population (5/5), (b) per-electrode (5/5) and (c) |ΔPD| (5/5).
+2. **"Behaviour explains drift": NO** for (a) (0/5), (b) (0/5) and (c) (3/5). The 3 |ΔPD| hits all come from the matched ratio's lower bound touching 1 (0.92–1.00) at km = 5–6. The unmatched ratio at the same km is also at the edge (0.99–1.07), and the matched excess is 68–91 % of the unmatched one (never ≤ 50 %). So these hits reflect low power at small k, not behaviour.
+3. **"Rotation is timing-sensitive": YES**, by the > 50 % clause only: the 0→+300 ms window gives +11.6° vs +7.3° (+58 %). The sign never changes and the rotation does not disappear with peak-speed alignment (+6.9°, CI excludes 0). So the rotation's **size** depends on the window (larger early in the movement); its **sign and presence** do not.
+**Evidence:** rule commit 82c6145; this entry's commit; `scripts/run_drift_size.py`; `results/drift_size/` (ratios.csv, behaviour_trials.csv, behaviour_summary.csv, matching.csv, timing.csv, growth.csv, verdict.txt, config.json); figure `docs/figures/drift_size.png`
+![Drift size](figures/drift_size.png)
+**Thesis section affected:** Results (drift size, behaviour, tuning drift), Methods (statistics)
+**Open questions:**
+- The ratio interval reflects only the random split, not full resampling of sessions or trials (as stated in the rule).
+- Is the larger early-window rotation (0→+300 ms) a real time-dependence of tuning, or noise from fewer bins? Not tested here.
