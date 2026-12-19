@@ -149,3 +149,12 @@ def test_lagged_r_equals_exact_prediction_change(setup):
                                 score.lagged_moment(Z, H, L), 1.0)
     assert R * (1 + score.EPS_REL) == pytest.approx(change, rel=1e-10)
     assert L == model.N_LAGS
+
+
+def test_source_noise_tau_recovers_known_noise():
+    rng = np.random.default_rng(1)
+    direction = np.repeat(np.arange(8), 200)
+    means = rng.standard_normal((8, 20, 3))
+    Z = means[direction] + np.sqrt(0.3) * rng.standard_normal((len(direction), 20, 3))
+    s2, tau = score.source_noise_tau(Z, direction)
+    assert s2 == pytest.approx(0.3, rel=0.02) and tau == pytest.approx(s2 / 20)

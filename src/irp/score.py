@@ -80,3 +80,14 @@ def harm_score_lagged(A, Wl, U, h, Q_lag, V_S) -> float:
     Hh = (U * np.sqrt(h)) @ U.T
     M = np.concatenate([w @ A @ Hh for w in Wl], axis=1)              # (2, L·d)
     return float(np.trace(M @ Q_lag @ M.T) / (V_S * (1 + EPS_REL)))
+
+
+def source_noise_tau(Z, direction, n_dirs=8) -> tuple:
+    """τ for real data from the SOURCE day only (rule 2026-12-20): σ̂² = single-trial noise variance of the
+    scores Z (n, T, d) (window bins), residuals from the direction × bin means, pooled, df-corrected, averaged
+    over the d patterns; τ = σ̂² / T (Gate A: τ = σ²_ref / T). Returns (σ̂², τ)."""
+    Z, direction = np.asarray(Z, float), np.asarray(direction)
+    res = np.concatenate([Z[direction == k] - Z[direction == k].mean(0) for k in range(n_dirs)])
+    T = Z.shape[1]
+    s2 = float(((res ** 2).sum((0, 1)) / (len(res) * T - n_dirs * T)).mean())
+    return s2, s2 / T
