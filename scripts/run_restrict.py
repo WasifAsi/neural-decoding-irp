@@ -44,8 +44,10 @@ GRIDS = dict(lam=LAM0 * 10.0 ** np.arange(0, 6.01, 0.5),
 METHODS = ("none", "A0", "lam", "rho", "R", "supp", "sens")
 NAMES = dict(none="none", A0="A0", lam="fixed λ0", rho="shrinkage ρA0", R="selective A_γ", supp="support-only",
              sens="sensitivity-only")
+LABEL_OFFSET = dict(supp=(-4, 6), R=(4, -10), rho=(-4, 6), lam=(4, 6), none=(4, -10))   # panel D label placement
 LAYOUTS = ("adjacent2", "opposite2", "adjacent4", "spread4")
 DROP = "Chewie_20160930_001"
+FIT_KEY = ["session", "cell", "arrangement", "rotation", "seed"]           # one calibration subset
 N_BOOT, BOOT_SEED = 10_000, 2026
 TEXT, MUTED, GRID = "#1f1f1f", "#6b6b6b", "#e6e6e6"
 COL = dict(none=MUTED, A0="#1f1f1f", lam="#8c6d31", rho="#257de0", R="#2a9d6f", supp="#8a5cd6", sens="#f47230")
@@ -119,7 +121,8 @@ def boot_ci(x, seed=BOOT_SEED, n=N_BOOT):
 
 def analyse(fits, sess, label):
     tuned, choices = loso(fits, sess)
-    wide = tuned.pivot_table(index=["session", "cell"], columns="method", values=["E_O", "E_C"])
+    wide = tuned.pivot_table(index=FIT_KEY, columns="method", values=["E_O", "E_C"])
+    assert len(wide) == len(tuned) // len(METHODS), "one row per fit expected"
     per = wide.groupby("session").mean()
     rows = []
     for m in METHODS:
@@ -168,7 +171,8 @@ def main():
                 df.to_csv(tmp, index=False)
                 tmp.replace(out / "batches" / f"{name}.csv")
                 memory[pid] = dict(mem, blas_threads=thr)
-                print(f"{name}: {df.cell.nunique()} fits × {len(df) // df.cell.nunique()} configs saved, "
+                n_fit = len(df.drop_duplicates(FIT_KEY))
+                print(f"{name}: {n_fit} fits × {len(df) // n_fit} configs saved, "
                       f"{time.time() - t0:.0f} s", flush=True)
         (out / "memory.json").write_text(json.dumps(dict(workers=min(opt.workers, len(todo)), seconds=round(time.time() - t0, 1),
                                                          main_peak=rc.peak_mb(), per_worker={str(k): v for k, v in memory.items()}),
@@ -186,7 +190,7 @@ def main():
 
     pd.set_option("display.width", 230)
     lines = ["restrict.py (RQ3 pilot): selective penalty vs controls, means adapter, development sessions "
-             "(rule: research log 2026-12-20).", f"Fits: {fits.cell.nunique() * 0 + len(fits[fits.method == 'none'])} "
+             "(rule: research log 2026-12-20).", f"Fits: {len(fits[fits.method == 'none'])} "
              "(2- and 4-direction); E = RMSE / source velocity SD, directions weighted equally; tuning = leave-one-session-out.", ""]
     for lab, r in res.items():
         c = r["crit"]
@@ -284,7 +288,8 @@ def figure(res, path):
     o = r["outcomes"].set_index("method")
     for m in METHODS:
         ax.scatter(o.E_C[m], o.E_O[m], color=COL[m], s=40, zorder=3)
-        ax.annotate(NAMES[m], (o.E_C[m], o.E_O[m]), fontsize=7, color=COL[m], xytext=(4, 3), textcoords="offset points")
+        ax.annotate(NAMES[m], (o.E_C[m], o.E_O[m]), fontsize=7, color=COL[m], xytext=LABEL_OFFSET.get(m, (4, 3)),
+                    textcoords="offset points", ha="right" if m in ("supp", "rho") else "left")
     ax.set_xlabel("E_C (represented)", color=TEXT)
     ax.set_ylabel("E_O (omitted)", color=TEXT)
     ax.set_title("D  trade-off, mean over held-out sessions", fontsize=9, loc="left", color=TEXT)
