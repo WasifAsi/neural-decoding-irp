@@ -1090,9 +1090,28 @@ Baselines, A5 AUROC (descriptive): surrogate — ‖A‖_F 0.685, fewer calibrat
 **Decision:** none here. R_MA as defined fails its pre-registered usability test for both fits. Open for Wasif before score.py part 2 (see questions).
 **Evidence:** rule 1a28b06; this entry's commit; `src/irp/score.py`, `tests/test_score.py`, `scripts/run_score_sim.py`, `scripts/run_means_adapter.py`; `results/score_sim/` (batches/, a4_cells.csv, a5_fits.csv, score_sim.txt, config.json, memory.json), `results/means_adapter/` (fits.csv, test_summary.csv, summary.txt); figures `docs/figures/score_sim.png`, `docs/figures/means_adapter.png`
 ![score sim](figures/score_sim.png)
+*Figure (score_sim.png): A, B — per-cell mean R_MA against simulated mean Δ²_O over the 80 A4 cells (surrogate, MMD); C — A5 ROC curves of R_MA (solid) and R (dotted). The "pass ≥ 0.9" in panels A and B is rule v1; under rule v2 (2026-12-20, below) A4 is descriptive and only panel C (AUROC ≥ 0.7) decides usability: surrogate R_MA usable, MMD R_MA not usable.*
 ![means adapter](figures/means_adapter.png)
 **Thesis section affected:** Methods (harm scores, means adapter), Results (simulation: score validation; adapters table)
 **Open questions:**
 - R_MA fails A4 (ρ 0.70) for the surrogate while passing A5 (0.753); R also fails the same A4 criterion. Was the A4 criterion for a *risk* score meant to be against net Δ²_O (as written), or should a future rule test scores against the harmful/cost part only? Any change needs a new, dated rule (v2), not a re-read of this one.
 - MMD: neither R nor R_MA works (AUROC ≈ 0.5). For RQ2 the MMD adapter may need to be reported as "no validated harm score" unless a new score is derived.
 - Real-data wiring of R for the means adapter (lagged readout → W in 16-PC space, τ on real data) is part 2.
+
+## 2026-12-20 — score.py part 1: rule v2 (specification fix, written AFTER seeing the results)
+**Step:** plan 14 part 1 (`feat/score`); decided by Wasif 2026-12-20. Same pattern as Gate A v1 → v2.
+**Why a fix:** rule v1 (1a28b06) required A4 Spearman ≥ 0.9 for R_MA. But A4 tests the **expected-harm formula** (§5.4) against simulated net harm Δ²_O; it was never a test of a score. A score measures the support-weighted size of the update's effect on omitted movements, not net harm (gain − cost), so it is not expected to rank A4 cells by net harm. Evidence: Gate A's own R, validated at Gate A, scores ρ 0.736 on the v1 A4 criterion. v1 therefore asked R_MA to pass a test R itself would fail — a specification error, not a property of R_MA.
+**Written after seeing the results:** yes. v2 was written on 2026-12-20, after the v1 results (2cb6a64) were known. The v1 verdict stays in the log unchanged ("not usable" for both); v2 is reported next to it, never in place of it.
+**Rule v2:** a harm score is **"usable"** for an adapter if it passes **A5: AUROC ≥ 0.7** (harmful = Δ²_O > 0) — the test R itself passed at Gate A (0.804; 0.801 on the re-check draws). A4 (Spearman, slope) is reported **descriptively**. Thresholds unchanged (Gate A v2); no new computing — v2 is applied to the saved results (`results/score_sim/`).
+**Applied (no recomputation):**
+
+| Adapter | R_MA A5 AUROC | v1 verdict | **v2 verdict** | A4 ρ / slope (descriptive) |
+|---|---|---|---|---|
+| surrogate (mean-matching) | 0.753 | not usable | **usable** | 0.696 / 12.27 |
+| MMD | 0.474 | not usable | **not usable** | 0.402 / 5.78 |
+
+For comparison (descriptive): R 0.801 (surrogate), 0.552 (MMD); best baseline for the surrogate ‖A‖_F 0.685.
+**Decision:** for `score.py` part 2, R_MA is a validated score for mean-matching updates (next to R); for MMD there is still **no validated harm score**. FA has not been tested in the simulator (no simulated FA adapter); R_MA's use for FA rests on this v2 result for the surrogate only and must be stated as unvalidated for FA.
+**Evidence:** v1 rule 1a28b06; v1 results 2cb6a64; this entry's commit; `results/score_sim/score_sim.txt`, `config.json`; figure `docs/figures/score_sim.png` (unchanged; caption above)
+**Thesis section affected:** Methods (score validation rule, with the v1 → v2 history), Results (simulation)
+**Open questions:** whether to validate R_MA for FA in the simulator (needs a simulated FA-type update) before RQ2.
