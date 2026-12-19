@@ -783,3 +783,27 @@ Template:
 **Evidence:** this entry's commit (before the code)
 **Thesis section affected:** Results (structure of drift), Methods (statistics)
 **Open questions:** —
+
+## 2026-12-19 — Drift models M0–M3, variance shares, gain vs rotation: results
+**Step:** extra analysis (`feat/drift-models`)
+**What I did:** Applied the rule committed in b4a58dc (entry above) with `src/irp/drift_models.py` (LODO model errors with M1–M3 regressors from `irp.geometry.design`, noise floor, Fourier variance shares from independent halves, in-phase / quadrature split, noise-free gain slope; 7 tests) and `scripts/run_drift_models.py` (20 random splits, run time 16 s). Chewie source + 5 development sessions; no final or Mihili session read. 92 electrodes; 40 well-tuned on the source day (38 in the 0→+300 window).
+**Why:** Describe the structure of day-to-day drift per electrode before using it: which simple model predicts left-out directions, and whether tuning changes by gain or by rotation.
+**What I found** (main window 0→+500 ms; sessions 09-28 / 09-29 / 09-30 / 10-06 / 10-07):
+- **LODO error** (mean over electrodes, sqrt-count²; noise floor 0.0025–0.0037): M0 0.084 / 0.134 / 0.207 / 0.127 / 0.220; M1 0.016 / 0.017 / 0.021 / 0.022 / 0.033; **M2 0.0093 / 0.0095 / 0.0111 / 0.0143 / 0.0158**; M3 0.0090 / 0.0094 / 0.0105 / 0.0151 / 0.0143.
+- **Paired differences** (electrode bootstrap 95% CI): M1 − M2 all above 0 (lower bounds 0.0021–0.0095; M1's error is 54–111% higher than M2's). M0 − M2 all above 0. M2 − M3: every CI includes 0 (−0.0035 to +0.0041); relative improvement +3.0, +1.1, +5.5, −5.5, +9.8% (mean **2.8%**; noise-corrected 4.9, 1.4, 7.2, −7.3, 12.0%).
+- **Reproducible variance shares of Δr:** shared **88–93%**, 1st harmonic 5.5–10.0%, 2nd harmonic 1.1–2.1%, rest −0.1 to 0.7%.
+- **Gain vs rotation** (40 electrodes): in-phase energy 1.06 / 1.33 / 1.34 / 1.16 / 1.64; quadrature 0.08 / 0.07 / 0.15 / 0.38 / 0.45. Quadrature share 0.07 / 0.05 / 0.10 / 0.24 / 0.21 (larger at 9–10 days).
+- **Pure-gain slope** (b/b0 on g/d, noise-free): per session 1.05, 0.86, 1.12, 0.96, 0.90 (all CIs include 1); **pooled 0.96 [0.79, 1.21]**.
+- **Sensitivity, 0→+300 ms:** same ordering of models (M2 < M1 < M0 in all 5; M2 − M3 CIs include 0; M3 relative improvement 3.5–16.1%, mean 9.6%). Shares: shared 85–91%, 1st harmonic 7.2–12.9%. In-phase energy > quadrature in 5/5 (quadrature share 0.06–0.34). **Pooled gain slope 1.46 [1.16, 1.78]**: excludes 1 in this window.
+**Decision (verdicts, main window, pre-written rule):**
+1. **"M2 beats M1 and M0": YES** (5/5).
+2. **"M3 adds little": YES** (M3 better in 0/5; mean improvement 2.8% < 5%).
+3. **Gain vs rotation: "mostly gain"** (in-phase > quadrature in 5/5).
+4. **Pure-gain check: consistent with pure gain** (pooled slope CI includes 1, excludes 0), in the main window only. In the early 0→+300 window the baseline changes more than the depth (slope 1.46).
+- Reading: most reproducible drift is a per-electrode shared offset that moves with that electrode's tuning depth, as a multiplicative gain change would. A smaller rotation part (quadrature) is present and grows with days. That fits the +7° shared rotation found in the ΔPD audit, but it carries little of the drift energy.
+**Evidence:** rule commit b4a58dc; this entry's commit; `scripts/run_drift_models.py`; `results/drift_models/` (model_errors.csv, model_diffs.csv, variance_shares.csv, gain_rotation.csv, electrodes.csv, verdict.txt, config.json); figure `docs/figures/drift_models.png`
+![Drift models](figures/drift_models.png)
+**Thesis section affected:** Results (structure of drift), Methods (statistics)
+**Open questions:**
+- The source PD uses all source trials, which also enter Δr (small bias, stated in the rule).
+- The gain slope differs between windows (0.96 vs 1.46): is the early-movement baseline change partly a timing shift rather than gain?
