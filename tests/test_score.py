@@ -130,3 +130,22 @@ def test_means_adapter_uses_only_calibrated_directions(setup):
     m = ad.make("means", dec).fit(src["X"][sel], src["direction"][sel], H, src)
     assert m.dirs_ == [2, 3] and m.m_src_.shape[0] == 2 and m.lambda0_ > 0
     assert np.linalg.norm(m.A_) < 0.5                                   # same day: near-identity
+
+
+def test_lagged_r_equals_exact_prediction_change(setup):
+    """Real-data R with H_C = I equals the mean squared change of the decoder's predictions on the omitted
+    source bins for a pure linear update A on the top 16 PCs (lags included), up to the factor (1 + ε)."""
+    dec, src = setup
+    d = ad.D_ADAPT
+    rng = np.random.default_rng(9)
+    m = ad.make("means", dec).fit(src["X"], src["direction"], H, src)
+    m.A_ = 0.1 * rng.standard_normal((d, d))                            # any pure linear update
+    om = np.isin(src["direction"], [3, 4, 5, 6, 7])
+    X = src["X"][om]
+    change = ((m.predict(X, H) - dec.predict(X, H)) ** 2).sum(-1).mean()
+    Z = ad._scores(dec, ad._sqrt_kept(dec, X))[..., :d]
+    L = score.lag_weights(dec, d).shape[0]
+    R = score.harm_score_lagged(m.A_, score.lag_weights(dec, d), np.eye(d), np.ones(d),
+                                score.lagged_moment(Z, H, L), 1.0)
+    assert R * (1 + score.EPS_REL) == pytest.approx(change, rel=1e-10)
+    assert L == model.N_LAGS

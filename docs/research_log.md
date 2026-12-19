@@ -1115,3 +1115,37 @@ For comparison (descriptive): R 0.801 (surrogate), 0.552 (MMD); best baseline fo
 **Evidence:** v1 rule 1a28b06; v1 results 2cb6a64; this entry's commit; `results/score_sim/score_sim.txt`, `config.json`; figure `docs/figures/score_sim.png` (unchanged; caption above)
 **Thesis section affected:** Methods (score validation rule, with the v1 → v2 history), Results (simulation)
 **Open questions:** whether to validate R_MA for FA in the simulator (needs a simulated FA-type update) before RQ2.
+
+## 2026-12-20 — score.py part 2: rule (real data, development sessions; written before running)
+**Step:** plan 14 part 2 (`feat/score-real`). `feat/score` merged into `main` (708b41c).
+**Data:** Chewie source 2016-09-27 + the 5 development sessions (09-28, 09-29, 09-30, 10-06, 10-07). Final sessions and Mihili are never read (`model.load` refuses final sessions; Mihili is not loaded). Frozen decoder (`results/model/chosen.json`: 53 kept channels, PCA 40, lags 0–3, ridge 100); frozen calibration subsets; test half = second chronological half of each session.
+
+**a) W for real data (exact lagged reduction).** The decoder predicts ŷ_t = Σ_{l=0..3} W_l z_{t−l} + b, with W_l the (2 × 40) block of `coef_` for lag l. An adapter z ↦ (I + A) z on the top 16 PCs (every bin) changes the prediction by Σ_l W_l[:, :16] A z_{t−l,16}. So R uses the lagged points x̃_t = [z_t; …; z_{t−3}] (16 each) and W̃ = [W_0 … W_3] (2 × 64):
+R(A) = tr(M̃ Q̃ M̃ᵀ) / (V_S + ε), M̃_l = W_l[:, :16] A H_C^½, Q̃ = second moment of the lagged omitted source points (64 × 64).
+With H_C = I this is exactly the mean squared change of the omitted source predictions. Test `test_lagged_r_equals_exact_prediction_change` (constructed case, means adapter with a random pure linear A): R(1 + ε) equals the directly computed prediction change, rel. tolerance 1e-10; passes. Code: `score.lag_weights`, `score.lagged_moment`, `score.harm_score_lagged`.
+
+**b) τ on real data (source day only).** Gate A: τ = σ²_ref / T (maths note §5.6: τ plays the role of σ_j²/T, one value for all components), with σ²_ref = 0.08 the middle of the simulated noise range, T = 20. Real data: σ²_ref → **σ̂²_src = 0.306**, the source day's single-trial noise variance of the 16 adapter PCs (residuals from the direction × window-bin means, pooled over 8 directions and 20 window bins, df-corrected, averaged over the 16 PCs; per PC 0.24–0.55). **τ = 0.306 / 20 = 0.0153**, fixed for all fits. No development-session data used. (For scale only: source 8-direction excitation eigenvalues 0.78 … 0.011.)
+
+**Per-fit ingredients.** H_C = `support_weights(m̂, n, τ)`: m̂ = calibration direction × window-bin means of the 16-PC scores (measured, noisy), n = r·|C| total calibration trials, no κ term (as Gate A). P_O = all source-day trials of the omitted directions, window bins. V_S = mean ‖v‖² over all source window bins = 0.2249. ε = 1e-8 V_S, ε_w = 1e-8 × mean ‖f(x)‖² (part 1).
+- **R** (eq:risk, lagged as in a) for `means` (validated) and `mmd` (descriptive, labelled unvalidated).
+- **R_MA** (eq:ma): f(x) = 16-PC scores of the source bin x ∈ P_O; ŷ_new(x) = adapter applied to the source trial, ŷ_old(x) = frozen decoder; for every adapter.
+
+**c) Harm (per fit).** On the test half, window bins: MSE = mean over bins of ‖v − v̂‖².
+- **harm = (MSE_O(adapter) − MSE_O(none)) / V_S** over trials of the **omitted** directions; **harmful = harm > 0**.
+- Also: represented-direction change (MSE_R(adapter) − MSE_R(none)) / V_S over trials of the calibrated directions; **deterioration frequency** = share of fits with harm > 0 (per adapter, per arrangement and r).
+
+**d) Cells.** All frozen 2- and 4-direction subsets of the 5 development sessions: adjacent2 480, opposite2 240, adjacent4 480, spread4 120 = **1,320 fits per adapter** (264 per session; r ∈ {1, 2, 4, 6}, all rotations, seeds 0–2). The 60 8-direction subsets are reported for comparison only (represented change; no omitted directions, no harm, no scores).
+
+**e) Adapters.** `means` is **primary** (R and R_MA validated in simulation: Gate A; part 1 rule v2). `offset`, `mmd` (λ0 = 1e-3 frozen), `fa` (k = 4, source day, part 2a settings): harm reported **descriptively**; their R_MA (and mmd's R) labelled **unvalidated** (MMD failed in simulation, FA never tested). `none` is the reference.
+
+**f) Pre-registered test (primary = `means`).** A score "works on real data" if **pooled AUROC ≥ 0.7** (1,320 means fits, harmful = harm > 0) **and** the **lower end of a session-level bootstrap 95% CI > 0.5** (2,000 resamples of the sessions with replacement, all fits of each drawn session pooled, percentile interval, bootstrap seed 2026). Applied to R and R_MA separately.
+- **Baselines, same test** (on the means fits): ‖A‖_F; number of calibrated directions (score = −|C|, fewer = riskier); no-adaptation error = MSE of the frozen decoder on the fit's own **calibration trials** / V_S (known at calibration time; higher = riskier). Pre-registered directions as stated; an AUROC < 0.5 is reported as it is.
+- **Sensitivity (pre-registered):** every result is reported with all 5 sessions (primary verdict) and without 09-30 (4 sessions, same test). If the two verdicts differ, both are reported and the difference is stated; the primary verdict is not replaced.
+- Descriptive, same statistics: R_MA for offset / mmd / fa; R for mmd; AUROC by arrangement and by r.
+- Caveats written now: with 5 (4) sessions the session bootstrap has few distinct resamples (126 for 5 sessions), so the CI is coarse. If a fit set has only harmful or only harmless fits, AUROC is undefined and reported as such. No threshold changes after seeing results.
+
+**g) Run time and memory (timing test, 16 subsets of 09-28, outcomes not computed).** Per subset, fit + predicting the test session and the source day: none 0.01 s, offset 0.01 s, means 0.01 s, mmd 0.21 s, fa 0.03 s (≈ 0.27 s for all five; scores add little). Setup (source + decoder + source FA + one session) 1.3 s. 1,380 subsets ≈ 6–10 min on 1 worker; **one job per session (5 jobs) → ≈ 2–3 min with 5 workers**. Peak memory of one worker 236 MB working set / 265 MB committed; 5 workers + main ≈ 1.6 GB, under 70% of the current free RAM (7,139 MB → 4,997 MB). Runner: the memory-safe pattern of the re-check (1 BLAS thread per worker, one saved batch per session in `results/score_real/batches/`, skipped on re-run, progress printed); workers = min(5, what fits under 70% of free RAM at start).
+**Outputs (planned):** `results/score_real/` (batches/, fits.csv, test.csv, summary.txt, config.json, memory.json), figures (ROC + bootstrap CI; harm by arrangement and r per adapter) copied to `docs/figures/`.
+**Evidence:** this entry's commit (rule + `score.py` lagged R + its test), before any real-data harm or score is computed
+**Thesis section affected:** Methods (harm scores on real data), Results (RQ2)
+**Open questions:** —

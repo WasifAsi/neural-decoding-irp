@@ -52,3 +52,31 @@ def update_size(A) -> float:
 def no_adaptation_error(err_sq_omitted) -> float:
     """Omitted-direction mean squared error of the frozen decoder (given per-example squared errors)."""
     return float(np.mean(err_sq_omitted))
+
+
+# ---------------------------------------------------------------- real data (score.py part 2)
+# The decoder reads lags 0..N_LAGS−1 of the PCA scores: ŷ_t = Σ_l W_l z_{t−l} + b. An adapter z ↦ (I + A) z on the
+# top d PCs (applied in every bin) changes the prediction by Σ_l W_l[:, :d] A z_{t−l, :d}. With the lagged points
+# x̃_t = [z_t; z_{t−1}; ...] (d each) and W̃ = [W_0 … W_{L−1}] (2 × L·d), R(A) is eq:risk with W A → W̃ (I_L ⊗ A H^½):
+#     R(A) = mean_t ‖Σ_l W_l A H_C^½ z_{t−l}‖² / (V_S + ε) = tr(M̃ Q̃ M̃ᵀ) / (V_S + ε),  M̃_l = W_l A H_C^½,
+# Q̃ = second moment of the lagged omitted source points. With H_C = I it is exactly the mean squared change in
+# the omitted source predictions (tests/test_score.py).
+def lag_weights(dec, d) -> np.ndarray:
+    """(L, 2, d) read-out blocks W_l of the first d PCs, from the decoder's lagged coefficients."""
+    k = dec.components_.shape[0]
+    L = dec.coef_.shape[0] // k
+    return np.stack([dec.coef_[lag * k:lag * k + d].T for lag in range(L)])
+
+
+def lagged_moment(Z, n_hist, n_lags) -> np.ndarray:
+    """Q̃: (L·d, L·d) second moment of lagged window points from scores Z (n, H + W, d)."""
+    from irp.model import lagged
+    P = lagged(Z, n_hist, n_lags).reshape(-1, n_lags * Z.shape[-1])
+    return P.T @ P / len(P)
+
+
+def harm_score_lagged(A, Wl, U, h, Q_lag, V_S) -> float:
+    """R(A) for the lagged decoder (see above)."""
+    Hh = (U * np.sqrt(h)) @ U.T
+    M = np.concatenate([w @ A @ Hh for w in Wl], axis=1)              # (2, L·d)
+    return float(np.trace(M @ Q_lag @ M.T) / (V_S * (1 + EPS_REL)))
