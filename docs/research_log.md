@@ -844,3 +844,55 @@ Template:
 **Open questions:**
 - The source within-day CV (5 folds, 80% training) and the development test halves differ in trial count; the CV value is a reference, not a matched comparison.
 - The 1-SE choice (k = 40) sits only just inside the band (0.715 vs threshold 0.715).
+
+## 2026-12-19 — adapters.py part 1: design rule (written before fitting)
+**Step:** plan 13 part 1 (`feat/adapters`), rule only
+**Data:** Chewie source + the 5 development sessions; frozen 8-direction calibration subsets (cell 1x8 … 6x8, seeds 0–2) from `results/calib_subsets/` (SHA-256 704f9e79…). The 2- and 4-direction cells are **not** run in this step. No final or Mihili session is read.
+**Frozen decoder** (plan 12): center, k = 40, α = 100, 53 channels, lags 0–3. Patterns z = per-bin PCA scores.
+**Adapter space:** the top **16** PCA components (as the 16 × 16 adapter in `docs/maths_note.md` and Gate A); components 17–40 pass through unchanged. These 16 cover **59.5%** of the source variance (standardised window bins; all 40 cover 91.2%; checked on the frozen source PCA, above the 50% stop line).
+**Interface:** every adapter is fitted only on calibration trials (plus source-day statistics), never on test-half trials, and returns velocity predictions through the frozen decoder.
+**Adapters:**
+- **none**: the frozen decoder.
+- **offset** (added 2026-12-19, motivated by the drift-models result that 88–93% of drift is a per-electrode shared offset): per kept channel, in sqrt-count space, shift = mean over the calibration trials and window bins − the source mean over the **same directions** with equal weight per direction (composition-matched). The shift is subtracted from every bin (history bins included) before the frozen decoder.
+- **gain_offset** (added 2026-12-19, same motivation, mostly gain-like drift): per kept channel, the direction means (mean over trials and window bins) of the calibrated directions: calibration ≈ g · source + o, least squares over the calibrated directions (needs ≥ 2). Adapted activity = (x − o) / g. g is clipped to [0.25, 4]; a channel whose source direction means are flat (SD < 1e-6) gets g = 1 and the offset only.
+- **A0 (linear residual, MMD)**: z_16 ↦ (I + A) z_16 per bin, A = argmin D(A) + λ0 ‖A‖_F², where D = MMD² between the adapted calibration patterns (all window bins of the calibration trials) and source patterns with the **same direction mix**: per calibrated direction, 100 window-bin points drawn once (seed 0) from all source trials of that direction, equal weight per direction. Kernel: sum of Gaussian RBF kernels with bandwidths {0.5, 1, 2} × h, h = median pairwise distance of the source points (fixed per fit, computed on the source points only). Biased (V-statistic) MMD². Optimiser: L-BFGS-B from A = 0, analytic gradient (checked against finite differences in the tests), at most 200 iterations.
+- **λ0 grid:** {1e-5, 1e-4, 1e-3, 1e-2, 1e-1}. **Tuned on the development sessions with full 8-direction calibration only**: score = R² of the adapted decoder on the calibration-half trials **not used by that subset** (never the test half); chosen λ0 = highest mean score over 5 sessions × 3 seeds × r ∈ {1, 2, 4, 6}; then fixed for all later work.
+**Report:** per development session, r ∈ {1, 2, 4, 6} and seed: test-half (second chronological half) R² and RMSE / source velocity SD, full window and movement period, for none, offset, gain_offset and A0 (chosen λ0).
+**"Done when" (CLAUDE.md, plan 13), operational:** with full 8-direction coverage, an adapter "beats no adaptation" if its mean test-half R² over the 3 seeds is higher than none in at least 4 of 5 sessions, at every r. Reported per adapter.
+**Same-day control table:** per development session and direction, the calibration-half trials not used by any frozen subset (any arrangement, rotation, r or seed).
+**Deferred to part 2:** FA stabilisation (Degenhart 2020) and the MMD re-check of the B4 simulator.
+**Evidence:** this entry's commit (before `src/irp/adapters.py`)
+**Thesis section affected:** Methods (adapters), Results (full-coverage adaptation)
+**Open questions:** —
+
+## 2026-12-19 — adapters.py part 1: results — full-coverage "done when" NOT met
+**Step:** plan 13 part 1 (`feat/adapters`)
+**What I did:** Applied the rule in 9ece71a. `src/irp/adapters.py`: one interface `make(kind, decoder).fit(X_cal, dir_cal, n_hist, source).predict(X, n_hist)` for none / offset / gain_offset / mmd (A0: 16 × 16 on the top 16 PCs, composition-matched MMD², 3 RBF bandwidths × median distance, L-BFGS-B with analytic gradient); `calibration_trials` refuses test-half trials; `unused_calibration_trials`. `model.py` gains public `session_X`. `tests/test_adapters.py` (8 tests: near-identity under no drift; exact per-channel offset and gain+offset recovery; composition matching ignores uncalibrated directions; MMD gradient = finite differences; MMD reduces a known shift; test-half trials refused; none = frozen decoder; unused-trial table). `scripts/run_adapters.py`: 8-direction cells only (5 sessions × r ∈ {1,2,4,6} × 3 seeds = 60 subsets; 480 fits, about 10 min).
+**What I found:**
+- **λ0** (score on unused calibration-half trials, never the test half): 1e-5 0.385, 1e-4 0.439, **1e-3 0.451 (chosen)**, 1e-2 0.426, 1e-1 0.411. At 1e-5 / 1e-4 the optimiser hit 200 iterations in 100% / 83% of fits; at 1e-3 all converged (mean ‖A‖_F 1.96).
+- **Test-half R², seed means, r = 6** (other r within ±0.05 except gain_offset; r barely matters for none/offset/mmd):
+
+| session | none | offset | gain_offset | mmd |
+|---|---|---|---|---|
+| 09-28 (+1 d) | 0.096 | **0.540** | 0.307 | 0.414 |
+| 09-29 (+2 d) | **0.451** | 0.479 | 0.408 | 0.295 |
+| 09-30 (+3 d) | **0.334** | 0.134 | −0.240 | 0.065 |
+| 10-06 (+9 d) | 0.337 | 0.438 | −0.019 | **0.452** |
+| 10-07 (+10 d) | 0.267 | 0.256 | −0.279 | **0.352** |
+
+- **Done when (rule: beats none in ≥ 4/5 sessions at every r): NOT met by any adapter.** offset 3/5 at every r; mmd 3/5 at every r; gain_offset 1/5 at every r. Mean over sessions (r = 6): none 0.297, offset 0.369, mmd 0.316, gain_offset 0.035.
+- **Diagnostics (not part of the rule; run after the verdict to tell a bug from a real limit):**
+  - *Oracle offset* (fitted on the test half itself): R² 0.571 / 0.486 / 0.445 / 0.455 / 0.272, so above none in 5/5 → the offset code is correct.
+  - *09-30*: the offset fitted on the calibration (first) half over-corrects the second half (mean x-velocity error +0.12 with none, +0.28 with offset; oracle 0.445) → **the offset changes within the session**; a first-half calibration does not transfer to the second half.
+  - *10-07*: even the oracle gains nothing (0.267 → 0.272) → the drift there is not a per-channel offset.
+  - *gain_offset*: 21–47% of channel gains hit the [0.25, 4] clip, median |g − 1| 0.47–0.75 → slopes from 8 direction means are noise-dominated; dividing by noisy gains destroys the decoder. The drift-models "mostly gain" result (pooled population fit) does not carry over to per-channel slopes.
+- **Same-day control table** (`unused_calibration_trials.csv`): unused calibration-half trials per session × direction range 0–5; **9 of 40 cells have 0** (e.g. 09-28 0°, 09-29 135° and 315°, 10-07 90°, 225°, 315°). A per-direction same-day control on these trials alone is not possible for every direction.
+**Decision:** the pre-registered "done when" for plan 13 is **not met**; the rule is not changed after seeing the results. Frozen choices from this step: λ0 = 1e-3. Branch not merged; next step (rule v2, within-session drift handling, or accept and continue to part 2) is Wasif's decision.
+**Evidence:** rule 9ece71a; this entry's commit; `scripts/run_adapters.py`; `results/adapters/` (fits.csv, lambda0.csv, test_summary.csv, done_when.csv, unused_calibration_trials.csv, verdict.txt, config.json); figure `docs/figures/adapters_full_coverage.png`
+![Adapters, full coverage](figures/adapters_full_coverage.png)
+**Thesis section affected:** Methods (adapters), Results (full-coverage adaptation), Limitations (within-session non-stationarity)
+**Open questions:**
+- Does within-session drift (09-30) also hurt the later harm analysis, since every calibration subset comes from the first half?
+- Should the "done when" compare against none per session or on the mean (offset beats none on the mean: 0.369 vs 0.297)? Changing it now would be a post-hoc rule change and must be logged as v2.
+- gain_offset: shrink gains towards 1 (or fit one population gain) instead of per-channel slopes?
+- The same-day control needs another source of held-out trials (e.g. leave-one-subset-out) because of the empty cells.

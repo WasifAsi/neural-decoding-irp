@@ -123,6 +123,10 @@ class Decoder:
             return s.X
         return s.X[..., [list(s.channels).index(c) for c in self.channels_]]
 
+    def session_X(self, s) -> np.ndarray:
+        """Session counts (n, H + W, C) with channels in the source order (matched by name)."""
+        return self._session_X(s)
+
     def features_session(self, s, trials=None) -> np.ndarray:
         """(n, W, L·k) frozen source features of a session (channels matched by name)."""
         X = self._session_X(s)
