@@ -896,3 +896,45 @@ Template:
 - Should the "done when" compare against none per session or on the mean (offset beats none on the mean: 0.369 vs 0.297)? Changing it now would be a post-hoc rule change and must be logged as v2.
 - gain_offset: shrink gains towards 1 (or fit one population gain) instead of per-channel slopes?
 - The same-day control needs another source of held-out trials (e.g. leave-one-subset-out) because of the empty cells.
+
+## 2026-12-19 — Plan 13 part 1 decision: FAIL accepted
+**Decision (Wasif, 2026-12-19):** the pre-registered "done when" FAIL of plan 13 part 1 is accepted as it is; no rule v2. λ0 = 1e-3 stays frozen. `feat/adapters` merged into `main` (ae9500c).
+
+## 2026-12-19 — Within-day drift: decision rule (written before computing)
+**Step:** extra analysis before any harm analysis (`feat/within-day-drift`); CLAUDE.md, the build order and the frozen subsets are not changed.
+**Why:** in plan 13 part 1 an offset fitted on the first half of 09-30 over-corrected the second half (oracle offset helped, first-half offset hurt). Every calibration subset comes from the first half, so drift inside a day may make calibration stale.
+**Data:** Chewie source day + the 5 development sessions; no final or Mihili session. The frozen decoder of plan 12 (center, k = 40, α = 100), its **53 kept channels**, sqrt counts.
+**Blocks:** each day's kept trials in trial order split into **4 contiguous blocks** (`np.array_split`, sizes differ by ≤ 1).
+**Offset vector of a block:** per channel, mean sqrt count over the **movement bins** (`is_movement`, onset → +500 ms), averaged over trials within each direction, then over directions with equal weight (direction-balanced). Directions used = those present in every block of that day (and on the source day); the count is reported. Source reference = the whole source day, same directions.
+**Verdict 1 — "Within-day drift is important"** if in **≥ 3 of 5** development days
+‖m_block4 − m_block1‖ ≥ 0.5 · ‖m_block1 − m_source‖ (Euclidean norm over the 53 channels). Reported per day with the ratio. Descriptive noise floor (not part of the verdict): ‖mean(odd trials of block 1) − mean(even trials of block 1)‖ / √2, the norm expected from sampling noise alone for a difference of two block means.
+**Verdict 2 — "Calibration goes stale"**: offset correction = `irp.adapters` offset adapter (same as plan 13: full 20-bin window, composition-matched to the source), applied before the frozen decoder. For block b of a day:
+gain_fixed(b) = R²(offset fitted on block 1, on block b) − R²(none, block b); oracle(b) = R²(offset fitted on block b itself, on block b) − R²(none, block b). Kept fraction at block 4 = gain_fixed(4) / oracle(4). "Stale" in a day if kept fraction < 0.5. If oracle(4) < 0.02 (no offset worth correcting at block 4) the day is marked **"no offset to correct"** and does **not** count as stale. Verdict YES if stale in **≥ 3 of 5** days. R² pooled over both velocity components and all window bins of the block's trials.
+**Otherwise** each part is reported descriptively.
+**Also measured per block (descriptive):** frozen source decoder R² and RMSE / source velocity SD; behaviour: trial rate (kept trials per minute, (n − 1) / (last go − first go)), reaction time (onset − go, ms), peak speed (max ‖curs_v‖ in the window, stored units), duration (onset → first bin after the peak where speed < 20% of that trial's peak, clipped at the window end, ms). Medians per block.
+**Source day:** decoder with the frozen settings trained on the first chronological half, tested on the second half (R² and RMSE / SD), compared with the 5-fold chronological CV R² 0.715.
+**Continuation of across-day drift?** Per day, Pearson r across the 53 channels between within-day change (m_block4 − m_block1) and across-day change (m_block1 − m_source), 95% CI by Fisher z. Because m_block1 appears in both with opposite sign, sampling noise in block 1 biases r **negative**; a pre-specified control without a shared block: r(m_block4 − m_block2, m_block1 − m_source). Read as "continuation" only if the control r is positive with CI above 0.
+**Staleness curve:** gain_fixed(b) and oracle(b) for b = 1..4 per day (b = 1: fixed = oracle).
+**Evidence:** this entry's commit (before any within-day code)
+**Thesis section affected:** Results (drift), Limitations (calibration timing)
+**Open questions:** —
+
+## 2026-12-19 — Within-day drift: results
+**Step:** extra analysis (`feat/within-day-drift`), rule in bc7a9c7
+**What I did:** `src/irp/within_day.py` (blocks, direction-balanced movement-bin offsets, drift norms, noise floor, Fisher-z correlation, offset staleness with the plan-13 offset adapter, behaviour); `tests/test_within_day.py` (6 tests on synthetic data: constant offset → block-1 offset keeps > 90% of the oracle gain in every block, "not stale"; linear trend → oracle − fixed grows with block distance and block 4 is "stale"; constant offset gives ratio < 0.5 and within-day change < 3 × noise floor, trend gives ≥ 0.5; helpers and behaviour). `scripts/run_within_day_drift.py`. One implementation detail fixed while testing, before any real-data run: the noise-floor halves alternate trials **within each direction** (alternating by trial position put all even directions in one half, because directions cycle in blocks of 8).
+**What I found:**
+- **Blocks:** 51–52 trials (10-07: 41–42); all 8 directions in every block.
+- **Verdict 1 "Within-day drift is important": NO (2/5)**. Ratio ‖b4 − b1‖ / ‖b1 − source‖: 09-28 **0.77**, 09-29 0.24, 09-30 0.40, 10-06 **0.57**, 10-07 0.20. The within-day change is still real: 3.3–9.6 × the noise floor (floor 0.20–0.25) in every day; it is just smaller than the overnight change (across-day norm 2.95–4.10).
+- **Verdict 2 "Calibration goes stale": NO (1/5)**. Kept fraction at block 4: 09-28 0.82, 09-29 0.74, 09-30 **−3.34 (stale)**, 10-06 0.71, 10-07 "no offset to correct" (oracle gain 0.015).
+- **09-30 is a start-of-day transient, not a trend:** frozen-decoder R² by block 0.20 / 0.45 / 0.39 / 0.28; the block-1 offset gains +0.31 on block 1 but −0.03 / −0.37 / −0.52 on blocks 2–4, while the oracle gain is only 0.07–0.16 there. This explains the plan-13 part-1 failure on 09-30 (the calibration half = blocks 1–2).
+- **09-28 drifts further during the day** (frozen R² 0.39 → 0.18 → 0.11 → 0.09) but a block-1 offset still keeps 82% of the oracle gain (+0.39 vs +0.48 at block 4).
+- **Continuation of the across-day drift? No.** Primary r(b4 − b1, b1 − source) −0.61 / −0.57 / −0.20 / −0.25 / −0.28 (biased negative by the shared block 1). Control without a shared block r(b4 − b2, b1 − source): −0.48 [−0.66, −0.24], −0.30 [−0.53, −0.03], −0.20 [−0.45, 0.08], −0.11 [−0.37, 0.16], −0.40 [−0.61, −0.15]; CI above 0 in 0/5, **below 0 in 3/5**. Channels that changed overnight tend to move partly back towards the source during the day; this is descriptive, not a tested claim.
+- **Source day:** frozen settings trained on the first half, tested on the second half: R² **0.681** (RMSE / SD 0.58; movement period 0.75), vs chronological 5-fold CV 0.715. Source blocks (in-sample) 0.74–0.77.
+- **Behaviour is stable within days:** median reaction time 291–307 ms, peak speed within about ±6% of block 1, trial rate 12.2–15.2 per minute, duration 400–500 ms (50-ms bin resolution); no systematic trend across blocks (panel D).
+**Decision:** both pre-registered verdicts are NO; reported descriptively. Calibration does not generally go stale within a day; 09-30's first quarter is an outlier. No change to CLAUDE.md, the build order, the frozen subsets or λ0.
+**Evidence:** rule bc7a9c7; this entry's commit; `scripts/run_within_day_drift.py`; `results/within_day_drift/` (blocks.csv, drift.csv, offsets.csv, source_halves.csv, verdict.txt, config.json); figure `docs/figures/within_day_drift.png`
+![Within-day drift](figures/within_day_drift.png)
+**Thesis section affected:** Results (drift), Limitations (calibration timing; 09-30 transient)
+**Open questions:**
+- 09-30's first-quarter transient sits inside every 09-30 calibration subset: should 09-30 be flagged in the harm analysis (sensitivity check without it)?
+- Is the partial reversion towards the source in the decoder's potent or null space (analysis C in `drift.py`)?
