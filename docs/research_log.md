@@ -938,3 +938,31 @@ gain_fixed(b) = R²(offset fitted on block 1, on block b) − R²(none, block b)
 **Open questions:**
 - 09-30's first-quarter transient sits inside every 09-30 calibration subset: should 09-30 be flagged in the harm analysis (sensitivity check without it)?
 - Is the partial reversion towards the source in the decoder's potent or null space (analysis C in `drift.py`)?
+
+## 2026-12-19 — adapters.py part 2: rules (written before fitting or simulating)
+**Step:** plan 13 part 2 (`feat/adapters-fa`). Source + 5 development sessions only. Code change before this entry: the MMD optimisation moved into a shared `adapters.fit_mmd(P, Y, λ0)` (used by the real-data adapter and the simulator); it reproduces a saved part-1 fit exactly (10-06, 2x8, seed 1: R² 0.44266 both).
+
+### a) FA stabilisation (after Degenhart et al. 2020)
+- **Space:** sqrt counts of the frozen decoder's 53 kept channels; points = the 20 window bins of each trial.
+- **Source FA:** `sklearn` `FactorAnalysis` (`svd_method="lapack"`, deterministic). Number of factors k chosen **on the source day only**: 5 contiguous chronological folds (as `model.py`), grid k ∈ {2, 4, 6, 8, 10, 12, 16, 20}, score = held-out mean log-likelihood per bin; choose the **smallest k within 1 SE of the best mean**. Then fitted once on the whole source day and frozen (loadings L_src, noise Ψ_src).
+- **New day, calibration trials only:** FA with the same k on the calibration trials' window bins (L_new, Ψ_new); Ψ_new floored at 0.01 × that channel's source-day variance (guards channels silent in calibration).
+- **Alignment:** orthogonal Procrustes O = argmin ‖L_new[S] O − L_src[S]‖_F over the stable set S.
+- **Stable-channel rule:** start with S = all 53 channels; repeat: fit O on S; per channel d_i = ‖(L_new O)_i − L_src,i‖; S = the **B = 32** channels (60% of 53, rounded) with the smallest d_i; stop when S does not change or after 20 iterations. B is fixed here, not tuned.
+- **Means (composition-matched, as the offset adapter):** μ_src = source mean over the calibrated directions (equal weight per direction, window bins); μ_new = calibration mean computed the same way.
+- **Mapping:** ẑ_new = (I + L_newᵀΨ_new⁻¹L_new)⁻¹ L_newᵀΨ_new⁻¹ (x − μ_new); x̂ = x − μ_new + μ_src + (L_src Oᵀ − L_new) ẑ_new, on every bin (history bins included), then the frozen decoder. If the new loadings equal the source loadings up to the rotation, the mapping is exactly the offset adapter.
+- **Run:** the frozen 8-direction subsets (r ∈ {1, 2, 4, 6}, seeds 0–2, 5 development sessions); test-half R² and RMSE / source velocity SD (full window and movement period) for none, offset, mmd (λ0 = 1e-3) and fa side by side. 2- and 4-direction cells are not run.
+- **Done when (same rule as part 1):** fa's seed-mean test-half R² > none in **≥ 4 of 5** development sessions at **every** r. If it fails it is logged as a fail; no rule change after seeing results.
+
+### b) MMD re-check of the B4 simulator (CLAUDE.md plan 13)
+- **What changes:** the closed-form surrogate fit is replaced by the MMD fit A0_MMD = `fit_mmd(P, Y, λ0 = 1e-3)` (frozen λ0; kernel, bandwidths and optimiser as on real data). P = all calibration points (|C| · r · 20 bins). Y = composition-matched source sample: 30 simulated source trials per calibrated direction (`N_SOURCE_PER_DIR`), 100 points per direction drawn without replacement (as the real adapter).
+- **What stays:** systems, cells, budgets and seed counts of Gate A: **A3** (6 cells × 8 budgets × 200 seeds), **A4** (the 80 diagonal cells, generator seed 2026, 300 seeds each), **A5** (1000 tuned-system fits). The fixed §5.4 formula is evaluated exactly as in Gate A, with the cell's surrogate penalty λ0′ (no MMD-specific formula exists; the question is whether the surrogate's formula still predicts MMD harm). R(A) computed as in Gate A (support weights from measured calibration means, τ = TAU_REF). Not re-run: A1/A2 (properties of R and of the null space, not of how A is fitted) and the descriptive A4 extras.
+- **Randomness:** each fit has its own generator seeded by (check, cell, seed) so it can run in parallel; draws therefore differ from Gate A's. **Matched reference:** the surrogate refitted on the same calibration draw, scored with the same thresholds.
+- **Thresholds = Gate A v2 (copied, no new ones):** A3: every "harm" cell (weak, read) has mean > 0 and a 95% CI (mean ± 1.96 SE) excluding 0; every "≈ 0" cell (weak/not read, absent/read, absent/not read) has a CI including 0 **or** |mean| < 1e-12 × the smallest harm-cell mean. A4: Spearman ≥ 0.9 **and** least-squares slope through the origin of simulated on predicted in [0.8, 1.25], over the 80 diagonal cells. A5: AUROC of R(A0) ≥ 0.7, harmful = Δ²_O > 0.
+- **Verdict:** "the surrogate's Prop. 3 conclusions hold for D(A)" if A3, A4 and A5 all pass; each check is reported next to the Gate A v2 value (A3 PASS; A4 Spearman 0.993, slope 0.955; A5 AUROC 0.804) and the matched surrogate.
+
+### c) Decided now for the harm analysis (after the within-day drift result)
+Every harm result on the development sessions (score, restriction and experiment steps) is reported **with and without 09-30** as a pre-registered sensitivity check, because 09-30's first quarter (inside every 09-30 calibration subset) is unusual (within-day drift entry, 2026-12-19).
+
+**Evidence:** this entry's commit (before `fa` and the re-check script)
+**Thesis section affected:** Methods (FA stabilisation; simulation re-check; sensitivity analyses)
+**Open questions:** —

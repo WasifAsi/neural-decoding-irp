@@ -139,6 +139,24 @@ def mmd2_and_grad(P, Y, A, bandwidths):
     return val, G.T @ P
 
 
+def fit_mmd(P, Y, lambda0, max_iter=MAX_ITER):
+    """A = argmin MMD²(P (I + A)ᵀ, Y) + λ0 ‖A‖_F² from A = 0 (L-BFGS-B, analytic gradient).
+    Bandwidths {0.5, 1, 2} × median pairwise distance of Y. Returns (A, bandwidths, optimiser info)."""
+    d = P.shape[1]
+    h = float(np.median(pdist(Y)))
+    bws = tuple(f * h for f in BANDWIDTH_FACTORS)
+
+    def f(a):
+        A = a.reshape(d, d)
+        v, g = mmd2_and_grad(P, Y, A, bws)
+        return v + lambda0 * (A ** 2).sum(), (g + 2 * lambda0 * A).ravel()
+
+    res = minimize(f, np.zeros(d * d), jac=True, method="L-BFGS-B", options=dict(maxiter=max_iter))
+    info = dict(success=bool(res.success), nit=int(res.nit), objective=float(res.fun),
+                objective_at_0=float(f(np.zeros(d * d))[0]))
+    return res.x.reshape(d, d), bws, info
+
+
 class MMDAdapter(Adapter):
     kind = "mmd"
 
@@ -158,19 +176,7 @@ class MMDAdapter(Adapter):
             ys.append(pts[rng.choice(len(pts), min(self.n_src, len(pts)), replace=False)])
         Y = np.concatenate(ys)
         self.source_dirs_ = list(self.dirs_)
-        h = float(np.median(pdist(Y)))
-        self.bandwidths_ = tuple(f * h for f in BANDWIDTH_FACTORS)
-        lam, d = self.lambda0, self.d
-
-        def f(a):
-            A = a.reshape(d, d)
-            v, g = mmd2_and_grad(P, Y, A, self.bandwidths_)
-            return v + lam * (A ** 2).sum(), (g + 2 * lam * A).ravel()
-
-        res = minimize(f, np.zeros(d * d), jac=True, method="L-BFGS-B", options=dict(maxiter=self.max_iter))
-        self.A_ = res.x.reshape(d, d)
-        self.opt_ = dict(success=bool(res.success), nit=int(res.nit), objective=float(res.fun),
-                         objective_at_0=float(f(np.zeros(d * d))[0]))
+        self.A_, self.bandwidths_, self.opt_ = fit_mmd(P, Y, self.lambda0, self.max_iter)
 
     def _scores(self, X):
         Z = super()._scores(X)
