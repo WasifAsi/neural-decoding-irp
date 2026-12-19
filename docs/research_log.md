@@ -630,6 +630,47 @@ Template:
 - Audit `mean_rate_hz` for final sessions can only be re-checked after `FROZEN.md` (values from B3 stand).
 - Cycle-GAN (Gate C) may need a pre-specified sub-sample of the 5,796 subsets if fits are slow; decide then, from this file.
 
+## 2026-12-19 — ΔPD audit: decision rule (written before computing)
+**Step:** extra analysis, retrospective check (`feat/pd-shift-audit`), rule only
+**What I did:** Wrote down the decision rule for the audit of the mean signed ΔPD = +6.8° (entry "Tuning drift": Chewie, 5 development sessions vs source, well-tuned pairs R² ≥ 0.10 in both sessions, 134 pairs). Committed before any new number is computed.
+**Why:** +6.8° has already been seen, so this is a **retrospective check**, not a blind test. Fixing the rule first stops it from being bent to fit the result.
+**Data:** Chewie source 2016-09-27 + the 5 development sessions only (`irp.sessions`); no final or Mihili session is read.
+**Rule (no changes after seeing results).** Verdicts:
+- **"Shared rotation (real)"** if all of: (S1) the pooled mean signed ΔPD 95% CI excludes 0; (S2) at least 4 of 5 sessions have a mean signed ΔPD of the same sign as the pooled mean; (S3) the within-day controls (step 3) have CIs that include 0; (S4) reach angles (step 4) do **not** rotate by a similar amount.
+- **"Behavioural"** if reach angles rotate in the same direction as ΔPD by a similar amount.
+- **"Not different from noise"** if the pooled CI includes 0, **or** the within-day controls show a similar shift.
+- Order: "Behavioural" is checked first, then "Not different from noise", then "Shared rotation (real)". If none applies (e.g. CI excludes 0 but only 3 of 5 signs agree), the verdict is **"Inconclusive"**, and the failed criteria are named.
+**Operational definitions (fixed now, needed to apply the words above):**
+- Angles: ΔPD = PD(dev) − PD(source), wrapped to [−180°, 180°), positive = counter-clockwise in the target frame (`irp.tuning.pd_difference`).
+- Per-session CI: percentile bootstrap, resample electrodes within the session, B = 10,000, seed 0.
+- Pooled estimate = **mean of the 5 session means** (the session is the unit); the electrode-pooled mean is reported too. Pooled CI: two-stage bootstrap (resample sessions with replacement, then electrodes within each drawn session), B = 10,000, seed 0.
+- "Similar amount / similar shift": same sign as the pooled ΔPD **and** magnitude ≥ 50% of |pooled ΔPD|.
+- Within-day controls (S3): each of the 6 days (source + 5 development), two splits: chronological halves (`irp.trajectories.chronological_halves`) and one random direction-balanced split (`split_half_indices`, seed 0); PDs fitted with `irp.tuning.fit_cosine` on `movement_rates`; electrodes with R² ≥ 0.10 in both halves; ΔPD = second − first half. For each split type, a pooled CI over the 6 days (same two-stage bootstrap). S3 passes if both pooled CIs include 0. Within-day "similar shift" = either split type's pooled mean meets the "similar" definition. Per-day CIs are reported, not used in the verdict.
+- Reach angle (step 4): cursor displacement from movement onset to onset + 500 ms (end of the movement window, `MOVE_MS`), mapped into the target frame with the **source day's** 2×2 frame map (`irp.data.fit_frame_map` on the source day's trials), so a rotation across days is not absorbed. Per session and direction: circular mean angle; change = dev − source per direction; per-session reach rotation = mean of the 8 per-direction changes. Pooled reach rotation = mean of the 5 session values. S4 fails (and "Behavioural" applies) if the pooled reach rotation is "similar" to the pooled ΔPD.
+- Robustness (step 5, reported, does not change the verdict): (a) fixed channel set = electrodes with source R² ≥ 0.10, no condition on the development day; (b) R² ≥ 0.20 in both; (c) weighted by tuning depth, weight = √(depth_source · depth_dev).
+**Evidence:** this entry's commit (before the audit code)
+**Thesis section affected:** Results (tuning drift), Methods (statistics)
+**Open questions:** —
+
+## 2026-12-19 — ΔPD audit result: shared rotation (retrospective)
+**Step:** extra analysis, retrospective check (`feat/pd-shift-audit`)
+**What I did:** Applied the rule committed in e5026cb (entry above) with the new `src/irp/pd_audit.py` (bootstrap CIs, within-day split ΔPD, reach angles in a fixed frame, verdict) and `scripts/run_pd_shift_audit.py`. Chewie source + 5 development sessions only; no final or Mihili session read. Step 2 and step 5 from `results/tuning/pd_change.csv`; steps 3 and 4 reload the 6 sessions.
+**Why:** The +6.8° was noticed after the tuning analysis; before building drift models on it, check that it is not noise, a within-day trend or a change in the reach itself. **Retrospective check** (the number was seen first).
+**What I found:**
+- Input check: 134 well-tuned pairs, electrode-pooled mean +6.83° (= log).
+- **Step 2, per session** (mean signed ΔPD [95% CI], n): 09-28 +1.9° [−5.2, +9.1] 31; 09-29 +5.8° [−1.2, +11.8] 33; 09-30 +10.9° [+4.4, +17.8] 26; 10-06 +10.9° [−5.5, +24.8] 18; 10-07 +7.1° [−12.5, +24.4] 26. Medians 1.8 / 7.6 / 10.9 / 11.9 / 12.4°; circular means 1.9 / 6.4 / 10.7 / 13.1 / 13.3°. **Pooled (mean of session means) +7.33° [+1.28, +13.29]**; signs **5 of 5 positive**. Only one session CI (09-30) excludes 0 alone.
+- **Step 3, within-day** (half 2 − half 1, R² ≥ 0.10 in both halves): pooled over 6 days, chronological **−1.60° [−5.78, +1.68]** (n = 204), random **−0.18° [−2.35, +1.86]** (n = 202). Both include 0; neither is a similar shift (the chronological one has the opposite sign). Largest single day: 09-28 chronological −7.2° [−17.5, +0.5].
+- **Step 4, behaviour:** source frame map R² 0.973. Reach rotation vs source (mean over 8 directions): +0.5, +0.3, +1.0, +0.0, +1.3° (per direction within about ±5°); **pooled +0.63°**, i.e. 9% of the ΔPD. The reach does not rotate.
+- **Step 5, robustness** (pooled mean [CI], signs +/−): (b) R² ≥ 0.20 both, n = 82: **+9.53° [+1.71, +17.63]**, 5/0; (c) depth-weighted: **+8.20° [+1.94, +14.18]**, 5/0; (a) source-day channel set (R² ≥ 0.10 on the source day only), n = 200: **+2.67° [−5.65, +12.72]**, 2/3. In (a), 66 of 200 electrodes have development-day R² < 0.10; their PDs are noisy (median |ΔPD| 35.7°, mean −5.8°) and dilute the shift.
+- Criteria: S1 ✓, S2 ✓ (5/5), S3 ✓, S4 ✓ (reach not similar).
+**Decision:** **Verdict = "Shared rotation (real)"** under the pre-written rule. Wasif agreed (2026-12-19, after the results) with the four operational clarifications written with the rule: "similar" = same sign and ≥ 50% of the size; two-stage bootstrap with 10,000 draws; source-day reach frame; "Inconclusive" fallback. Reported as retrospective. Caveat for the thesis: the shift is seen only among electrodes tuned on both days. With a channel set fixed on the source day alone it is not significant (robustness (a)); the rule does not use robustness for the verdict, so the verdict stands. The effect is small (≈ 7°) and grows from +2° at 1 day to ≈ +11° at 3–9 days.
+**Evidence:** rule commit e5026cb; this entry's commit; `scripts/run_pd_shift_audit.py`; `results/pd_shift_audit/` (session_dpd.csv, within_day.csv, reach_angles.csv, robustness.csv, verdict.txt, config.json); figure `docs/figures/pd_shift_audit.png`
+![ΔPD audit](figures/pd_shift_audit.png)
+**Thesis section affected:** Results (tuning drift), Methods (statistics)
+**Open questions:**
+- Is the shared rotation a rotation of PDs or gain-aligned drift?
+- Robustness (a) disagrees: report it next to the main result; decide with the mentor whether "tuned on both days" is the right population for the tuning-drift results.
+
 ## 2026-12-19 — Smoke test passed; skeleton numbers are not results
 **Step:** chore (`chore/smoke-test`), before any further analysis
 **What I did:** Wrote `scripts/smoke_test.py` (PASS/FAIL table, exit code 1 on failure) and `tests/test_smoke_test.py` (runner turns exceptions into FAIL; environment + simulation checks; all checks on local data, skipped without `paths.local.yaml`). Data: Chewie source 2016-09-27 + development 2016-09-28 only; no final or Mihili session read (the calib check reads subset **metadata** only, allowed before `FROZEN.md`).
