@@ -938,3 +938,64 @@ gain_fixed(b) = R²(offset fitted on block 1, on block b) − R²(none, block b)
 **Open questions:**
 - 09-30's first-quarter transient sits inside every 09-30 calibration subset: should 09-30 be flagged in the harm analysis (sensitivity check without it)?
 - Is the partial reversion towards the source in the decoder's potent or null space (analysis C in `drift.py`)?
+
+## 2026-12-19 — adapters.py part 2: rules (written before fitting or simulating)
+**Step:** plan 13 part 2 (`feat/adapters-fa`). Source + 5 development sessions only. Code change before this entry: the MMD optimisation moved into a shared `adapters.fit_mmd(P, Y, λ0)` (used by the real-data adapter and the simulator); it reproduces a saved part-1 fit exactly (10-06, 2x8, seed 1: R² 0.44266 both).
+
+### a) FA stabilisation (after Degenhart et al. 2020)
+- **Space:** sqrt counts of the frozen decoder's 53 kept channels; points = the 20 window bins of each trial.
+- **Source FA:** `sklearn` `FactorAnalysis` (`svd_method="lapack"`, deterministic). Number of factors k chosen **on the source day only**: 5 contiguous chronological folds (as `model.py`), grid k ∈ {2, 4, 6, 8, 10, 12, 16, 20}, score = held-out mean log-likelihood per bin; choose the **smallest k within 1 SE of the best mean**. Then fitted once on the whole source day and frozen (loadings L_src, noise Ψ_src).
+- **New day, calibration trials only:** FA with the same k on the calibration trials' window bins (L_new, Ψ_new); Ψ_new floored at 0.01 × that channel's source-day variance (guards channels silent in calibration).
+- **Alignment:** orthogonal Procrustes O = argmin ‖L_new[S] O − L_src[S]‖_F over the stable set S.
+- **Stable-channel rule:** start with S = all 53 channels; repeat: fit O on S; per channel d_i = ‖(L_new O)_i − L_src,i‖; S = the **B = 32** channels (60% of 53, rounded) with the smallest d_i; stop when S does not change or after 20 iterations. B is fixed here, not tuned.
+- **Means (composition-matched, as the offset adapter):** μ_src = source mean over the calibrated directions (equal weight per direction, window bins); μ_new = calibration mean computed the same way.
+- **Mapping:** ẑ_new = (I + L_newᵀΨ_new⁻¹L_new)⁻¹ L_newᵀΨ_new⁻¹ (x − μ_new); x̂ = x − μ_new + μ_src + (L_src Oᵀ − L_new) ẑ_new, on every bin (history bins included), then the frozen decoder. If the new loadings equal the source loadings up to the rotation, the mapping is exactly the offset adapter.
+- **Run:** the frozen 8-direction subsets (r ∈ {1, 2, 4, 6}, seeds 0–2, 5 development sessions); test-half R² and RMSE / source velocity SD (full window and movement period) for none, offset, mmd (λ0 = 1e-3) and fa side by side. 2- and 4-direction cells are not run.
+- **Done when (same rule as part 1):** fa's seed-mean test-half R² > none in **≥ 4 of 5** development sessions at **every** r. If it fails it is logged as a fail; no rule change after seeing results.
+
+### b) MMD re-check of the B4 simulator (CLAUDE.md plan 13)
+- **What changes:** the closed-form surrogate fit is replaced by the MMD fit A0_MMD = `fit_mmd(P, Y, λ0 = 1e-3)` (frozen λ0; kernel, bandwidths and optimiser as on real data). P = all calibration points (|C| · r · 20 bins). Y = composition-matched source sample: 30 simulated source trials per calibrated direction (`N_SOURCE_PER_DIR`), 100 points per direction drawn without replacement (as the real adapter).
+- **What stays:** systems, cells, budgets and seed counts of Gate A: **A3** (6 cells × 8 budgets × 200 seeds), **A4** (the 80 diagonal cells, generator seed 2026, 300 seeds each), **A5** (1000 tuned-system fits). The fixed §5.4 formula is evaluated exactly as in Gate A, with the cell's surrogate penalty λ0′ (no MMD-specific formula exists; the question is whether the surrogate's formula still predicts MMD harm). R(A) computed as in Gate A (support weights from measured calibration means, τ = TAU_REF). Not re-run: A1/A2 (properties of R and of the null space, not of how A is fitted) and the descriptive A4 extras.
+- **Randomness:** each fit has its own generator seeded by (check, cell, seed) so it can run in parallel; draws therefore differ from Gate A's. **Matched reference:** the surrogate refitted on the same calibration draw, scored with the same thresholds.
+- **Thresholds = Gate A v2 (copied, no new ones):** A3: every "harm" cell (weak, read) has mean > 0 and a 95% CI (mean ± 1.96 SE) excluding 0; every "≈ 0" cell (weak/not read, absent/read, absent/not read) has a CI including 0 **or** |mean| < 1e-12 × the smallest harm-cell mean. A4: Spearman ≥ 0.9 **and** least-squares slope through the origin of simulated on predicted in [0.8, 1.25], over the 80 diagonal cells. A5: AUROC of R(A0) ≥ 0.7, harmful = Δ²_O > 0.
+- **Verdict:** "the surrogate's Prop. 3 conclusions hold for D(A)" if A3, A4 and A5 all pass; each check is reported next to the Gate A v2 value (A3 PASS; A4 Spearman 0.993, slope 0.955; A5 AUROC 0.804) and the matched surrogate.
+
+### c) Decided now for the harm analysis (after the within-day drift result)
+Every harm result on the development sessions (score, restriction and experiment steps) is reported **with and without 09-30** as a pre-registered sensitivity check, because 09-30's first quarter (inside every 09-30 calibration subset) is unusual (within-day drift entry, 2026-12-19).
+
+**Evidence:** this entry's commit (before `fa` and the re-check script)
+**Thesis section affected:** Methods (FA stabilisation; simulation re-check; sensitivity analyses)
+**Open questions:** —
+
+## 2026-12-19 — adapters.py part 2: results — FA done-when NOT met; MMD re-check: Prop. 3 conclusions do NOT hold for D(A)
+**Step:** plan 13 part 2 (`feat/adapters-fa`), rules in fd901fa
+**What I did:** `fa` adapter in `src/irp/adapters.py` (source FA, stable-channel Procrustes alignment, `fit_trials` refuses test-half positions) + 4 tests (identical data → identity; known loading rotation recovered with 3 perturbed channels excluded; only calibration trials used; test half refused; k rule). `scripts/run_adapters_fa.py`, `scripts/run_mmd_recheck.py`. Code commit 2329994.
+**What I found — a) FA stabilisation:**
+- Source-day FA factors: held-out log-likelihood per bin −31.98 (k = 2), −31.38 (4), −31.08 (6) … −30.88 (12, best); fold SE ≈ 0.64 (chronological folds differ a lot), so the 1-SE rule chooses **k = 4**.
+- none / offset / mmd reproduced part 1 exactly (max |ΔR²| = 0 over 180 fits).
+- **Test-half R², seed means, r = 6:** 09-28 none 0.096 / fa **0.587**; 09-29 0.451 / 0.439; 09-30 0.334 / 0.151; 10-06 0.337 / 0.448; 10-07 0.267 / 0.366. Mean over sessions (r = 1, 2, 4, 6): fa 0.355, 0.374, 0.390, **0.398** (offset 0.363–0.369; mmd 0.308–0.317; none 0.297). FA is the only adapter that improves with r.
+- **Done when: NOT met** — fa beats none in **3/5** sessions at every r (loses on 09-29 and 09-30). Without 09-30 it would be 3/4 (descriptive only; the rule is as written).
+- Diagnostics: stable-set iterations median 2 (max 5); channels unstable in ≥ 59/60 fits: elec50, elec55, elec56, elec64, elec91. ‖O − I‖_F median 2.76 is not a drift measure (FA loadings are identified only up to rotation in each fit).
+**What I found — b) MMD re-check (Gate A v2 thresholds; A3 200 seeds, A4 80 cells × 300 seeds, A5 1000 fits; optimiser converged in 100% of fits):**
+
+| check | Gate A v2 (surrogate) | surrogate, same draws | **MMD (λ0 = 1e-3)** |
+|---|---|---|---|
+| A3 | PASS | PASS (harm 8/8, ≈0 24/24) | **FAIL** (harm 8/8, ≈0 16/24) |
+| A4 | ρ 0.993, slope 0.955 | PASS (ρ 0.993, slope 0.951) | **FAIL** (ρ 0.547, slope 0.090) |
+| A5 | AUROC 0.804 | PASS (AUROC 0.801) | **FAIL** (AUROC 0.552) |
+
+- The matched surrogate reproduces Gate A, so the re-check setup is right; the failure is specific to the MMD fit.
+- **A3:** absent cells stay exactly 0, but "weak, not read" shows harm 0.054–0.12 at every budget (CI excludes 0): the MMD fit couples the weak pattern into the **read** patterns (the surrogate's exact source means make that coupling exactly 0). "Weak, read" harm is smaller with MMD (0.059–0.130) than with the surrogate.
+- **A4:** MMD harm is far smaller than the formula predicts (slope 0.09; |C| = 2: ρ 0.63 / slope 0.21; |C| = 4: ρ 0.51 / −0.01). The MMD fit moves much less (A5 median ‖A0‖_F 1.02 vs 3.13 for the surrogate) and its harm does not follow the surrogate's weak-support formula.
+- **A5:** R flags harmful MMD fits barely above chance (AUROC 0.552); only 54% of MMD fits are harmful (surrogate 91%).
+- **Verdict (rule fd901fa): the surrogate's Prop. 3 conclusions do NOT hold for D(A).**
+**Run note (memory):** the first full re-check died when Windows ran out of memory (no outputs; 2-seed dry-run files deleted). Likely cause: every worker started a 16-thread BLAS pool; the main process, which loaded numpy before thread limits, committed 1,109 MB, against 223 MB for a 1-thread worker. Fix (no result change): OMP/MKL/OPENBLAS_NUM_THREADS = 1 in every worker (checked with threadpoolctl: 1 thread), workers rebuild their data from small indices, `--workers`, batches saved and skipped on re-run. A tiny run with 1 and 4 workers gave **byte-identical** outputs (all 7 files), and a re-run skipping saved batches gave an identical `recheck.txt`. Worker count: one worker peak 223 MB committed (192 MB working set), main 180 MB, free RAM 4,860 MB → 70% = 3,402 MB → **14 workers**. Full run: 18 min, worker peak 205 MB (commit 244 MB), all workers 1 BLAS thread.
+**Decision:** both pre-registered outcomes are recorded as they are: FA done-when **not met**; MMD re-check **does not hold**. No rule change. Plan 13 is finished (parts 1 and 2). What this means for `score.py` (the linear harm estimate R is validated for the surrogate fit, not for the MMD adapter) is Wasif's decision.
+**Evidence:** rules fd901fa; code 2329994; this entry's commit; `results/adapters_fa/` (fa_k_cv.csv, fits.csv, test_summary.csv, done_when.csv, verdict.txt, config.json); `results/mmd_recheck/` (batches/, a3.csv, a4_cells.csv, a5_fits.csv, recheck.txt, config.json, memory.json); figures `docs/figures/adapters_fa.png`, `docs/figures/mmd_recheck.png`
+![FA](figures/adapters_fa.png)
+![MMD re-check](figures/mmd_recheck.png)
+**Thesis section affected:** Methods (FA stabilisation; simulation re-check), Results (full-coverage adaptation; simulation), Discussion (scope of the harm formula), Limitations
+**Open questions:**
+- Is the "weak, not read" harm caused by the MMD objective itself or by the finite source sample it matches (the surrogate uses exact source means)? A control would be the surrogate fitted to sampled source means.
+- `score.py`: keep R for the surrogate-type update only, derive or calibrate a score for the MMD adapter, or rely on the method-agnostic score R_MA? (Decision for Wasif, before `score.py`.)
+- MMD with λ0 = 1e-3 barely moves weakly excited patterns; is the low harm share (54%) a property of MMD, or of the median-distance bandwidth in 16 dimensions?

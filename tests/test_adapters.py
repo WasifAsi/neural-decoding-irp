@@ -111,3 +111,51 @@ def test_unused_calibration_trials():
     d = np.tile(np.arange(8), 4)                                  # 32 trials, pool = 0..15
     out = ad.unused_calibration_trials(d, [0, 1, 8])
     assert list(out[0]) == [] and list(out[1]) == [9] and list(out[2]) == [2, 10]
+
+
+# ---------------------------------------------------------------- FA stabilisation
+@pytest.fixture(scope="module")
+def fa_setup(setup):
+    dec, src = setup
+    return dec, src, ad.fit_source_fa(dec, src, 3)
+
+
+def test_fa_identical_data_gives_identity(fa_setup):
+    dec, src, sfa = fa_setup
+    fa = ad.make("fa", dec, source_fa=sfa).fit(src["X"], src["direction"], H, src)
+    assert np.allclose(fa.O_, np.eye(3), atol=1e-6)
+    assert np.allclose(fa.mu_new_, fa.mu_src_)
+    assert np.allclose(fa.predict(src["X"], H), dec.predict(src["X"]), atol=1e-6)
+
+
+def test_fa_known_rotation_recovered_and_unstable_channels_excluded():
+    rng = np.random.default_rng(5)
+    L_src = rng.normal(size=(30, 4))
+    R = np.linalg.qr(rng.normal(size=(4, 4)))[0]
+    assert np.allclose(ad.procrustes(L_src @ R.T, L_src), R)
+    L_new = L_src @ R.T
+    bad = [2, 11, 25]
+    L_new[bad] += 3 * rng.normal(size=(3, 4))                    # three channels change their loadings
+    rot, S, _ = ad.stable_alignment(L_new, L_src, n_stable=20)
+    assert np.allclose(rot, R, atol=1e-8) and not S[bad].any()
+
+
+def test_fa_uses_only_calibration_trials_and_refuses_test_half(fa_setup):
+    dec, src, sfa = fa_setup
+    n = len(src["direction"])
+    pos = np.arange(16)                                          # inside the calibration half (0..47)
+    a = ad.make("fa", dec, source_fa=sfa).fit_trials(src["X"], src["direction"], H, src, pos)
+    X2 = src["X"].copy()
+    X2[16:] = np.random.default_rng(9).poisson(20, X2[16:].shape)  # every other trial changed
+    b = ad.make("fa", dec, source_fa=sfa).fit_trials(X2, src["direction"], H, src, pos)
+    assert np.allclose(a.O_, b.O_) and np.allclose(a.M_, b.M_) and np.allclose(a.mu_new_, b.mu_new_)
+    with pytest.raises(ValueError):
+        ad.make("fa", dec, source_fa=sfa).fit_trials(src["X"], src["direction"], H, src, [0, n - 1])
+
+
+def test_fa_k_selection_rule():
+    def rows(spread):                                            # fold values m + spread·(0..4): SE = spread·0.707
+        return [dict(k=k, fold=f, loglik=m + spread * f) for k, m in [(2, -5.0), (4, -4.02), (6, -4.0)]
+                for f in range(5)]
+    assert ad.select_k(rows(0.05)) == 4                          # gap 0.02 < SE 0.035
+    assert ad.select_k(rows(0.01)) == 6                          # gap 0.02 > SE 0.007
