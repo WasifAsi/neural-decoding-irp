@@ -1273,3 +1273,109 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 *Figure: A — noise-corrected potent share per session and part with trial-bootstrap 95% CI, against the covariance-matched 95% chance range (bars). B — corrected energy of the direction-dependent part [CI] vs its uncorrected energy.*
 **Thesis section affected:** Results (analysis C), Methods (noise correction, bootstrap)
 **Open questions:** does the direction-dependent drift's lean towards the read-out keep growing with days? Only testable on the final sessions (after FROZEN.md) or on Mihili.
+
+## 2026-12-20 — restrict.py (plan 15, RQ3): rule (written before running)
+**Step:** plan 15 (`feat/restrict`). `feat/drift-nc` merged into `main` (4c4d536). Chewie source + 5 development sessions; final and Mihili never read. Adapter: **means only** (the one R is validated for); MMD and FA are not penalised in this step. Follows Methodology v5 (eq:fitg; Table "Baselines and controls"; Table "Settings and tuning"; success criterion "Penalty (RQ3)").
+
+**a) Selective penalty.** A_γ = argmin_A [D(A) + λ0′ ‖A‖_F² + γ R(A)] (eq:fitg). D(A) = the means adapter's data term (mean over calibration direction × window-bin points, top 16 PCs, of ‖(I + A) m̂ − m_src‖²); λ0′ = the means adapter's ridge = **0.0018** (0.01 × mean source signal power; source day only, the same for every fit); R = the lagged real-data R of `score.harm_score_lagged` (τ = 0.0153, H_C from the measured calibration means, n = r·|C|, Q̃ from the omitted directions' source trials, V_S = 0.2249) — exactly as in score.py part 2.
+- **Solver (closed form):** every penalty is quadratic, P(A) = aᵀGa with a = vec(A) (column-major); R: G = Jᵀ(Q̃ ⊗ I₂)J/(V_S + ε), J = [H^½ ⊗ W_0; …; H^½ ⊗ W_3]. Then **(S ⊗ I + λ0′ I + γG) a = vec(C − S)**, S = m̂ᵀm̂/N, C = m_srcᵀm̂/N (256 × 256 linear system). Code: `irp.restrict.fit_penalized`, `quad_r`, `quad_support`.
+- **Tests** (`tests/test_restrict.py`, pass): the quadratic forms equal R (lagged) and ‖A H^½‖² (rel. 1e-10); **γ = 0 gives exactly A0** (= `simulate.fit_surrogate`, atol 1e-12); along a γ grid (0, 1e-6 … 1e2), **R(A_γ) never increases** and falls below 1% of R(A0); the fast prediction change Σ_l W_l A z_{t−l} equals the adapter's own prediction change (atol 1e-10).
+- 8-direction subsets: no omitted directions, so R is undefined and A_γ = A0 (v5); they are not part of RQ3.
+
+**b) Methods compared** (each a closed-form fit on the same calibration data):
+1. **none** (A = 0); 2. **A0** (means adapter, λ0′); 3. **fixed regularisation**: λ0 ∈ grid (γ = 0); 4. **uniform shrinkage** ρA0; 5. **selective** A_γ (penalty R); 6. **support-only**: penalty ‖A H_C^½‖_F² (H_C without W and Q_O); 7. **sensitivity-only**: penalty R with H_C = I (W and Q_O without H_C).
+
+**c) Grids (log, 13 values each, equal budget) and tuning.**
+- **Penalty grids** are scaled by each penalty's typical curvature so that all three cover the same range relative to the ridge: γ_P ∈ {0} ∪ {λ0′ / Ĝ_P × 10^c : c = −2, −1.5, …, 3.5}, with Ĝ_P = median largest eigenvalue of G_P measured in the timing test (calibration-side quantities only, no outcomes): **Ĝ_R = 0.030, Ĝ_support = 0.145, Ĝ_sensitivity = 0.918**. (Data-term curvature for reference: largest eigenvalue of S ≈ 2.5.)
+- **Fixed regularisation:** λ0 ∈ λ0′ × {10^0, 10^0.5, …, 10^6} (10^0 = A0).
+- **Shrinkage:** ρ ∈ {0} ∪ {10^−2.75, 10^−2.5, …, 10^0} (ρ = 1 = A0, ρ = 0 = none).
+- **Tuning = leave-one-session-out over the 5 development sessions**, the same for every method: for held-out session s, each method's grid value is the one with the lowest **mean E_O over all 2- and 4-direction fits of the other 4 sessions** (their test halves). That value is then applied to every fit of session s. **What each choice may see:** the other 4 sessions' calibration fits and test-half errors; of session s, only its own calibration trials (to fit A). Session s's test half is used only for its reported outcome, never for any choice. τ, λ0′ and the decoder are fixed (no tuning here).
+
+**d) Outcomes and pilot criterion.** Fits: the frozen 2- and 4-direction subsets of the 5 development sessions (adjacent2 480, opposite2 240, adjacent4 480, spread4 120 = 1,320 fits). On the test half (window bins), with the source velocity SD (`dec.vel_sd_`):
+- **E_O** = mean over the omitted directions (equal weight) of each direction's RMSE / vel_sd (v5: RMSE, directions weighted equally); **E_C** (represented, the plan's E_R) = the same over the calibrated directions. Predictions = frozen decoder + Σ_l W_l A z_{t−l} (exact).
+- **Per held-out session:** Δ_s = mean over its 264 fits of E_O(A_γ) − E_O(ρA0), each with its LOSO-tuned value.
+- **Pilot criterion (development data; the real test is on the final sessions after FROZEN.md):** PASS if (1) the mean of Δ_s over sessions < 0 **and** its session-level bootstrap 95% CI (10,000 resamples of the sessions with replacement, percentile, seed 2026) excludes 0, **and** (2) mean E_C(A_γ) ≤ 1.05 × mean E_C(ρA0) (means over sessions of per-session means).
+- **Do the single-ingredient controls do as well?** (descriptive): the same Δ and CI for support-only − A_γ, sensitivity-only − A_γ and fixed-λ0 − A_γ ("as well" = CI includes 0 or favours the control). Also reported: none, A0, every method's E_O and E_C per session, by arrangement and r, and deterioration frequency (E_O above none's).
+- **Sensitivity (pre-registered):** everything repeated **without 09-30**, i.e. LOSO over 4 sessions with 09-30 removed from tuning and evaluation, 4-session bootstrap. The 5-session result is the primary verdict; the two are reported together.
+- Tuned values are reported per held-out session; a value at the edge of its grid is flagged (grids are not extended after seeing results). With 5 (4) sessions the session bootstrap is coarse.
+
+**Added 2026-12-20 (Wasif, after approving the rule, before running; descriptive only, not part of pass/fail):** (1) **all outcomes** (E_O, E_C, Δ vs shrinkage, every method) are also reported **split by calibration layout** (adjacent2, opposite2, adjacent4, spread4) and **by r**, to compare with the calibration-geometry prediction; (2) the **tuned γ / ρ / λ0** (and support-only / sensitivity-only γ) chosen for each held-out session are reported, and **flagged if they differ across held-out sessions by more than one grid step** (max − min grid index > 1).
+
+**e) Run time / memory (timing test, 16 subsets of 09-28, no outcomes):** one closed-form solve 0.67 ms; per fit ≈ 13 × 5 grid fits + 1 + errors ≈ 0.1–0.2 s → 1,320 fits ≈ 3–4 min in one process; run with the memory-safe pattern (one worker per session, ≤ 5 workers within 70% of free RAM (5,665 MB now), 1 BLAS thread, one saved batch per session, skipped on re-run) ≈ 1 min; worker ≈ 300 MB. Outputs: `results/restrict/` (batches/, fits.csv, tuning.csv, outcomes.csv, criterion.csv, summary.txt, config.json, memory.json), figure `docs/figures/restrict.png`.
+**Evidence:** this entry's commit (rule + `src/irp/restrict.py` + tests), before any restricted fit is evaluated
+**Thesis section affected:** Methods (selective penalty, controls, tuning), Results (RQ3 pilot)
+**Open questions:** —
+
+## 2026-12-20 — restrict.py (plan 15, RQ3): results — pilot criterion FAIL
+**What I did:** ran `scripts/run_restrict.py --workers 5` under the rule above (and its two descriptive additions): 1,320 development fits (2- and 4-direction) × 2,211 configurations (7 methods and their grids), all closed-form; leave-one-session-out tuning; criterion, controls, outcomes by layout and r, tuned values. Chewie source + 5 development sessions only; final and Mihili never read.
+**Why:** RQ3 pilot (Methodology v5 "Penalty (RQ3)").
+**Implementation fix (after the first run, logged openly):** the first analysis pivoted fits on (session, cell) only, so fits with the same cell but different arrangement / rotation / seed were averaged together before the session means were taken. Fixed by keying each fit on (session, cell, arrangement, rotation, seed), with an assert that there is one row per fit (1,320). The per-fit grid results were unaffected; Δ went from +0.0617 [−0.0556, +0.1603] to **+0.0612 [−0.0560, +0.1599]** and the verdict did not change. Panel D labels were moved apart (cosmetic).
+**What I found (E = omitted/represented RMSE / source velocity SD; means over held-out sessions):**
+
+| method | E_O | E_C | deterioration (E_O > none) |
+|---|---|---|---|
+| none | 1.227 | 1.227 | — |
+| A0 | 1.506 | 1.106 | 89% |
+| fixed λ0 | 1.239 | 1.229 | 49% |
+| shrinkage ρA0 | 1.234 | 1.218 | 52% |
+| **selective A_γ** | 1.295 | 1.134 | 64% |
+| support-only | 1.296 | 1.126 | 62% |
+| sensitivity-only | 1.276 | 1.159 | 61% |
+
+- **Criterion (5 sessions):** Δ = E_O(selective) − E_O(shrinkage) = **+0.061 [−0.056, +0.160]**, so part 1 is **not met** (the sign is the wrong way and the CI includes 0). E_C ratio selective/shrinkage = 0.931, so part 2 is met. **FAIL.**
+- **Without 09-30:** Δ = +0.029 [−0.098, +0.136]; E_C ratio 0.907. **FAIL.**
+- **Per session:** the selective penalty beats shrinkage only in **09-28** (1.224 vs 1.379, where no adaptation is itself worst); it loses in 09-29, 09-30 and 10-07 (by 0.08–0.19) and ties in 10-06.
+- **Ingredients:** support-only ≈ selective (+0.001 [−0.002, +0.005]). Sensitivity-only is slightly *better* than selective (−0.019 [−0.034, −0.005]; without 09-30, −0.023 [−0.038, −0.005]). So the support weighting H_C adds nothing here.
+- **Every penalised method is far better than A0** (A0 − selective = +0.211 [+0.173, +0.247]). The penalty does what it is built for, cutting R(A_γ) to a median 1.5% of R(A0) at the largest γ, but on these sessions that is not enough to beat simply not adapting (none − selective = −0.068 [−0.173, +0.055]).
+- **Tuned values (addition 2):** all three penalties pick the **top grid edge (index 12) in every held-out session** (spread 0, no >1-step flag, but at the edge). Pooled E_O still falls at the edge (selective 1.315 → 1.295 over the last two steps). Fixed λ0 picks 8/8/12/12/12 (spread 4 → **flag**); shrinkage ρ picks 0/8/7/0/7 (spread 8 → **flag**; ρ = 0, i.e. no adaptation, for 09-28 and 10-06). As the rule says, grids are not extended after seeing results.
+- **By layout (addition 1, E_O):**
+  - adjacent2: selective 1.312, shrinkage 1.235, A0 1.585;
+  - opposite2: selective 1.245, shrinkage 1.231;
+  - adjacent4: selective 1.324, shrinkage 1.236, A0 1.527;
+  - **spread4**: selective **1.210**, shrinkage 1.225, A0 1.224, none 1.227. This is the only layout where the penalty beats shrinkage and none (support-only 1.203).
+  - This matches the calibration-geometry prediction: adjacent layouts (one-sided coverage) give the most A0 harm and the hardest restriction problem; spread coverage gives the least.
+- **By r:** E_O(selective) falls slowly with trials per direction (1.302 at r = 1 → 1.288 at r = 6); A0 falls more (1.560 → 1.456). Shrinkage stays ≈ 1.233 at every r.
+- **E_C:** the penalised methods keep most of the represented-direction gain (selective 1.134 vs A0 1.106, none 1.227); shrinkage and fixed λ0 give most of it up (1.218, 1.229).
+- Run time 23 s with 5 workers; worker peak ≈ 230 MB; 1 BLAS thread.
+
+**Decision:** none yet. The pre-registered RQ3 pilot criterion fails on development data (all 5 sessions and without 09-30). Reported as a null result; the rule is not changed. Possible next steps, for Wasif and the supervisor to decide (none taken):
+- report it as is;
+- a v2 rule with a wider penalty grid, which must be logged as written after these results;
+- move on to Gate B with the selective penalty as a negative finding.
+
+**Evidence:** `scripts/run_restrict.py`, `src/irp/restrict.py`, `tests/test_restrict.py`; `results/restrict/` (summary.txt, criterion.csv, controls.csv, outcomes.csv, by_layout.csv, tuning.csv, fits.csv, memory.json); `docs/figures/restrict.png`.
+![restrict](figures/restrict.png)
+*A: E_O per held-out session (LOSO-tuned). B: E_O(control) − E_O(selective), session bootstrap 95% CI (filled: 5 sessions; open: without 09-30); > 0 favours selective. C: E_O by layout. D: E_C vs E_O.*
+**Thesis section affected:** Results (RQ3 pilot), Discussion (when the penalty fails; ingredient controls)
+**Open questions:** Does the penalty need a larger γ (an edge choice everywhere)? Why does support weighting add nothing over sensitivity alone? Is spread4 the only regime where restriction is worthwhile?
+
+## 2026-12-20 — restrict.py: γ → ∞ limits and trade-off curves (descriptive, added after the results)
+**Decision (Wasif, 2026-12-20):** the pre-registered RQ3 pilot **FAIL is accepted as it is**: no rule v2, no wider grid. The two analyses below were **added after the results**. They are descriptive only, with no pass/fail, and change no verdict.
+**What I did:** `scripts/run_restrict_tradeoff.py --workers 5` (Chewie source + 5 development sessions; final and Mihili never read).
+1. **γ → ∞ limits.** For every fit and each penalty I computed the limit directly (`restrict.fit_limit`): the minimiser of D(A) + λ0′‖A‖² on the null space of the penalty matrix G (eigenvalues ≤ 1e-9 × the largest). New test: the fit at finite γ converges to this limit, and the limit's read-out change W_l A_∞ is 0; for R with full-rank H_C and Q̃ the limit equals P·A0, where P projects onto the null space of the stacked read-out [W_0; …; W_3].
+2. **Trade-off curves.** E_C against E_O across each method's whole grid (from `results/restrict/fits.csv`), pooled over the 5 sessions (all 1,320 fits) and per layout, with the γ → ∞ limits added.
+   - **"Below the shrinkage curve"** is judged against the **exact** shrinkage curve, 101 values of ρ in [0, 1]. This is cheap because the prediction change is linear in ρ.
+   - A point counts as below if **no** shrinkage point has both E_C ≤ its E_C and E_O ≤ its E_O (tolerance 1e-6). No interpolation is used.
+   - *Two comparisons were tried and discarded before this one, logged openly.* (a) Interpolating along the 13-point ρ grid sorted by E_C. This is wrong because the shrinkage curve doubles back in E_C (its minimum is at ρ ≈ 0.56, not at A0), so the line zig-zags through A0 and made selective look "below" (pooled min −0.086). (b) Linear interpolation along the coarse-grid Pareto frontier. This was still wrong: in spread4 the frontier is a single point, and in adjacent2 a chord between ρ ≈ 0.56 and 1 lies above the true curve. Neither is reported.
+- Also an implementation change: `run_restrict.py`'s per-session setup was moved into `session_context` / `fit_inputs` / `errors` so both scripts share it. Output check: the re-run 09-28 batch differs by ≤ 3e-15, and `summary.txt` is byte-identical.
+
+**What I found:**
+1. **The limits are exactly no adaptation for all three penalties.**
+   - Selective and sensitivity-only: the null space has dimension 128 of 256 in every fit, and the limit is A_∞ = P·A0 (median ‖A_∞‖/‖A0‖ = 0.69). The update survives only in directions the decoder does not read, so the prediction change is 0 (largest |W_l A_∞| entry 1e-12).
+   - Support-only: G is full rank (every h_j > 0), so A_∞ = 0.
+   - So E_O and E_C of every limit equal no adaptation in every fit (largest difference 1e-12). Per session E_O = E_C: 09-28 1.379, 09-29 1.111, 09-30 1.159, 10-06 1.212, 10-07 1.271.
+   - Why: in the limit the R penalty forbids any change in predictions, whatever H_C is. This is because H_C is invertible and Q̃ is full rank, so null(G) = {A : W_l A = 0 for every l} is the same for R and sensitivity-only. The support weights shape only the *path* to the limit, not the limit itself.
+2. **Trade-off curves:**
+   - **The selective curve does not lie below the shrinkage curve anywhere**: pooled, adjacent2, opposite2, adjacent4 and spread4 all have 0 points below. Its closest approach is its own γ → ∞ end (= none), which ties shrinkage at ρ = 0 (or is beaten by it: opposite2 by +0.004).
+   - At matched E_C the selective curve sits above shrinkage. Pooled, at its last grid point (E_C 1.134) it has E_O 1.295, while the best shrinkage E_O at E_C ≤ 1.134 is 1.261 (exact curve)
+   - In spread4, shrinkage at ρ ≈ 0.56 (E_C 1.171, E_O 1.178) beats every penalty point on both errors (selective's best: 1.202 / 1.210; min gap +0.032).
+   - Sensitivity-only is never below shrinkage either.
+   - **Support-only is slightly below** in adjacent2 only (4 points, by up to 0.011, near E_C 1.07). **Fixed λ0** is below in adjacent2 (5 points, up to 0.055; one point is left of anything shrinkage reaches), opposite2 (3 points, up to 0.003) and adjacent4 (2 points, 0.0003); pooled it is not below.
+   - Interpretation (descriptive): on these sessions a smaller A0 (shrinkage) is a better use of the represented-direction gain than removing its read-out-visible part selectively.
+
+**Decision:** none further. The RQ3 pilot result stands as a pre-registered null result; these analyses explain it and do not change it.
+**Evidence:** `scripts/run_restrict_tradeoff.py`, `src/irp/restrict.py` (`fit_limit`), `tests/test_restrict.py` (limit test); `results/restrict/tradeoff/` (limits.csv, curves.csv, below.csv, summary.txt, memory.json); `docs/figures/restrict_tradeoff.png`.
+![restrict trade-off](figures/restrict_tradeoff.png)
+*A–E: E_C vs E_O over each method's grid (dots), pooled and per layout. Dotted blue = exact shrinkage curve (101 ρ). Square = none, diamond = A0. The γ → ∞ limits (×) lie exactly on the none square. F: E_O per session for none and the three limits (identical).*
+**Thesis section affected:** Results (RQ3), Discussion (why the penalty fails: its limit is no adaptation; shrinkage dominates the trade-off)
+**Open questions:** would a penalty that keeps part of the read-out change (e.g. R measured against a target rather than zero change) behave differently? Not planned.
