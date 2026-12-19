@@ -114,20 +114,34 @@ def corrected_share(K, B) -> float:
     return corrected_energy(K, B) / corrected_energy(K)
 
 
-def half_drifts(T_src, d_src, T_dev, d_dev, seed, resample_rng=None) -> tuple:
+def bootstrap_weights(direction, rng) -> np.ndarray:
+    """Per-trial bootstrap multiplicities: within each direction, n_k draws with replacement from its n_k trials."""
+    direction = np.asarray(direction)
+    w = np.zeros(len(direction))
+    for k in np.unique(direction):
+        idx = np.flatnonzero(direction == k)
+        w[idx] = rng.multinomial(len(idx), np.full(len(idx), 1 / len(idx)))
+    return w
+
+
+def half_drifts(T_src, d_src, T_dev, d_dev, seed, weights=None) -> tuple:
     """Independent-half drift estimates (D_A, D_B), each (8, bins, channels), from per-trial movement activity
     T (n, bins, channels). Halves: random within each direction on both days (`split_half_indices`).
-    resample_rng: bootstrap over trials, resampling with replacement inside each half (halves stay independent)."""
+    weights: (w_src, w_dev) bootstrap multiplicities from `bootstrap_weights`, drawn ONCE per bootstrap repetition
+    and reused for every split; each trial stays in one half, so the halves stay independent."""
     from irp.trajectories import split_half_indices
 
-    def means(T, d, halves):
+    def means(T, d, halves, w):
         out = []
         for idx in halves:
-            if resample_rng is not None:
-                idx = resample_rng.choice(idx, len(idx), replace=True)
-            out.append(T[idx].mean(0))
+            ww = None if w is None else w[idx]
+            if ww is not None and ww.sum() == 0:              # every trial of this half drawn zero times
+                ww = None
+            out.append(np.average(T[idx], axis=0, weights=ww))
         return np.stack(out)
 
     sA, sB = split_half_indices(d_src, np.arange(len(d_src)), seed)
     dA, dB = split_half_indices(d_dev, np.arange(len(d_dev)), seed)
-    return means(T_dev, d_dev, dA) - means(T_src, d_src, sA), means(T_dev, d_dev, dB) - means(T_src, d_src, sB)
+    ws, wd = (None, None) if weights is None else weights
+    return (means(T_dev, d_dev, dA, wd) - means(T_src, d_src, sA, ws),
+            means(T_dev, d_dev, dB, wd) - means(T_src, d_src, sB, ws))

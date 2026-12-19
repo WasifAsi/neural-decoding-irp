@@ -89,3 +89,13 @@ def test_corrected_share_recovers_a_known_signal_subspace():
     assert abs(drift.corrected_share(K, B) - true) < 0.05
     naive = drift.share(drift.half_drifts(*synthetic_days(sig, n=60, seed=1), seed=0)[0], B)
     assert abs(naive - 3 / 12) < abs(true - 3 / 12)        # uncorrected share is pulled towards p / n by noise
+
+
+def test_bootstrap_weights_and_weighted_halves():
+    d = np.repeat(np.arange(8), 10)
+    w = drift.bootstrap_weights(d, np.random.default_rng(0))
+    assert all(w[d == k].sum() == 10 for k in range(8)) and (w == 0).any()
+    days = synthetic_days(np.zeros((8, 4, 12)), n=10)
+    a = drift.half_drifts(*days, seed=0)
+    b = drift.half_drifts(*days, seed=0, weights=(np.ones(80), np.ones(80)))
+    assert np.allclose(a[0], b[0]) and np.allclose(a[1], b[1])          # unit weights = plain means
