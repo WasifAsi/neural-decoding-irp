@@ -13,13 +13,17 @@ Adapters:
     gain_offset  (sqrt(x) − o) / g per channel; calibration direction means ≈ g · source means + o
     mmd          z_16 ↦ (I + A) z_16, A = argmin MMD²(adapted calibration, composition-matched source)
                  + λ0 ‖A‖_F²   (docs/maths_note.md, eq:fit0)
+    fa           FA stabilisation after Degenhart et al. 2020: new-day FA loadings aligned to the source
+                 loadings on stable channels (rule: research log 2026-12-19, "adapters.py part 2: rules")
 """
 import numpy as np
+import pandas as pd
 from scipy.optimize import minimize
 from scipy.spatial.distance import pdist
+from sklearn.decomposition import FactorAnalysis
 
 from irp.data import N_DIRS
-from irp.model import lagged
+from irp.model import chrono_folds, lagged
 from irp.trajectories import chronological_halves
 
 D_ADAPT = 16
@@ -28,7 +32,11 @@ BANDWIDTH_FACTORS = (0.5, 1.0, 2.0)
 N_SRC_PER_DIR = 100
 G_CLIP = (0.25, 4.0)
 MAX_ITER = 200
-KINDS = ("none", "offset", "gain_offset", "mmd")
+KINDS = ("none", "offset", "gain_offset", "mmd", "fa")
+FA_GRID = (2, 4, 6, 8, 10, 12, 16, 20)
+STABLE_FRAC = 0.6        # B = round(0.6 × kept channels) = 32 of 53
+PSI_FLOOR = 0.01         # new-day noise variance >= 0.01 × source channel variance
+MAX_STABLE_ITER = 20
 
 
 def calibration_trials(n_trials, trial_pos) -> np.ndarray:
@@ -76,6 +84,11 @@ class Adapter:
 
     def _fit(self, X_cal, dir_cal, n_hist, source):
         pass
+
+    def fit_trials(self, X, direction, n_hist, source, trial_pos):
+        """Fit on the calibration trials of a whole session (refuses test-half positions)."""
+        pos = calibration_trials(len(direction), trial_pos)
+        return self.fit(np.asarray(X)[pos], np.asarray(direction)[pos], n_hist, source)
 
     def predict(self, X, n_hist):
         return _readout(self.dec, self._scores(X), n_hist)
@@ -184,9 +197,98 @@ class MMDAdapter(Adapter):
         return Z
 
 
+# ---------------------------------------------------------------- FA stabilisation
+def window_points(dec, X, n_hist) -> np.ndarray:
+    """(n, W, C_kept) sqrt counts of the window bins."""
+    return _sqrt_kept(dec, X)[:, n_hist:]
+
+
+def _fa(k):
+    return FactorAnalysis(n_components=k, svd_method="lapack")
+
+
+def fa_cv(P, grid=FA_GRID, n_folds=5):
+    """Held-out mean log-likelihood per bin for each k; P (n, W, C) window points, chronological folds."""
+    rows = []
+    for f, test in enumerate(chrono_folds(len(P), n_folds)):
+        train = np.setdiff1d(np.arange(len(P)), test)
+        tr, te = P[train].reshape(-1, P.shape[-1]), P[test].reshape(-1, P.shape[-1])
+        for k in grid:
+            rows.append(dict(k=k, fold=f, loglik=float(_fa(k).fit(tr).score(te))))
+    return rows
+
+
+def select_k(rows) -> int:
+    """Smallest k whose mean held-out log-likelihood is within 1 SE of the best mean."""
+    g = pd.DataFrame(rows).groupby("k").loglik.agg(["mean", "std", "count"])
+    g["se"] = g["std"] / np.sqrt(g["count"])
+    best = g["mean"].idxmax()
+    return int(g.index[g["mean"] >= g.loc[best, "mean"] - g.loc[best, "se"]].min())
+
+
+def fit_source_fa(dec, source, k) -> dict:
+    """Frozen source FA: loadings L (C, k), noise psi (C,), per-channel variance (C,)."""
+    P = window_points(dec, source["X"], source["n_hist"]).reshape(-1, int(dec.keep_.sum()))
+    fa = _fa(k).fit(P)
+    return dict(k=k, L=fa.components_.T, psi=fa.noise_variance_, var=P.var(0))
+
+
+def procrustes(A, B) -> np.ndarray:
+    """Orthogonal O minimising ‖A O − B‖_F."""
+    U, _, Vt = np.linalg.svd(A.T @ B)
+    return U @ Vt
+
+
+def stable_alignment(L_new, L_src, n_stable, max_iter=MAX_STABLE_ITER):
+    """Iterate: O on the stable set S; keep the n_stable channels whose aligned loadings are closest."""
+    S = np.ones(len(L_src), bool)
+    for it in range(1, max_iter + 1):
+        rot = procrustes(L_new[S], L_src[S])
+        dist = np.linalg.norm(L_new @ rot - L_src, axis=1)
+        S_new = np.zeros(len(L_src), bool)
+        S_new[np.argsort(dist, kind="stable")[:n_stable]] = True
+        if np.array_equal(S_new, S):
+            break
+        S = S_new
+    rot = procrustes(L_new[S], L_src[S])
+    return rot, S, it
+
+
+class FAAdapter(Adapter):
+    kind = "fa"
+
+    def __init__(self, dec, source_fa, n_stable=None):
+        super().__init__(dec)
+        self.sfa = source_fa
+        self.n_stable = n_stable or int(round(STABLE_FRAC * int(dec.keep_.sum())))
+
+    def _fit(self, X_cal, dir_cal, n_hist, source):
+        P = window_points(self.dec, X_cal, n_hist)
+        fa = _fa(self.sfa["k"]).fit(P.reshape(-1, P.shape[-1]))
+        L_new = fa.components_.T
+        psi = np.maximum(fa.noise_variance_, PSI_FLOOR * self.sfa["var"])
+        self.mu_new_ = _dir_means(_sqrt_kept(self.dec, X_cal), dir_cal, n_hist, self.dirs_).mean(0)
+        self.mu_src_ = _dir_means(_sqrt_kept(self.dec, source["X"]), source["direction"], source["n_hist"],
+                                  self.dirs_).mean(0)
+        self.O_, self.stable_, self.n_iter_ = stable_alignment(L_new, self.sfa["L"], self.n_stable)
+        LtPi = L_new.T / psi
+        self.post_ = np.linalg.solve(np.eye(L_new.shape[1]) + LtPi @ L_new, LtPi)      # (k, C)
+        self.M_ = self.sfa["L"] @ self.O_.T - L_new                                      # (C, k)
+        self.L_new_ = L_new
+
+    def transform(self, S):
+        """Aligned sqrt counts: x − μ_new + μ_src + (L_src Oᵀ − L_new) ẑ_new."""
+        D = S - self.mu_new_
+        return D + self.mu_src_ + (D @ self.post_.T) @ self.M_.T
+
+    def _scores(self, X):
+        return _scores(self.dec, self.transform(_sqrt_kept(self.dec, X)))
+
+
 def make(kind, dec, **options) -> Adapter:
     """Adapter factory: kind in KINDS."""
-    cls = dict(none=NoAdapter, offset=OffsetAdapter, gain_offset=GainOffsetAdapter, mmd=MMDAdapter)[kind]
+    cls = dict(none=NoAdapter, offset=OffsetAdapter, gain_offset=GainOffsetAdapter, mmd=MMDAdapter,
+               fa=FAAdapter)[kind]
     return cls(dec, **options)
 
 
