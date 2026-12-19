@@ -55,8 +55,11 @@ pip install -e .
 
 ## How to run
 
+Run `scripts/smoke_test.py` before each phase (PASS/FAIL table, < 5 min, exit code 1 on any failure).
+
 ```bash
-pytest                                        # tests (synthetic data, < 2 s)
+python scripts/smoke_test.py                  # end-to-end smoke test: Chewie source + 09-28 only
+pytest                                        # tests (synthetic data + smoke-test checks)
 ruff check .                                  # lint: unused imports/variables, errors
 python scripts/run_audit.py                   # audit all sessions -> results/audit/
 python scripts/run_tuning.py --r2-min 0.10    # tuning drift, source + development sessions -> results/tuning/

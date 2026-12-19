@@ -629,3 +629,19 @@ Template:
 **Open questions:**
 - Audit `mean_rate_hz` for final sessions can only be re-checked after `FROZEN.md` (values from B3 stand).
 - Cycle-GAN (Gate C) may need a pre-specified sub-sample of the 5,796 subsets if fits are slow; decide then, from this file.
+
+## 2026-12-19 — Smoke test passed; skeleton numbers are not results
+**Step:** chore (`chore/smoke-test`), before any further analysis
+**What I did:** Wrote `scripts/smoke_test.py` (PASS/FAIL table, exit code 1 on failure) and `tests/test_smoke_test.py` (runner turns exceptions into FAIL; environment + simulation checks; all checks on local data, skipped without `paths.local.yaml`). Data: Chewie source 2016-09-27 + development 2016-09-28 only; no final or Mihili session read (the calib check reads subset **metadata** only, allowed before `FROZEN.md`).
+**Why:** Confirm the environment, loader, existing pipeline, frozen subsets and simulator still work end to end before new analyses and before `model.py`.
+**What I found:** **all 6 checks PASS, 8 s.**
+1. Environment: Python 3.11.4; numpy 2.4.6, scipy 1.17.1, h5py 3.16.0, pandas 3.1.2, scikit-learn 1.9.1, matplotlib 3.11.2, pyyaml 6.0.4; `pip check`: no broken requirements.
+2. Data: 189 and 207 kept trials, 92 matched channels, per-direction counts and `label_r2` = `results/audit/audit.csv`.
+3. Pipeline: direction means (8, 20, 92); chronological halves 103/104; ΔPD for 09-28 equals `results/tuning/pd_change.csv` on all 92 electrodes (max |diff| 0°).
+4. Calibration subsets: SHA-256 704f9e79… matches; 5,796 rows; 276 subsets for 09-28; one per cell (12) checked: size r × n_dirs, inside the calibration half, `trial_id` consistent with the loaded session.
+5. Simulation: one `simulate_fit` on a `tuned_system` (d = 8, spread4, r = 2) completes with finite values.
+6. Walking skeleton (standardise + PCA(10) on the source day, ridge α = 1; refit = ridge readout only, on the frozen subset 4x4 spread4 rotation 0 seed 0): runs end to end. **The numbers are not results and are not interpreted** (shown only in the script output).
+**Decision:** run `python scripts/smoke_test.py` before each phase (README).
+**Evidence:** this entry's commit; `scripts/smoke_test.py`; `tests/test_smoke_test.py`
+**Thesis section affected:** Implementation (reproducibility checks)
+**Open questions:** —
