@@ -717,3 +717,27 @@ Template:
 **Thesis section affected:** Methods (calibration conditions), Results (later harm analyses)
 **Open questions:**
 - Real drift is not exactly M2 with equal noise per direction mean; whether real omitted-direction errors follow this ordering is for the later harm analyses.
+
+## 2026-12-19 — Drift size vs noise, behaviour and timing: decision rule (written before computing)
+**Step:** extra analysis (`feat/drift-size`), rule only
+**Data:** Chewie source 2016-09-27 + the 5 development sessions only (`irp.sessions`); no final or Mihili session is read.
+**Measures** (each development session vs source; per trial, mean sqrt spike count over a window, as in `irp.tuning.movement_rates`; main window = onset → onset + 500 ms; 92 channels):
+- (a) **population drift** = RMS over the 8 × 92 entries of (M_dev − M_src), M = direction-mean matrix (8 directions × channels).
+- (b) **per-electrode drift** = for each electrode, RMS over the 8 directions of the change in its direction mean; summary = median over electrodes.
+- (c) **ΔPD**: signed mean and median |ΔPD|, cosine fits with `irp.tuning.fit_cosine`, on the electrodes with R² ≥ 0.10 in both full days (fixed set per session, as in the tuning analysis).
+**Noise floor and ratio:**
+- Trial counts are matched: k = ⌊min over the 8 directions and both days of (trials per direction) / 2⌋, the same k for the cross-day and within-day comparisons of a session.
+- One repeat: per day and direction, shuffle the trials and take two disjoint halves A and B of k trials. Cross-day value = measure(source A, dev A). Within-day value = mean of measure(source A, source B) and measure(dev A, dev B). Ratio = cross / within. Excess = cross − within.
+- 1,000 repeats per session (seeded). The **ratio interval** = 2.5th–97.5th percentile of the ratio over the repeats (it reflects the random split, not full resampling). Point value = median.
+- Ratios are computed for (a), (b) and |ΔPD|. Signed ΔPD is reported only (its within-day value is ≈ 0, so a ratio is meaningless).
+**Verdicts (no rule changes after seeing results):**
+1. **"Drift exceeds noise"** (per measure a, b, |ΔPD|): ratio interval lower bound > 1 in **at least 4 of 5** sessions.
+2. **"Behaviour explains drift"** (per measure a, b, |ΔPD|): after behaviour matching (below), in **at least 4 of 5** sessions either the matched excess ≤ 50% of the unmatched excess (both at the matched session's k), or the matched ratio interval includes 1 (lower bound ≤ 1).
+3. **"Rotation is timing-sensitive"**: compared with the main window (onset → +500 ms), the pooled signed ΔPD (mean of session means, as in the ΔPD audit) changes sign or changes by more than 50% of the main value in any window variant (−100 → +400, 0 → +300, +100 → +600 ms around onset), **or** disappears with peak-speed alignment (two-stage bootstrap 95% CI of the pooled value includes 0, B = 10,000, `irp.pd_audit.hierarchical_mean_ci`).
+4. **Growth with days**: exploratory only (5 lags from one source day); Spearman ρ of excess vs days reported, no verdict.
+**Behaviour (step 2)**, per kept trial from the cursor (`irp.data.find_movement`): reaction time = onset − go cue; duration = movement end − onset (end = first time after the peak with speed < 20% of peak); peak speed; path deviation = maximum perpendicular distance of the cursor path (onset → end) from the straight line between its end points, divided by that line's length (unitless). Per session × direction: medians and change from the source day.
+**Behaviour matching (step 3):** within each direction, source and development trials are matched on peak speed and duration, each standardised by the source day's SD over all its trials. Greedy global nearest neighbour without reuse (closest pair first), with a **caliper of 0.5 SD** (Euclidean, standardised units); pairs above the caliper are dropped. Measures (a)–(c) are recomputed on the matched trials (ratio and excess as above, with k from the matched counts; ΔPD on the same fixed electrode set). Balance before/after matching is reported.
+**Timing (step 4):** the same full-day ΔPD as (c) with rates over the three window variants (50 ms bins fully inside the window), and with alignment to peak speed: window peak − 250 → peak + 250 ms, the peak time rounded to the nearest 50 ms bin; trials whose shifted window leaves the stored window (onset − 300 → + 700 ms) are dropped. Electrodes: R² ≥ 0.10 in both days for that variant.
+**Evidence:** this entry's commit (before the code)
+**Thesis section affected:** Results (drift size, behaviour), Methods (statistics)
+**Open questions:** —
