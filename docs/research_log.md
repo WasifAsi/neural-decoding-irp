@@ -1367,7 +1367,7 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
    - Why: in the limit the R penalty forbids any change in predictions, whatever H_C is. This is because H_C is invertible and Q̃ is full rank, so null(G) = {A : W_l A = 0 for every l} is the same for R and sensitivity-only. The support weights shape only the *path* to the limit, not the limit itself.
 2. **Trade-off curves:**
    - **The selective curve does not lie below the shrinkage curve anywhere**: pooled, adjacent2, opposite2, adjacent4 and spread4 all have 0 points below. Its closest approach is its own γ → ∞ end (= none), which ties shrinkage at ρ = 0 (or is beaten by it: opposite2 by +0.004).
-   - At matched E_C the selective curve sits above shrinkage. Pooled, at its last grid point (E_C 1.134) it has E_O 1.295, while shrinkage reaches about 1.27 at that E_C (exact curve).
+   - At matched E_C the selective curve sits above shrinkage. Pooled, at its last grid point (E_C 1.134) it has E_O 1.295, while the best shrinkage E_O at E_C ≤ 1.134 is 1.261 (exact curve)
    - In spread4, shrinkage at ρ ≈ 0.56 (E_C 1.171, E_O 1.178) beats every penalty point on both errors (selective's best: 1.202 / 1.210; min gap +0.032).
    - Sensitivity-only is never below shrinkage either.
    - **Support-only is slightly below** in adjacent2 only (4 points, by up to 0.011, near E_C 1.07). **Fixed λ0** is below in adjacent2 (5 points, up to 0.055; one point is left of anything shrinkage reaches), opposite2 (3 points, up to 0.003) and adjacent4 (2 points, 0.0003); pooled it is not below.
