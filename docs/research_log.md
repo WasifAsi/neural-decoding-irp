@@ -807,3 +807,21 @@ Template:
 **Open questions:**
 - The source PD uses all source trials, which also enter Δr (small bias, stated in the rule).
 - The gain slope differs between windows (0.96 vs 1.46): is the early-movement baseline change partly a timing shift rather than gain?
+
+## 2026-12-19 — model.py: how the decoder settings are chosen (written before fitting)
+**Step:** plan 12 (`feat/model`), rule only
+**Data:** settings are chosen on the **source day only** (Chewie 2016-09-27). The frozen decoder is then applied unchanged to the 5 development sessions. No final or Mihili session is read.
+**Fixed (not tuned), from CLAUDE.md:** 50 ms bins; window onset − 300 → + 700 ms (20 bins); **3 past-only history bins**: the features for window bin t are the PCA scores of bins t, t−1, t−2, t−3 (lags 0–3; history never crosses trials); target = 2-D `curs_v` in stored units at bin t; 92 matched channels; sqrt of spike counts.
+**Low-firing channels:** dropped if their mean rate over the 20 window bins on the source day is **< 1.0 Hz**. The threshold is fixed; the set of dropped channels is fitted on the source day (inside each CV training fold during CV) and then frozen.
+**Pipeline fitted on source (then frozen):** sqrt counts → drop low-firing channels → standardise (per channel, source statistics) → PCA on single bins (channel space) → stack lags 0–3 of the PCA scores → ridge regression (with intercept) to the 2-D velocity.
+**Candidate grid** (2 × 8 × 7 = 112 settings):
+- standardisation: `center` (subtract the source mean) or `zscore` (subtract the mean, divide by the SD);
+- PCA dimension k: 5, 10, 15, 20, 30, 40, 60, all kept channels;
+- ridge α: 0.01, 0.1, 1, 10, 100, 1,000, 10,000.
+**Cross-validation:** 5 chronological folds of the source day's kept trials (contiguous blocks in time order, sizes as equal as possible); for each fold, everything (channel drop, standardisation, PCA, ridge) is fitted on the other 4 folds and scored on the held-out fold. Score = R² of the 2-D velocity over all window bins of the held-out trials, pooled over both components (1 − SSE / SST, SST around the held-out fold's mean).
+**Selection rule:** for each setting, the mean and standard error (SD / √5) of the fold R². Best = highest mean. Chosen = the **smallest PCA dimension** among settings whose mean is within 1 SE of the best; ties are broken by the highest mean CV R². The chosen settings are then fitted once on the whole source day and frozen (they are never refitted on another session).
+**Metrics reported:** R² (as above) and RMSE normalised by the source day's velocity SD (√ of the mean over the 2 components of the per-component variance over all source window bins); full window, plus the movement period (onset → +500 ms, `is_movement`) as the pre-specified sensitivity check.
+**No-adaptation baseline:** the frozen source decoder on the **test half** (second chronological half, `irp.trajectories.chronological_halves`) of each development session; R² and normalised RMSE overall and per direction, against days since source.
+**Evidence:** this entry's commit (before `src/irp/model.py`)
+**Thesis section affected:** Methods (decoder), Results (baseline)
+**Open questions:** —
