@@ -185,12 +185,13 @@ def harm_sq(A, system, Q_tgt):
     return np.trace(W @ E @ Q_tgt @ E.T @ W.T) - np.trace(W @ As @ Q_tgt @ As.T @ W.T)
 
 
-def source_stats(system, omitted_dirs, rng, n_per_dir=N_SOURCE_PER_DIR):
-    """Q_O (source, omitted directions) and V_S from simulated source trials."""
+def source_stats(system, omitted_dirs, rng, n_per_dir=N_SOURCE_PER_DIR, return_points=False):
+    """Q_O (source, omitted directions) and V_S from simulated source trials.
+    return_points: also return the omitted source examples P_O as (N, d) points (for R_MA; same draws)."""
     src = to_source(draw_trials(system, list(range(N_DIR)), n_per_dir, rng), system.A_star)
     Q_O = second_moment(src[omitted_dirs])
     V_S = (points(src @ system.W.T) ** 2).sum(axis=1).mean()
-    return Q_O, V_S
+    return (Q_O, V_S, points(src[omitted_dirs])) if return_points else (Q_O, V_S)
 
 
 def harm_score(A, W, U, h, Q_O, V_S):
