@@ -208,6 +208,14 @@ def dir_bin_means(Z, direction, n_hist, dirs) -> np.ndarray:
     return np.stack([Z[direction == k][:, n_hist:].mean(0) for k in dirs])
 
 
+def means_ridge(dec, source, d=D_ADAPT, ridge=MEANS_RIDGE) -> float:
+    """λ0′ of the means adapter: ridge × trace(second moment of the source direction × bin means of the top d PCs,
+    all 8 directions) / d. Depends on the source day only (Chewie: 0.0018)."""
+    Zs = _scores(dec, _sqrt_kept(dec, source["X"]))[..., :d]
+    all_src = dir_bin_means(Zs, source["direction"], source["n_hist"], range(N_DIRS))
+    return float(ridge * np.trace(sim.second_moment(all_src)) / d)
+
+
 class MeansAdapter(Adapter):
     """Mean-matching adapter: the closed-form fit A0 = (C − S)(S + λ0′ I)⁻¹ of §5.1 in the top d PCs.
 
@@ -227,7 +235,7 @@ class MeansAdapter(Adapter):
         Zc = _scores(self.dec, _sqrt_kept(self.dec, X_cal))[..., :self.d]
         Zs = _scores(self.dec, _sqrt_kept(self.dec, source["X"]))[..., :self.d]
         all_src = dir_bin_means(Zs, source["direction"], source["n_hist"], range(N_DIRS))
-        self.lambda0_ = self.ridge * np.trace(sim.second_moment(all_src)) / self.d
+        self.lambda0_ = means_ridge(self.dec, source, self.d, self.ridge)
         self.m_hat_ = dir_bin_means(Zc, dir_cal, n_hist, self.dirs_)
         self.m_src_ = all_src[self.dirs_]
         self.n_ = len(dir_cal)

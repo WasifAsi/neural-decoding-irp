@@ -1441,3 +1441,28 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 **Evidence:** this commit (tag `gate-B`); `FROZEN.md`; `src/irp/sessions.py`; `tests/test_sessions.py`, `tests/test_model.py`
 **Thesis section affected:** Methods (pre-registration; freeze date)
 **Open questions:** —
+
+## 2026-12-20 — Final-session checks before any outcome (FROZEN.md §13) and the §9 staleness flag
+**Step:** `feat/final-checks`, first use of final-session data after the freeze (tag `gate-B`, 2968929). Only the §13 exclusion checks and the §9 flag were computed: **no decoder outcome, harm, score or restriction result**. The §9 flag needs the offset adapter's R² gain at block 4 (fixed vs oracle), as the frozen rule says; only those two gains, the kept fraction and the status are saved.
+**What I did:** `scripts/run_final_checks.py` (one process, one session at a time). It reuses `run_audit.audit_session` (B3 audit row), `within_day.staleness` / `stale_status` and the frozen hyperparameters. New helper `adapters.means_ridge` (λ0′ formula, now also used by `MeansAdapter`; test: equal to the adapter's λ0′). Chewie's source decoder reproduces `results/model/decoder.npz`, and its constants reproduce the frozen values (λ0′ 0.0018, τ 0.0153, V_S 0.2249).
+**What I found:**
+- **Source-day constants (frozen rules):**
+
+| | channels matched | kept (≥ 1 Hz) | k | λ0′ | σ̂²_src | τ | V_S | velocity SD |
+|---|---|---|---|---|---|---|---|---|
+| Chewie (2016-09-27) | 92 | 53 | 40 | 0.001805 | 0.3060 | 0.01530 | 0.2249 | 0.3347 |
+| Mihili (2014-02-03) | 94 | **38** | **38** | 0.001408 | 0.2660 | 0.01330 | 122.40 | 7.822 |
+
+  - **Mihili keeps only 38 channels**, so FROZEN.md §12 (4) applies: k = all 38 kept channels (the decoder takes min(40, channels)); the adapters keep the top 16 PCs. Mihili V_S and velocity SD are in cm units (decision 1), so they are not comparable with Chewie's.
+  - **Mihili restriction values** (FROZEN.md §8, relative to its own λ0′): fixed λ0 = 1,408.2; selective γ = 148.44; support-only γ = 30.71; sensitivity-only γ = 4.851; ρ = 0.0178. Note: Chewie's frozen values (189.7, 39.26, 6.201, 1,800) used λ0′ rounded to 0.0018, as written in FROZEN.md §8 (the exact 0.001805 would give 190.2). Chewie keeps its frozen numbers; Mihili uses the formula with its exact λ0′.
+- **§13 checks: all 16 final sessions pass; no exclusion.**
+  - c1 loader: no `SessionExcluded` and no missing channels in any session.
+  - c2: all matched channels present (Chewie 92, Mihili 94).
+  - c3 calibration pool, minimum per direction: Chewie 9–13; Mihili 6–11 (02-11 has 6, exactly the largest budget).
+  - c4: all 276 frozen subsets per session lie in the calibration half and match the loaded trial IDs (0 bad).
+- **Audit re-check (open item from `calib.py`):** the recomputed B3 audit row equals `results/audit/audit.csv` in all 54 columns for all 16 sessions (0 differences), including `mean_rate_hz` (Chewie 8.93–15.63 Hz, Mihili 5.22–8.96 Hz). The item is closed.
+- **§9 staleness flag: no session is flagged.** Kept fraction at block 4: Chewie 0.68–0.92 (11-02 "no offset to correct", oracle gain 0.019); Mihili 0.69–0.99 (03-07 "no offset to correct", oracle gain 0.006). So the frozen sensitivity analysis is "none flagged", and every frozen result uses all 16 final sessions.
+**Decision:** none. By the frozen rules: 6 Chewie and 10 Mihili final sessions enter plans A and B; the session-count verdicts are ≥ 5 of 6 and ≥ 8 of 10.
+**Evidence:** this entry's commit; `scripts/run_final_checks.py`; `results/final_checks/` (checks.csv, audit_compare.csv, flags.csv, constants.csv, summary.txt, config.json)
+**Thesis section affected:** Methods (final sessions, exclusions, sensitivity), Results (Mihili source decoder)
+**Open questions:** —

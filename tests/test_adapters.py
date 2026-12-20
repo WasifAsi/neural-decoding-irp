@@ -159,3 +159,11 @@ def test_fa_k_selection_rule():
                 for f in range(5)]
     assert ad.select_k(rows(0.05)) == 4                          # gap 0.02 < SE 0.035
     assert ad.select_k(rows(0.01)) == 6                          # gap 0.02 > SE 0.007
+
+
+def test_means_ridge_equals_the_adapters_lambda0():
+    X, V, d = make_day()
+    dec = model.Decoder("center", None, 1.0).fit(X, V, H)
+    src = dict(X=X, direction=d, n_hist=H)
+    m = ad.make("means", dec).fit(X, d, H, src)
+    assert ad.means_ridge(dec, src) == m.lambda0_
