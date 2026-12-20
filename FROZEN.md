@@ -3,7 +3,8 @@
 > **STATUS: DRAFT (2026-12-20), NOT FROZEN.** Written on `feat/frozen` for Wasif's review. Nothing here is frozen
 > until Wasif approves it, the status line is changed to FROZEN with the date, and that commit is tagged
 > `gate-B`. Until then no final session's neural data or outcomes, and no Mihili data, are read.
-> Open points that need a decision before freezing are listed in §12.
+> The open points of the first draft were decided by Wasif on 2026-12-20 (§12); they are written into the
+> sections below. The final-session guard is relaxed only in the commit that marks this file FROZEN.
 
 Every value below was chosen on the Chewie source day and the 5 development sessions only. The commit given for
 each item is where its rule was written (and, where different, where it was applied). Numbers are copied from
@@ -104,18 +105,43 @@ All adapters are fitted only on the frozen calibration trials (`calibration_tria
 Each monkey is tested **separately** (Chewie: 6 final sessions; Mihili: 10). Development sessions are not pooled
 with final sessions.
 
-**RQ2 — harm score (rule aa18cec, copied):** a score "works" on the final sessions of a monkey if, over all
-2- and 4-direction `means` fits of those sessions (Chewie 6 × 264 = 1,584; Mihili 10 × 264 = 2,640), the
-**pooled AUROC ≥ 0.7** (harmful = harm > 0) **and** the **lower end of the session-level bootstrap 95% CI > 0.5**
-(2,000 resamples of sessions with replacement, all fits of a drawn session pooled, percentile, seed 2026). Applied
-to R and to R_MA separately; baselines reported with the same statistics; per-session AUROC descriptive.
-*See §12 (1): Methodology v5 names a different primary RQ2 test.*
+**RQ2 — two separate claims (decided 2026-12-20, §12 (1)); primary adapter `means`, scores R and R_MA, each
+judged separately:**
+- **Claim 2a — the score predicts harm** (rule aa18cec, copied from the development test): over all 2- and
+  4-direction `means` fits of the monkey's final sessions (Chewie 6 × 264 = 1,584; Mihili 10 × 264 = 2,640), the
+  **pooled AUROC ≥ 0.7** (harmful = harm > 0) **and** the **lower end of the session-level bootstrap 95% CI > 0.5**
+  (2,000 resamples of sessions with replacement, all fits of a drawn session pooled, percentile, seed 2026).
+  Development result: R 0.718 [0.632, 0.859], R_MA 0.771 [0.696, 0.901] (both passed).
+- **Claim 2b — the score beats unweighted prediction change** (Methodology v5, "Success criteria", primary RQ2
+  test): **AUROC(score) − AUROC(unweighted prediction change)**, session-level bootstrap 95% CI **above 0**.
+  Unweighted prediction change U = mean over the omitted directions' source bins P_O of ‖ŷ_new(x) − ŷ_old(x)‖² /
+  (V_S + ε), i.e. R with H_C = I (the support weighting removed). Bootstrap: the same 2,000 session resamples
+  (seed 2026) for both AUROCs (paired), percentile interval. **Claim 2b was never piloted on development data**:
+  it was not part of the development rule, U was not one of its baselines, and it has not been computed.
+- Baselines reported with claim 2a's statistics: ‖A‖_F, −|C|, no-adaptation error on the calibration trials, and U.
+  Per-session AUROC descriptive.
+- **Other adapters:** for `mmd` and `fa`, R and R_MA are reported **descriptively only, labelled not validated**
+  (MMD failed in simulation; FA never simulated); no claim is tested for them. Deep alignment methods (Cycle-GAN)
+  are future work (§11).
 
 **RQ3 — restriction (rule f8af39e, copied):** PASS if (1) mean over sessions of Δ_s = E_O(A_γ) − E_O(ρA0) < 0
 **and** its session-level bootstrap 95% CI (10,000 resamples, percentile, seed 2026) excludes 0, **and**
 (2) mean E_C(A_γ) ≤ 1.05 × mean E_C(ρA0). E = per-direction RMSE / source velocity SD, directions weighted
 equally; E_O over omitted, E_C over calibrated directions. Single-ingredient controls, fixed λ0, A0 and none
 reported with the same Δ and CI, descriptive. Outcomes also by layout and r (descriptive, 0722b76).
+
+**Descriptive analyses frozen with RQ3 (decided 2026-12-20, §12 (5)):** the trade-off curves (E_C against E_O over
+each method's grid, pooled and per layout, with "below" judged against the **exact shrinkage curve**, 101 ρ values
+in [0, 1], dominance with tolerance 1e-6; `scripts/run_restrict_tradeoff.py`, 0aa8c11), the **γ → ∞ limits** of the
+three penalties (`restrict.fit_limit`), and all outcomes **by layout and r**. No pass/fail.
+
+**Session-count verdicts (decided 2026-12-20, §12 (2)):** every development rule that needs "≥ 4 of 5 sessions"
+(drift size, drift models, potent share, noise-corrected share, PD shift S2, within-day verdicts) uses
+**≥ 5 of 6** for Chewie's final sessions and **≥ 8 of 10** for Mihili.
+
+**RQ1 and RQ4 (decided 2026-12-20, §12 (6)):** RQ1 is answered by harm and E_O / E_C **by layout and r** (Plan B)
+together with the calibration-geometry analysis (756ff7e); the layout comparison at equal budget (adjacent vs
+opposite vs spread) is reported under RQ1. **RQ4 (planner) is future work.**
 
 Not tested on final sessions: the adapter "done-when" rules (both failed on development and were accepted; final
 adapter R² reported descriptively next to none).
@@ -138,7 +164,14 @@ Development E_O at these values: selective 1.2949, support-only 1.2956, sensitiv
 shrinkage 1.2264 (none 1.2266). **Note, written openly:** the tuned shrinkage (ρ = 0.018) and fixed λ0 (edge) are
 practically "no adaptation", and every penalty sits at its top edge. Grids are not extended (rule f8af39e). So the
 final RQ3 test compares the selective penalty with an almost-no-adaptation control; on development data that
-comparison failed (Δ = +0.061 [−0.056, +0.160]).
+comparison failed (Δ = +0.061 [−0.056, +0.160]). **Decision (2026-12-20, §12 (5)):** RQ3 stays as the confirmatory
+test with these frozen values.
+
+**Mihili (decided 2026-12-20, §12 (3)):** the values transfer **relative to Mihili's own ridge** λ0′_Mihili
+(computed by the frozen rule on Mihili's source day): fixed λ0 = λ0′_Mihili × 10⁶; selective γ =
+(λ0′_Mihili / 0.030) × 10^3.5; support-only γ = (λ0′_Mihili / 0.145) × 10^3.5; sensitivity-only γ =
+(λ0′_Mihili / 0.918) × 10^3.5 (the curvature scales Ĝ stay Chewie's); ρ = 0.0178 (unitless). On Chewie these
+formulas give exactly the values in the table.
 
 ## 9. Sensitivity rule (the "09-30" rule for final sessions)
 
@@ -178,7 +211,9 @@ script and rule is the development one, unchanged, except the session list (and 
 hyperparameters** (1 Hz drop, center, k = 40, lags 0–3, α = 100); 94 matched channels before the drop. The
 rule-based constants are recomputed by the frozen rules on Mihili's source day only (channel drop, λ0′, τ, V_S,
 source velocity SD, MMD bandwidth). Fixed numbers stay fixed (λ0 = 1e-3 for MMD, FA k = 4, B = 32, AUROC 0.7,
-ρ). **No re-tuning** of anything on Mihili; Mihili has no development sessions. See §12 (3)–(4).
+ρ). **No re-tuning** of anything on Mihili; Mihili has no development sessions. Restriction values transfer as
+in §8. **PCA size (decided 2026-12-20, §12 (4)):** if fewer than 40 channels survive the 1 Hz drop, k = all kept
+channels (recorded, not tuned); the adapters keep the top 16 PCs.
 
 ## 11. Cycle-GAN (Gate C) — moved to future work
 
@@ -190,25 +225,24 @@ mean-matching adapter, and the score's validity for non-linear methods is alread
 tuning budget, in the time left. CLAUDE.md (build order, Gate C) is **not changed yet**; that follows Wasif's
 decision.
 
-## 12. Open points for Wasif before freezing
+## 12. Decisions on the open points (Wasif, 2026-12-20)
 
-1. **RQ2 primary test.** Methodology v5 ("Success criteria") names as the pre-specified primary RQ2 test the
-   **AUROC difference between the score and unweighted prediction change**, with a session-level bootstrap
-   interval excluding 0. The development rule (aa18cec), copied in §7, is "AUROC ≥ 0.7 with CI > 0.5", and
-   unweighted prediction change was not one of its baselines. Freeze §7 as is, add the v5 test (it has not been
-   computed on development data), or both?
-2. **Session counts in the "≥ 4 of 5" verdict rules** (drift size, drift models, potent share, noise-corrected
-   share, PD shift S2, within-day verdicts) were written for 5 development sessions. Proposed: the same
-   proportion, rounded up: **≥ 5 of 6** (Chewie) and **≥ 8 of 10** (Mihili).
-3. **Restriction values for Mihili.** γ, λ0 and the curvature scales Ĝ were set in Chewie's units. Proposed:
-   transfer them as **relative values**: λ0 = λ0′_Mihili × 10⁶, γ_P = (λ0′_Mihili / Ĝ_P,Chewie) × 10^{3.5},
-   ρ = 0.0178 (unitless). Alternative: the same absolute numbers.
-4. **Mihili decoder size.** k = 40 and the 16 adapter PCs assume enough channels survive the 1 Hz drop. Proposed:
-   if fewer than 40 channels are kept, k = all kept channels (recorded, not tuned).
-5. **Restriction at the edge.** With the frozen values the final RQ3 test compares the selective penalty with
-   almost no adaptation (§8). Keep RQ3 in the final experiments as a pre-registered test anyway (expected
-   negative), or report RQ3 from the development pilot only?
-6. **RQ1 and RQ4.** RQ1 is answered descriptively by harm by layout and r (§10 B4) and the geometry analysis; RQ4
-   (planner) is not in the final plan. Confirm.
-7. **Guard on final sessions.** `model.load` refuses final sessions; after freezing it will check that FROZEN.md
-   says FROZEN (and its commit) before allowing them. Implement only after approval.
+The first draft (a810c74) listed 7 open points. Decided on 2026-12-20, before any final-session or Mihili data was
+read, and written into the sections above:
+
+1. **RQ2:** both tests are frozen as **separate claims**: 2a (AUROC ≥ 0.7, session CI lower end > 0.5) and 2b (the
+   v5 test: AUROC difference vs unweighted prediction change, session CI above 0). 2b was **never piloted** on
+   development data. For MMD and FA, R / R_MA are descriptive only (not validated); deep methods are future
+   work. → §7.
+2. **Session counts:** ≥ 5 of 6 (Chewie final), ≥ 8 of 10 (Mihili). → §7, §10.
+3. **Restriction values for Mihili:** relative to Mihili's own ridge, as proposed. → §8.
+4. **Mihili PCA size:** if fewer than 40 channels survive the 1 Hz drop, k = all kept channels. → §10.
+5. **RQ3** stays the confirmatory test with the frozen values; trade-off curves (exact shrinkage curve), γ → ∞
+   limits and results by layout and r are frozen as descriptive analyses. → §7, §8.
+6. **RQ1** = harm by layout and r + the geometry analysis; the layout comparison at equal budget is reported
+   under RQ1. **RQ4** = future work. → §7.
+7. **Final-session guard:** relaxed only in the commit that marks this file FROZEN (not before). Until then
+   `model.load` keeps refusing final sessions.
+
+Operational details filled in for claim 2b (not stated in Methodology v5): U is R with H_C = I; the bootstrap
+reuses claim 2a's 2,000 paired session resamples, seed 2026. Wasif to confirm when approving the freeze.

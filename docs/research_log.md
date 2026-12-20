@@ -1405,3 +1405,17 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 **Decision:** none yet; draft for review. CLAUDE.md not changed.
 **Evidence:** this entry's commit; `FROZEN.md` (draft)
 **Thesis section affected:** Methods (frozen settings, pre-registration), Results (Gate B)
+
+## 2026-12-20 — Plan 17: decisions on the FROZEN.md open points
+**Decision (Wasif, 2026-12-20; before any final-session or Mihili data is read):** the 7 open points of the FROZEN.md draft (a810c74, §12) are decided and written into the draft (§7, §8, §10, §12). FROZEN.md stays **DRAFT**: not marked FROZEN, no `gate-B` tag, final-session guard unchanged.
+1. **RQ2, two separate claims:** (a) the score predicts harm: pooled AUROC ≥ 0.7 with session-level bootstrap CI lower end > 0.5 (the development rule aa18cec); (b) the Methodology v5 test: AUROC(score) − AUROC(unweighted prediction change), session-level bootstrap 95% CI above 0. **(b) was never piloted on development data.** For MMD and FA, R / R_MA are descriptive only (not validated); deep methods are future work.
+2. **Session-count verdicts:** ≥ 5 of 6 (Chewie final), ≥ 8 of 10 (Mihili), replacing "≥ 4 of 5".
+3. **Restriction values for Mihili:** relative to Mihili's own ridge λ0′ (λ0 = λ0′ × 10⁶; γ_P = λ0′/Ĝ_P × 10^3.5 with Chewie's Ĝ; ρ = 0.0178). On Chewie these give exactly the frozen values (189.7, 39.26, 6.201, 1,800).
+4. **Mihili PCA size:** if fewer than 40 channels survive the 1 Hz drop, k = all kept channels.
+5. **RQ3** stays the confirmatory test with the frozen values. Also frozen as descriptive analyses: trade-off curves against the exact shrinkage curve, γ → ∞ limits, results by layout and r.
+6. **RQ1** = harm by layout and r + the calibration-geometry analysis; the layout comparison at equal budget is reported under RQ1. **RQ4** = future work.
+7. The final-session guard is relaxed only in the commit that marks FROZEN.md frozen.
+**Operational details I filled in for claim (b)** (not in Methodology v5; for Wasif to confirm when approving the freeze): unweighted prediction change U = mean over the omitted directions' source bins of ‖ŷ_new − ŷ_old‖² / (V_S + ε), i.e. R with H_C = I; the bootstrap reuses claim (a)'s 2,000 session resamples (seed 2026), paired across the two AUROCs, percentile interval.
+**Evidence:** this entry's commit; `FROZEN.md` (draft, §12)
+**Thesis section affected:** Methods (pre-registered final tests), Results (RQ1–RQ3 scope)
+**Open questions:** final approval of FROZEN.md (then: status FROZEN, tag `gate-B`, guard relaxed in that same commit); CLAUDE.md build order (Gate C → future work) still to update.
