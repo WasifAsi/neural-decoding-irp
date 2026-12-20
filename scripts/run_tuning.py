@@ -1,7 +1,8 @@
 """Phase 1 (analysis B): cosine tuning per electrode and preferred-direction (PD) drift.
 
-Sessions: Chewie source + the 5 development sessions (irp.sessions = CLAUDE.md decision 7).
-Final sessions are never loaded here (sessions.check_not_final). Mihili has no development sessions, so it is not used.
+Sessions: a monkey's source + its development or final sessions (irp.sessions.run_plan; FROZEN.md §10):
+--monkey Chewie|Mihili --role development|final (default Chewie development; outputs then in results/tuning/,
+otherwise in results/final/<monkey>/tuning/ and the figures copied as docs/figures/final_<monkey>_tuning_*.png).
 
 Stage A (no cut-off):   python scripts/run_tuning.py
     results/tuning/tuning_fits.csv   one row per session x electrode: b0, b1, b2, PD, depth, R²,
@@ -34,8 +35,9 @@ from irp.trajectories import split_half_indices
 
 MONKEY = "Chewie"                       # Mihili has no development sessions
 SOURCE = sessions.source(MONKEY)
-DEVELOPMENT = sessions.development(MONKEY)
+TARGETS = sessions.development(MONKEY)
 SOURCE_DATE = sessions.date_of(SOURCE)
+PLAN = sessions.run_plan([])                       # replaced in main() by the command line
 N_SHUFFLES = 1000
 SEED = 0
 
@@ -64,7 +66,7 @@ def fit_session(s):
     with np.errstate(invalid="ignore"):
         p = (1 + (null >= fit["r2"]).sum(0)) / (1 + N_SHUFFLES)
     return pd.DataFrame(dict(
-        session=s.name, date=s.date, role="source" if s.name == SOURCE else "development",
+        session=s.name, date=s.date, role="source" if s.name == SOURCE else PLAN["role"],
         days_since_source=sessions.days_since_source(s.name), n_trials=len(s.direction),
         channel=s.channels, mean_sqrt_count=rates.mean(0),
         b0=fit["b0"], b1=fit["b1"], b2=fit["b2"], pd_deg=fit["pd_deg"], depth=fit["depth"], r2=fit["r2"],
@@ -88,7 +90,7 @@ def plot_r2_distribution(fits, null_pooled, out_path):
                     xytext=(4, 0), textcoords="offset points", fontsize=8, color=TEXT)
     ax.set_xlabel("cosine-fit R² (single trials, movement period)", color=TEXT)
     ax.set_ylabel("electrode-sessions", color=TEXT)
-    ax.set_title("Chewie source + 5 development sessions: how well does a cosine explain each electrode?",
+    ax.set_title(f"{PLAN['label']} + source: how well does a cosine explain each electrode?",
                  fontsize=9, color=TEXT)
     style(ax)
     ax.legend(frameon=False, fontsize=8)
@@ -100,7 +102,7 @@ def plot_r2_distribution(fits, null_pooled, out_path):
 def stage_a(paths, out_dir):
     files = {p.stem: p for p in paths["data_root"].rglob(f"{MONKEY}_*.mat")}
     loaded, frames, null_all = {}, [], []
-    for name in [SOURCE] + DEVELOPMENT:
+    for name in [SOURCE] + TARGETS:
         sessions.check_not_final(name)                  # guard: never load a final session here
         s = data.load_session(files[name])
         df = fit_session(s)
@@ -137,7 +139,7 @@ def print_r2_summary(fits, null_pooled):
 def pd_change_table(fits, r2_min):
     src = fits[fits.role == "source"].set_index("channel")
     rows = []
-    for name, dev in fits[fits.role == "development"].groupby("session"):
+    for name, dev in fits[fits.role != "source"].groupby("session"):
         dev = dev.set_index("channel")
         rows.append(pd.DataFrame(dict(
             session=name, date=dev["date"], days_since_source=dev["days_since_source"],
@@ -151,8 +153,9 @@ def pd_change_table(fits, r2_min):
 
 
 def plot_example_curves(loaded, fits, channel, out_path):
-    names = [SOURCE] + DEVELOPMENT
-    fig, axes = plt.subplots(2, 3, figsize=(10, 5.6), sharey=True)
+    names = [SOURCE] + TARGETS
+    ncol = -(-len(names) // 2)
+    fig, axes = plt.subplots(2, ncol, figsize=(10 * ncol / 3, 5.6), sharey=True)
     th = np.linspace(0, 360, 181)
     for ax, name in zip(axes.ravel(), names):
         s = loaded[name]
@@ -188,7 +191,7 @@ def plot_hist(chg, noise, r2_min, out_path):
     fig, ax = plt.subplots(figsize=(7, 4.2))
     bins = np.arange(-180, 181, 10)
     ax.hist(ok["dpd"], bins=bins, color=BLUE, edgecolor="white", lw=1, zorder=2,
-            label=f"development vs source ({len(ok)} electrode pairs, 5 sessions)")
+            label=f"{PLAN['role']} vs source ({len(ok)} electrode pairs, {len(TARGETS)} sessions)")
     w = np.full(len(noise), len(ok) / max(len(noise), 1))
     ax.hist(noise, bins=bins, weights=w, histtype="step", color=ORANGE, lw=2, zorder=3,
             label="within-day split halves (noise reference, rescaled)")
@@ -242,7 +245,7 @@ def stage_b(fits, loaded, r2_min, out_dir):
     noise = tuned["pd_split_diff"].to_numpy()
     noise_by_session = tuned.assign(a=tuned.pd_split_diff.abs()).groupby("date")["a"].median().to_numpy()
 
-    # example electrode: highest minimum R² over the 6 sessions (stable, clearly tuned)
+    # example electrode: highest minimum R² over all sessions (stable, clearly tuned)
     channel = fits.groupby("channel")["r2"].min().idxmax()
     figs = [out_dir / "tuning_curves_example.png", out_dir / "pd_change_hist.png",
             out_dir / "pd_change_vs_days.png"]
@@ -251,23 +254,27 @@ def stage_b(fits, loaded, r2_min, out_dir):
     tab = plot_vs_days(chg, noise_by_session, r2_min, figs[2])
     for f in figs + [out_dir / "r2_distribution.png"]:              # docs/figures/tuning_*.png
         dst = f.name if f.name.startswith("tuning") else f"tuning_{f.name}"
-        shutil.copy(f, REPO_ROOT / "docs" / "figures" / dst)
+        shutil.copy(f, REPO_ROOT / "docs" / "figures" / sessions.figure_name(dst, PLAN))
 
     ok = chg[chg.well_tuned_both]
     print(f"\nCut-off R² >= {r2_min}; example electrode: {channel}")
     print(tab.round(1).to_string(index=False))
     print(f"Pooled: {len(ok)} electrode pairs, median |ΔPD| {ok.dpd.abs().median():.1f}°, "
           f"mean signed ΔPD {ok.dpd.mean():+.1f}°")
-    print(f"Within-day split-half |ΔPD| (well-tuned, all 6 sessions): median {np.median(np.abs(noise)):.1f}°; "
+    print(f"Within-day split-half |ΔPD| (well-tuned, all {len(TARGETS) + 1} sessions): median {np.median(np.abs(noise)):.1f}°; "
           f"per session {np.round(noise_by_session, 1).tolist()}")
 
 
-def main():
+def main(argv=None):
+    global MONKEY, SOURCE, TARGETS, SOURCE_DATE, PLAN
+    PLAN = sessions.run_plan(argv, __doc__)
+    MONKEY, SOURCE, TARGETS = PLAN["monkey"], PLAN["source"], PLAN["targets"]
+    SOURCE_DATE = sessions.date_of(SOURCE)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--r2-min", type=float, default=None, help="well-tuned cut-off (stage B)")
-    args = ap.parse_args()
+    args = ap.parse_args(PLAN["rest"])
     paths = load_paths()
-    out_dir = paths["results_root"] / "tuning"
+    out_dir = sessions.out_dir(paths["results_root"], "tuning", PLAN)
     out_dir.mkdir(parents=True, exist_ok=True)
     fits, null_pooled, loaded = stage_a(paths, out_dir)
     print_r2_summary(fits, null_pooled)

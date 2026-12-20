@@ -1,7 +1,10 @@
 """Within-day drift (extra analysis before any harm analysis).
 Decision rule: research log 2026-12-19, "Within-day drift: decision rule" (written before computing).
 
-Sessions: Chewie source + the 5 development sessions; final and Mihili sessions are never read
+Sessions: a monkey's source + its development or final sessions (irp.sessions.run_plan; FROZEN.md §10):
+--monkey Chewie|Mihili --role development|final (default Chewie development; final outputs in
+results/final/<monkey>/within_day_drift/). Verdict counts: development >= 3/5 (wd.MIN_DAYS); final as FROZEN.md §7
+(>= 5/6, >= 8/10). Earlier wording: final and Mihili sessions are never read
 (irp.model.load refuses final sessions). Frozen subsets are not used or changed.
 
     python scripts/run_within_day_drift.py
@@ -26,7 +29,8 @@ from irp.trajectories import chronological_halves
 
 MONKEY = "Chewie"
 SOURCE = sessions.source(MONKEY)
-DEVELOPMENT = sessions.development(MONKEY)
+TARGETS = sessions.development(MONKEY)
+PLAN = sessions.run_plan([])                       # replaced in main() by the command line
 TEXT, MUTED, GRID = "#1f1f1f", "#6b6b6b", "#e6e6e6"
 BLUE, ORANGE, GREEN = "#257de0", "#f47230", "#2a9d5c"
 
@@ -49,15 +53,21 @@ def block_rows(name, s, dec, src, bl, vel_sd):
     return rows
 
 
-def main():
+def main(argv=None):
+    global MONKEY, SOURCE, TARGETS, PLAN
+    PLAN = sessions.run_plan(argv, __doc__)
+    MONKEY, SOURCE, TARGETS = PLAN["monkey"], PLAN["source"], PLAN["targets"]
+    n = len(TARGETS)
+    min_days = wd.MIN_DAYS if PLAN["role"] == "development" else PLAN["n_min"]   # FROZEN.md §7
     paths = load_paths()
-    out = paths["results_root"] / "within_day_drift"
+    out = sessions.out_dir(paths["results_root"], "within_day_drift", PLAN)
     out.mkdir(parents=True, exist_ok=True)
     chosen = json.loads((paths["results_root"] / "model" / "chosen.json").read_text(encoding="utf-8"))
     settings = (chosen["standardise"], chosen["n_pca"], chosen["alpha"])
     s0 = model.load(SOURCE, paths)
     dec = model.Decoder(*settings).fit_session(s0)
-    assert np.allclose(np.load(paths["results_root"] / "model" / "decoder.npz")["coef"], dec.coef_)
+    if MONKEY == "Chewie":
+        assert np.allclose(np.load(paths["results_root"] / "model" / "decoder.npz")["coef"], dec.coef_)
     vel_sd = dec.vel_sd_
     src = dict(X=dec.session_X(s0), direction=s0.direction, n_hist=s0.n_hist)
     sqrt_win = lambda s: np.sqrt(dec.session_X(s)[:, s.n_hist:][..., dec.keep_].astype(float))  # noqa: E731
@@ -70,13 +80,13 @@ def main():
     src_half = pd.DataFrame([dict(session=SOURCE, n_train=len(h1), n_test=len(h2), r2=model.r2(s0.V[h2], Vh),
                                   nrmse=model.nrmse(s0.V[h2], Vh, vel_sd),
                                   r2_move=model.r2(s0.V[h2][:, s0.is_movement], Vh[:, s0.is_movement]),
-                                  cv_r2_reference=chosen["cv_r2"])])
+                                  cv_r2_reference=chosen["cv_r2"] if MONKEY == "Chewie" else np.nan)])
     src_half.to_csv(out / "source_halves.csv", index=False)
     S0 = sqrt_win(s0)
     rows = block_rows(SOURCE, s0, dec, None, wd.blocks(len(s0.direction)), vel_sd)
 
     drift_rows, off_rows = [], []
-    for name in DEVELOPMENT:
+    for name in TARGETS:
         s = model.load(name, paths)
         bl = wd.blocks(len(s.direction))
         dirs = wd.shared_directions(s.direction, bl, s0.direction)
@@ -111,18 +121,18 @@ def main():
 
     n_imp = int(drift.within_important.sum())
     n_stale = int((drift.stale_status == "stale").sum())
-    v1 = "YES" if n_imp >= wd.MIN_DAYS else "NO (descriptive)"
-    v2 = "YES" if n_stale >= wd.MIN_DAYS else "NO (descriptive)"
+    v1 = "YES" if n_imp >= min_days else "NO (descriptive)"
+    v2 = "YES" if n_stale >= min_days else "NO (descriptive)"
     pd.set_option("display.width", 220)
     text = "\n".join([
-        "Within-day drift (rule: research log 2026-12-19).", "",
+        f"Within-day drift (rule: research log 2026-12-19). {PLAN['label']}.", "",
         "Source day, frozen settings, first half -> second half:", src_half.round(3).to_string(index=False), "",
         "Per day:", drift.drop(columns=["session"]).round(3).to_string(index=False), "",
         "Per block:", blk.drop(columns=["session", "first_trial", "last_trial"]).round(3).to_string(index=False), "",
-        f"VERDICT 1 'Within-day drift is important' (ratio >= {wd.DRIFT_RATIO} in >= {wd.MIN_DAYS}/5): "
-        f"{n_imp}/5 -> {v1}",
-        f"VERDICT 2 'Calibration goes stale' (kept < {wd.KEPT_FRACTION} at block 4 in >= {wd.MIN_DAYS}/5): "
-        f"{n_stale}/5 stale ({', '.join(drift.date.str[5:] + ': ' + drift.stale_status)}) -> {v2}",
+        f"VERDICT 1 'Within-day drift is important' (ratio >= {wd.DRIFT_RATIO} in >= {min_days}/{n}): "
+        f"{n_imp}/{n} -> {v1}",
+        f"VERDICT 2 'Calibration goes stale' (kept < {wd.KEPT_FRACTION} at block 4 in >= {min_days}/{n}): "
+        f"{n_stale}/{n} stale ({', '.join(drift.date.str[5:] + ': ' + drift.stale_status)}) -> {v2}",
         "Continuation (control r CI above 0): "
         + ", ".join(f"{d[5:]} {'yes' if lo > 0 else 'no'}" for d, lo in zip(drift.date, drift.r_control_lo))])
     print("\n" + text)
@@ -130,11 +140,11 @@ def main():
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                             cwd=REPO_ROOT).stdout.strip()
     (out / "config.json").write_text(json.dumps(dict(
-        code_commit=commit, decoder=dec.settings(), n_blocks=wd.N_BLOCKS, drift_ratio=wd.DRIFT_RATIO,
-        kept_fraction=wd.KEPT_FRACTION, min_oracle=wd.MIN_ORACLE, min_days=wd.MIN_DAYS,
+        code_commit=commit, monkey=MONKEY, role=PLAN["role"], source=SOURCE, targets=TARGETS, decoder=dec.settings(), n_blocks=wd.N_BLOCKS, drift_ratio=wd.DRIFT_RATIO,
+        kept_fraction=wd.KEPT_FRACTION, min_oracle=wd.MIN_ORACLE, min_days=min_days,
         verdict1=v1, verdict2=v2), indent=2), encoding="utf-8")
     figure(blk, drift, out / "within_day_drift.png")
-    (REPO_ROOT / "docs" / "figures" / "within_day_drift.png").write_bytes((out / "within_day_drift.png").read_bytes())
+    (REPO_ROOT / "docs" / "figures" / sessions.figure_name("within_day_drift.png", PLAN)).write_bytes((out / "within_day_drift.png").read_bytes())
 
 
 def style(ax):
@@ -159,7 +169,7 @@ def figure(blk, drift, path):
                     ha="center", fontsize=8, color=TEXT)
     ax.set_xticks(x)
     ax.set_xticklabels([f"{d[5:]}\n+{k} d" for d, k in zip(drift.date, drift.days_since_source)], fontsize=8)
-    ax.set_ylabel("offset change (norm over 53 channels, √count)", color=TEXT)
+    ax.set_ylabel("offset change (norm over kept channels, √count)", color=TEXT)
     ax.set_title("A  Offset change; numbers = within / across (rule: ≥ 0.5)", fontsize=9, loc="left", color=TEXT)
     style(ax)
     ax.legend(frameon=False, fontsize=7)

@@ -1,11 +1,13 @@
 """drift.py (plan 16, incl. analysis C): drift vs the decoder's potent / null subspaces.
 Rule: research log 2026-12-20, "drift.py: rule" (+ addition h), written before computing.
-Chewie source + the 5 development sessions; final sessions and Mihili are never read.
+Sessions: a monkey's source + its development or final sessions (irp.sessions.run_plan; FROZEN.md §10).
 
-    python scripts/run_drift.py
+    python scripts/run_drift.py [--monkey Chewie|Mihili --role development|final]
 
-Outputs in results/drift/: shares.csv, chance.csv, noise_floor.csv, source_variance.csv, angles.csv, link.csv,
-reversion.csv, summary.txt, config.json, drift.png (copied to docs/figures/).
+Outputs in results/drift/ (development) or results/final/<monkey>/drift/: shares.csv, chance.csv, noise_floor.csv,
+source_variance.csv, angles.csv, link.csv (development only: needs the Plan B outcomes), reversion.csv,
+summary.txt, config.json, drift.png (copied to docs/figures/).
+The decoder is the monkey's own source decoder with the frozen hyperparameters (results/model/chosen.json).
 """
 import json
 import subprocess
@@ -24,7 +26,8 @@ from irp.paths import REPO_ROOT, load_paths
 from irp.trajectories import split_half_indices
 
 MONKEY = "Chewie"
-SOURCE, DEVELOPMENT = sessions.source(MONKEY), sessions.development(MONKEY)
+SOURCE, TARGETS = sessions.source(MONKEY), sessions.development(MONKEY)
+PLAN = sessions.run_plan([])                       # replaced in main() by the command line
 N_DRAWS, SEED, N_SPLITS = 1000, 2026, 20
 PARTS = ("total", "shared", "direction")
 TEXT, MUTED, GRID = "#1f1f1f", "#6b6b6b", "#e6e6e6"
@@ -56,13 +59,19 @@ def angle_summary(a):
     return dict(mean=float(a.mean()), max=float(a.max()))
 
 
-def main():
+def main(argv=None):
+    global MONKEY, SOURCE, TARGETS, PLAN
+    PLAN = sessions.run_plan(argv, __doc__)
+    MONKEY, SOURCE, TARGETS = PLAN["monkey"], PLAN["source"], PLAN["targets"]
+    n, n_min = len(TARGETS), PLAN["n_min"]
     paths = load_paths()
-    out = paths["results_root"] / "drift"
+    out = sessions.out_dir(paths["results_root"], "drift", PLAN)
     out.mkdir(parents=True, exist_ok=True)
     chosen = json.loads((paths["results_root"] / "model" / "chosen.json").read_text(encoding="utf-8"))
     s0 = model.load(SOURCE, paths)
     dec = model.Decoder(chosen["standardise"], chosen["n_pca"], chosen["alpha"]).fit_session(s0)
+    if MONKEY == "Chewie":
+        assert np.allclose(np.load(paths["results_root"] / "model" / "decoder.npz")["coef"], dec.coef_)
     move = s0.is_movement
     B, Bs = drift.potent_basis(dec), drift.summed_basis(dec)
     Nb = null_space(B.T)
@@ -102,7 +111,7 @@ def main():
                              **angle_summary(np.mean(a, axis=0))))
 
     share_rows, chance_rows, rev_rows = [], [], []
-    for name in DEVELOPMENT:
+    for name in TARGETS:
         s = model.load(name, paths)
         S = window_sqrt(dec, s)
         D = dir_bin_means(S, s.direction, move) - M0
@@ -143,22 +152,17 @@ def main():
     rev.to_csv(out / "reversion.csv", index=False)
 
     tot = shares[shares.part == "total"].set_index("session")
-    none = pd.read_csv(paths["results_root"] / "adapters_fa" / "test_summary.csv")
-    none = none[none.adapter == "none"].groupby("session").r2.mean()
-    fits = pd.read_csv(paths["results_root"] / "score_real" / "fits.csv")
-    harm = fits[fits.n_dirs < 8].groupby("session").harm_means.mean()
-    link = pd.DataFrame(dict(potent_share=tot.potent, none_r2=none, mean_harm_means=harm)).loc[DEVELOPMENT]
-    link.to_csv(out / "link.csv")
-    rho_r2 = spearmanr(link.potent_share, link.none_r2).statistic
-    rho_h = spearmanr(link.potent_share, link.mean_harm_means).statistic
+    link, link_text = None, ["Link to no-adaptation R² and harm: not computed here (needs the Plan B outcomes)."]
+    if PLAN["role"] == "development":
+        link, link_text = link_table(paths, tot, out)
 
-    v = drift.verdict(list(tot.below), list(tot.above))
+    v = drift.verdict(list(tot.below), list(tot.above), n_min)
     pd.set_option("display.width", 220)
     cols = ["session", "part", "norm", "potent", "cov_lo", "cov_med", "cov_hi", "cov_pct", "uniform_med", "uniform_pct",
             "summed", "below", "above"]
     nfs = nf.groupby("part")[["potent", "norm"]].mean()
     text = "\n".join([
-        "drift.py: drift vs the decoder's potent / null subspaces (rule: research log 2026-12-20).",
+        f"drift.py: drift vs the decoder's potent / null subspaces (rule: research log 2026-12-20). {PLAN['label']}.",
         f"Potent subspace: p = {p} of {n_ch} channels (all 4 lags); lag-summed read-out 2 dims. Chance: {N_DRAWS} draws, seed {SEED}.",
         "", "Potent share of drift Δ (movement bins) vs chance (cov = covariance-matched, PRIMARY; pct = percentile):",
         shares[cols].round(3).to_string(index=False), "",
@@ -167,19 +171,36 @@ def main():
         "Source-day activity variance in the potent subspace (h, descriptive):", srcvar.round(3).to_string(index=False), "",
         "Principal angles (degrees; mean / largest):",
         angles.pivot_table(index="session", columns=["k", "kind"], values=["mean", "max"]).round(1).to_string(), "",
-        f"Link (n = 5, descriptive): Spearman potent share vs none R² {rho_r2:+.2f}; vs mean harm (means) {rho_h:+.2f}",
-        link.round(3).to_string(), "",
+        *link_text, "",
         "Within-day reversion (change = b4 − b2, earlier = b1 − source; 1 = full return):", rev.round(3).to_string(index=False), "",
-        f"Per session (total): below 2.5th pct {int(tot.below.sum())}/5, above 97.5th pct {int(tot.above.sum())}/5",
+        f"Per session (total): below 2.5th pct {int(tot.below.sum())}/{n}, above 97.5th pct {int(tot.above.sum())}/{n} "
+        f"(verdict needs >= {n_min}/{n})",
         f"VERDICT (primary, total drift): {v}"])
     print(text)
     (out / "summary.txt").write_text(text + "\n", encoding="utf-8")
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                             cwd=REPO_ROOT).stdout.strip()
-    (out / "config.json").write_text(json.dumps(dict(code_commit=commit, decoder=chosen, potent_dim=p, n_draws=N_DRAWS,
+    (out / "config.json").write_text(json.dumps(dict(code_commit=commit, monkey=MONKEY, role=PLAN["role"], source=SOURCE,
+                                                     targets=TARGETS, n_min=n_min, decoder=chosen,
+                                                     n_kept_channels=n_ch, n_pca=int(dec.components_.shape[0]),
+                                                     potent_dim=p, n_draws=N_DRAWS,
                                                      seed=SEED, n_splits=N_SPLITS, verdict=v), indent=2), encoding="utf-8")
     figure(shares, nfs, srcvar, angles, link, rev, out / "drift.png")
-    (REPO_ROOT / "docs" / "figures" / "drift.png").write_bytes((out / "drift.png").read_bytes())
+    (REPO_ROOT / "docs" / "figures" / sessions.figure_name("drift.png", PLAN)).write_bytes((out / "drift.png").read_bytes())
+
+
+def link_table(paths, tot, out):
+    """Development only: potent share vs no-adaptation R² and mean harm (Plan B outcomes of the development run)."""
+    none = pd.read_csv(paths["results_root"] / "adapters_fa" / "test_summary.csv")
+    none = none[none.adapter == "none"].groupby("session").r2.mean()
+    fits = pd.read_csv(paths["results_root"] / "score_real" / "fits.csv")
+    harm = fits[fits.n_dirs < 8].groupby("session").harm_means.mean()
+    link = pd.DataFrame(dict(potent_share=tot.potent, none_r2=none, mean_harm_means=harm)).loc[TARGETS]
+    link.to_csv(out / "link.csv")
+    rho_r2 = spearmanr(link.potent_share, link.none_r2).statistic
+    rho_h = spearmanr(link.potent_share, link.mean_harm_means).statistic
+    return link, [f"Link (n = 5, descriptive): Spearman potent share vs none R² {rho_r2:+.2f}; vs mean harm (means) {rho_h:+.2f}",
+                  link.round(3).to_string()]
 
 
 def style(ax):
@@ -190,39 +211,8 @@ def style(ax):
     ax.set_axisbelow(True)
 
 
-def figure(shares, nfs, srcvar, angles, link, rev, path):
-    fig, axes = plt.subplots(1, 4, figsize=(19, 4.6), gridspec_kw=dict(width_ratios=[2.2, 1.2, 1, 1]))
-    ax = axes[0]
-    sess = [f"{s.split('_')[1][4:6]}-{s.split('_')[1][6:]}" for s in DEVELOPMENT]
-    for j, part in enumerate(PARTS):
-        d = shares[shares.part == part].set_index("session").loc[DEVELOPMENT]
-        x = np.arange(5) + (j - 1) * 0.25
-        ax.vlines(x, d.cov_lo, d.cov_hi, color=COL[part], alpha=0.35, lw=6)
-        ax.scatter(x, d.potent, color=COL[part], zorder=3, s=28, label=f"{part}: observed (bar = cov-matched 95% chance)")
-        ax.scatter(x, d.uniform_med, color=COL[part], marker="_", s=60, zorder=3)
-    ax.axhline(nfs.loc["total", "potent"], color=MUTED, ls="--", lw=1, label="noise floor (source split halves)")
-    ax.axhline(srcvar.potent[1], color=COL["potent"], ls=":", lw=1.2, label="source single-trial variance")
-    ax.axhline(srcvar.potent[0], color=COL["potent"], ls="-.", lw=1.2, label="source trial-mean variance")
-    ax.set_xticks(range(5), sess)
-    ax.set_ylabel("share of energy in the potent subspace", color=TEXT)
-    ax.set_title("A  potent share of drift (dash = uniform-chance median)", fontsize=9, loc="left", color=TEXT)
-    ax.legend(frameon=False, fontsize=7)
-    style(ax)
-
-    ax = axes[1]
-    for k, mk in ((16, "o"), (40, "s")):
-        a = angles[(angles.k == k)]
-        cross = a[a.kind == "source vs day"].set_index("session").loc[DEVELOPMENT, "mean"]
-        within = a[(a.kind == "within-day split half") & (a.session.isin(DEVELOPMENT))].set_index("session").loc[DEVELOPMENT, "mean"]
-        ax.plot(range(5), cross, marker=mk, color=TEXT, label=f"top-{k}: source vs day")
-        ax.plot(range(5), within, marker=mk, color=MUTED, ls="--", label=f"top-{k}: within-day halves")
-    ax.set_xticks(range(5), sess)
-    ax.set_ylabel("mean principal angle (deg)", color=TEXT)
-    ax.set_title("B  PCA subspace angles", fontsize=9, loc="left", color=TEXT)
-    ax.legend(frameon=False, fontsize=7)
-    style(ax)
-
-    ax = axes[2]
+def link_panel(ax, link):
+    """Panel C (development only): potent share vs mean harm and no-adaptation R²."""
     ax.scatter(link.potent_share, link.mean_harm_means, color=COL["direction"], label="mean harm (means)")
     ax.scatter(link.potent_share, link.none_r2, color=COL["shared"], label="no-adaptation R²")
     for sname, r in link.iterrows():
@@ -232,8 +222,50 @@ def figure(shares, nfs, srcvar, angles, link, rev, path):
     ax.legend(frameon=False, fontsize=7)
     style(ax)
 
+
+def figure(shares, nfs, srcvar, angles, link, rev, path):
+    fig, axes = plt.subplots(1, 4, figsize=(19, 4.6), gridspec_kw=dict(width_ratios=[2.2, 1.2, 1, 1]))
+    ax = axes[0]
+    sess = [f"{s.split('_')[1][4:6]}-{s.split('_')[1][6:]}" for s in TARGETS]
+    n = len(TARGETS)
+    for j, part in enumerate(PARTS):
+        d = shares[shares.part == part].set_index("session").loc[TARGETS]
+        x = np.arange(n) + (j - 1) * 0.25
+        ax.vlines(x, d.cov_lo, d.cov_hi, color=COL[part], alpha=0.35, lw=6)
+        ax.scatter(x, d.potent, color=COL[part], zorder=3, s=28, label=f"{part}: observed (bar = cov-matched 95% chance)")
+        ax.scatter(x, d.uniform_med, color=COL[part], marker="_", s=60, zorder=3)
+    ax.axhline(nfs.loc["total", "potent"], color=MUTED, ls="--", lw=1, label="noise floor (source split halves)")
+    ax.axhline(srcvar.potent[1], color=COL["potent"], ls=":", lw=1.2, label="source single-trial variance")
+    ax.axhline(srcvar.potent[0], color=COL["potent"], ls="-.", lw=1.2, label="source trial-mean variance")
+    ax.set_xticks(range(n), sess)
+    ax.set_ylabel("share of energy in the potent subspace", color=TEXT)
+    ax.set_title("A  potent share of drift (dash = uniform-chance median)", fontsize=9, loc="left", color=TEXT)
+    ax.legend(frameon=False, fontsize=7)
+    style(ax)
+
+    ax = axes[1]
+    for k, mk in ((16, "o"), (40, "s")):
+        a = angles[(angles.k == k)]
+        cross = a[a.kind == "source vs day"].set_index("session").loc[TARGETS, "mean"]
+        within = a[(a.kind == "within-day split half") & (a.session.isin(TARGETS))].set_index("session").loc[TARGETS, "mean"]
+        ax.plot(range(n), cross, marker=mk, color=TEXT, label=f"top-{k}: source vs day")
+        ax.plot(range(n), within, marker=mk, color=MUTED, ls="--", label=f"top-{k}: within-day halves")
+    ax.set_xticks(range(n), sess)
+    ax.set_ylabel("mean principal angle (deg)", color=TEXT)
+    ax.set_title("B  PCA subspace angles", fontsize=9, loc="left", color=TEXT)
+    ax.legend(frameon=False, fontsize=7)
+    style(ax)
+
+    ax = axes[2]
+    if link is None:
+        ax.text(0.5, 0.5, "link to harm:\nPlan B (not run here)", ha="center", va="center", color=MUTED,
+                transform=ax.transAxes)
+        ax.set_axis_off()
+    else:
+        link_panel(ax, link)
+
     ax = axes[3]
-    x = np.arange(5)
+    x = np.arange(n)
     ax.bar(x - 0.2, rev.reversion_potent, 0.4, color=COL["potent"], label="potent")
     ax.bar(x + 0.2, rev.reversion_null, 0.4, color=COL["null"], label="null")
     ax.axhline(0, color=MUTED, lw=0.8)

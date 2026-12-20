@@ -52,3 +52,19 @@ def test_frozen_reads_the_status_line(tmp_path):
 def test_lists_are_copies():
     sessions.development("Chewie").append("x")
     assert "x" not in sessions.development("Chewie")
+
+
+def test_min_sessions_matches_the_frozen_counts():
+    assert [sessions.min_sessions(n) for n in (5, 6, 10, 9, 4)] == [4, 5, 8, 8, 4]
+
+
+def test_run_plan_defaults_and_final(tmp_path):
+    p = sessions.run_plan([])
+    assert p["monkey"] == "Chewie" and p["role"] == "development" and p["n_min"] == 4 and len(p["targets"]) == 5
+    assert sessions.out_dir(tmp_path, "drift", p) == tmp_path / "drift" and sessions.figure_name("d.png", p) == "d.png"
+    q = sessions.run_plan(["--monkey", "Mihili", "--role", "final", "--workers", "3"])
+    assert q["n_min"] == 8 and q["source"] == "Mihili_20140203_001" and q["rest"] == ["--workers", "3"]
+    assert sessions.out_dir(tmp_path, "drift", q) == tmp_path / "final" / "Mihili" / "drift"
+    assert sessions.figure_name("d.png", q) == "final_mihili_d.png"
+    with pytest.raises(SystemExit):
+        sessions.run_plan(["--monkey", "Mihili"])          # Mihili has no development sessions

@@ -1,11 +1,11 @@
 """Drift size vs within-day noise, behaviour, behaviour matching and timing (rule: research log 2026-12-19).
 
-Sessions: Chewie source + the 5 development sessions (irp.sessions); final and Mihili sessions are
-never read (sessions.check_not_final).
+Sessions: a monkey's source + its development or final sessions (irp.sessions.run_plan; FROZEN.md §10).
 
-    python scripts/run_drift_size.py
+    python scripts/run_drift_size.py                                  # Chewie development (default)
+    python scripts/run_drift_size.py --monkey Mihili --role final     # final run (results/final/Mihili/drift_size)
 
-Outputs in results/drift_size/:
+Outputs in results/drift_size/ (development) or results/final/<monkey>/drift_size/:
     ratios.csv            per session x analysis x measure: cross, within, excess, ratio [2.5, 97.5 %]
                           analysis = unmatched (k from all trials), unmatched_at_km, matched (k = km)
     behaviour_trials.csv  per trial: rt_ms, duration_ms, peak_speed, path_dev
@@ -32,7 +32,8 @@ from irp.trajectories import window_rates
 
 MONKEY = "Chewie"
 SOURCE = sessions.source(MONKEY)
-DEVELOPMENT = sessions.development(MONKEY)
+TARGETS = sessions.development(MONKEY)
+PLAN = sessions.run_plan([])                       # replaced in main() by the command line
 R2_MIN = 0.10
 SEED = 0
 WINDOWS = {"main 0→+500": (0, 500), "−100→+400": (-100, 400), "0→+300": (0, 300), "+100→+600": (100, 600)}
@@ -79,9 +80,13 @@ def ratio_rows(df, name, days, analysis):
     return ds.summarize(df).assign(session=name, days_since_source=days, analysis=analysis)
 
 
-def main():
+def main(argv=None):
+    global MONKEY, SOURCE, TARGETS, PLAN
+    PLAN = sessions.run_plan(argv, __doc__)
+    MONKEY, SOURCE, TARGETS = PLAN["monkey"], PLAN["source"], PLAN["targets"]
+    n, n_min = len(TARGETS), PLAN["n_min"]
     paths = load_paths()
-    out = paths["results_root"] / "drift_size"
+    out = sessions.out_dir(paths["results_root"], "drift_size", PLAN)
     out.mkdir(parents=True, exist_ok=True)
     files = {p.stem: p for p in paths["data_root"].rglob(f"{MONKEY}_*.mat")}
 
@@ -92,7 +97,7 @@ def main():
     scale = f0.std(0, ddof=1)
     beh_all, ratio_all, match_rows, timing_rows = [src["beh"]], [], [], []
 
-    for i, name in enumerate(DEVELOPMENT):
+    for i, name in enumerate(TARGETS):
         dev = load_day(files[name], name)
         s1, r1 = dev["s"], dev["rates"]["main 0→+500"]
         days = sessions.days_since_source(name)
@@ -164,13 +169,13 @@ def main():
 
     # ---------------- verdicts
     un = ratios[ratios.analysis == "unmatched"]
-    v1 = {m: ds.exceeds_noise(un[un.measure == m].sort_values("session").ratio_lo) for m in ds.RATIO_MEASURES}
+    v1 = {m: ds.exceeds_noise(un[un.measure == m].sort_values("session").ratio_lo, n_min) for m in ds.RATIO_MEASURES}
     v2 = {}
     for m in ds.RATIO_MEASURES:
         u = ratios[(ratios.analysis == "unmatched_at_km") & (ratios.measure == m)].set_index("session")
         mt = ratios[(ratios.analysis == "matched") & (ratios.measure == m)].set_index("session")
         common = u.index.intersection(mt.index)
-        v2[m] = ds.behaviour_explains(u.loc[common, "excess"], mt.loc[common, "excess"], mt.loc[common, "ratio_lo"])
+        v2[m] = ds.behaviour_explains(u.loc[common, "excess"], mt.loc[common, "excess"], mt.loc[common, "ratio_lo"], n_min)
     main_v = pooled["main 0→+500"][0]
     v3 = ds.timing_sensitive(main_v, {v: p[0] for v, p in pooled.items() if v not in ("main 0→+500", "peak ±250")},
                              pooled["peak ±250"][1:])
@@ -184,18 +189,18 @@ def main():
 
     pd.set_option("display.width", 220)
     show = ["session", "analysis", "measure", "k", "cross", "within", "excess", "ratio", "ratio_lo", "ratio_hi"]
-    lines = ["Drift size vs noise, behaviour and timing (rule: research log 2026-12-19). Chewie source + 5 dev days.", "",
+    lines = [f"Drift size vs noise, behaviour and timing (rule: research log 2026-12-19). {PLAN['label']} vs source.", "",
              "Ratios (cross-day / within-day, matched counts; interval = 2.5–97.5 % over 1,000 splits):",
              ratios[show].round(4).to_string(index=False), "",
              "Behaviour, session medians over trials:", bsess.round(4).to_string(), "",
              "Matching:", match.round(3).to_string(index=False), "",
              "Timing (full-day ΔPD, mean of session means, two-stage 95% CI):",
              tim_out.round(2).to_string(index=False), "",
-             "Growth with days (EXPLORATORY, 5 lags):", growth.round(3).to_string(index=False), "",
-             "VERDICT 1 Drift exceeds noise (lower bound > 1 in >= 4/5): "
-             + "; ".join(f"{MEASURE_LABEL[m]}: {'YES' if ok else 'NO'} ({n}/5)" for m, (ok, n) in v1.items()),
-             "VERDICT 2 Behaviour explains drift (>= 4/5): "
-             + "; ".join(f"{MEASURE_LABEL[m]}: {'YES' if ok else 'NO'} ({n}/{len(match)})" for m, (ok, n) in v2.items()),
+             f"Growth with days (EXPLORATORY, {n} lags):", growth.round(3).to_string(index=False), "",
+             f"VERDICT 1 Drift exceeds noise (lower bound > 1 in >= {n_min}/{n}): "
+             + "; ".join(f"{MEASURE_LABEL[m]}: {'YES' if ok else 'NO'} ({c}/{n})" for m, (ok, c) in v1.items()),
+             f"VERDICT 2 Behaviour explains drift (>= {n_min}/{n}): "
+             + "; ".join(f"{MEASURE_LABEL[m]}: {'YES' if ok else 'NO'} ({c}/{len(match)})" for m, (ok, c) in v2.items()),
              f"VERDICT 3 Rotation is timing-sensitive: {'YES' if v3[0] else 'NO'} {v3[1]}"]
     text = "\n".join(lines)
     print("\n" + text)
@@ -203,11 +208,11 @@ def main():
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                             cwd=REPO_ROOT).stdout.strip()
     (out / "config.json").write_text(json.dumps(dict(
-        code_commit=commit, source=SOURCE, development=DEVELOPMENT, r2_min=R2_MIN, n_rep=ds.N_REP, seed=SEED,
+        code_commit=commit, monkey=MONKEY, role=PLAN["role"], source=SOURCE, targets=TARGETS, n_min=n_min, r2_min=R2_MIN, n_rep=ds.N_REP, seed=SEED,
         caliper_sd=ds.CALIPER, match_features=FEATURES, windows=WINDOWS, peak_window="peak ±250 ms (50 ms bins)",
         pooled_ci="irp.pd_audit.hierarchical_mean_ci, B=10000"), indent=2, ensure_ascii=False), encoding="utf-8")
     figure(ratios, bsess, pooled, out / "drift_size.png")
-    (REPO_ROOT / "docs" / "figures" / "drift_size.png").write_bytes((out / "drift_size.png").read_bytes())
+    (REPO_ROOT / "docs" / "figures" / sessions.figure_name("drift_size.png", PLAN)).write_bytes((out / "drift_size.png").read_bytes())
 
 
 def style(ax, zero=None):
@@ -259,7 +264,7 @@ def figure(ratios, bsess, pooled, path):
     ax.set_ylabel("pooled signed ΔPD (°, 95% CI)", color=TEXT)
     ax.set_title("D  Timing: window variants and peak-speed alignment", fontsize=9, loc="left", color=TEXT)
     style(ax, zero=0)
-    fig.suptitle("Drift size vs within-day noise, behaviour and timing — Chewie, 5 development days vs source",
+    fig.suptitle(f"Drift size vs within-day noise, behaviour and timing — {PLAN['label']} vs source",
                  fontsize=11, color=TEXT)
     fig.tight_layout()
     fig.savefig(path, dpi=130)

@@ -121,11 +121,11 @@ def iv_slope_ci(xA, xB, yA, yB, n_boot=10_000, seed=0, level=0.95) -> tuple:
 
 
 # ---------------------------------------------------------------- verdicts
-def gain_or_rotation(E_g, E_q) -> str:
-    """'mostly rotation' / 'mostly gain' / 'mixed' from per-session energies (4 of 5 rule)."""
+def gain_or_rotation(E_g, E_q, n_min=4) -> str:
+    """'mostly rotation' / 'mostly gain' / 'mixed' from per-session energies (n_min of n rule; 4 of 5)."""
     E_g, E_q = np.asarray(E_g), np.asarray(E_q)
-    if np.sum(E_q > E_g) >= 4:
+    if np.sum(E_q > E_g) >= n_min:
         return "mostly rotation"
-    if np.sum(E_g > E_q) >= 4:
+    if np.sum(E_g > E_q) >= n_min:
         return "mostly gain"
     return "mixed"
