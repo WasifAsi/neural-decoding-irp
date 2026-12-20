@@ -130,6 +130,11 @@ judged separately:**
 equally; E_O over omitted, E_C over calibrated directions. Single-ingredient controls, fixed λ0, A0 and none
 reported with the same Δ and CI, descriptive. Outcomes also by layout and r (descriptive, 0722b76).
 
+**Multiple tests (decided 2026-12-20):** the confirmatory tests are **RQ2: 2 claims (2a, 2b) × 2 scores (R, R_MA)
+× 2 monkeys = 8 tests** and **RQ3: 2 tests (one per monkey)**, 10 in total. Each is judged **separately at its stated
+threshold**, with **no multiplicity correction**, and **all 10 are reported together, whatever the outcome** (a table
+with every test, its estimate, its interval and PASS / FAIL). No test is dropped or reported alone.
+
 **Descriptive analyses frozen with RQ3 (decided 2026-12-20, §12 (5)):** the trade-off curves (E_C against E_O over
 each method's grid, pooled and per layout, with "below" judged against the **exact shrinkage curve**, 101 ρ values
 in [0, 1], dominance with tolerance 1e-6; `scripts/run_restrict_tradeoff.py`, 0aa8c11), the **γ → ∞ limits** of the
@@ -246,3 +251,38 @@ read, and written into the sections above:
 
 Operational details filled in for claim 2b (not stated in Methodology v5): U is R with H_C = I; the bootstrap
 reuses claim 2a's 2,000 paired session resamples, seed 2026. Wasif to confirm when approving the freeze.
+
+## 13. Session exclusion rule (decided 2026-12-20)
+
+A final session is **excluded only if a data check fails before any outcome is computed**. The checks run on each
+final session first, in this order, and their results are logged before any decoder prediction, harm, score or
+restriction outcome of that session exists:
+1. **Loader checks fail:** `irp.data.load_session` raises (e.g. `SessionExcluded`: reach-vs-label fit R² ≤ 0.5;
+   decision 3), or the time-frame / trial checks of decisions 4 and 6 leave the session unusable.
+2. **Channels:** fewer than the matched channels are present (Chewie 92, Mihili 94, matched by name; decision 5).
+3. **Calibration pool:** any direction has fewer calibration-pool trials than the largest budget needs (r = 6 per
+   direction; decision 7). Audit before freezing (from trial metadata): Chewie final ≥ 9, Mihili final ≥ 6
+   (02-11 at 45° has exactly 6).
+4. **Frozen subsets match the loaded session:** every frozen subset's `trial_pos` lies in the calibration half and
+   its `trial_id` matches the loaded trial (the smoke-test check, on every subset of the session).
+5. **Re-check of `mean_rate_hz`** (open item from `calib.py`, 2026-12-17): recomputed from the final session's
+   spikes and compared with `results/audit/audit.csv` (B3). A difference is logged and investigated as a possible
+   loader error; it is **not** an exclusion criterion by itself.
+
+An excluded session is logged in the research log with the failed check and its numbers. **No session is
+excluded, re-included or down-weighted because of its results.** The session-count rules (§7) then use the number
+of sessions actually analysed, as a proportion (≥ 80%, rounded up), and the exclusion is stated next to every
+result.
+
+## 14. Bug-fix policy after the final run (decided 2026-12-20)
+
+After the final run, **only implementation errors** may be fixed: places where the code does not do what the frozen
+rule in this file says.
+- Each fix is logged in the research log with: what the code did, what the frozen rule says, how it was found, and
+  the fix (with its commit).
+- The outputs **before and after** the fix are both kept (the earlier run in a `*_v1_invalid` folder, as done for
+  `drift_nc`).
+- **No rule, threshold, grid, setting, session list or adapter may change.** A change of any of these is not a bug
+  fix; if it is wanted, it is a new, dated, non-confirmatory analysis, reported as such next to the frozen one.
+- The corrected run's results are the ones reported, with the difference from the earlier run stated (which
+  numbers and verdicts changed, and by how much).

@@ -1419,3 +1419,14 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 **Evidence:** this entry's commit; `FROZEN.md` (draft, §12)
 **Thesis section affected:** Methods (pre-registered final tests), Results (RQ1–RQ3 scope)
 **Open questions:** final approval of FROZEN.md (then: status FROZEN, tag `gate-B`, guard relaxed in that same commit); CLAUDE.md build order (Gate C → future work) still to update.
+
+## 2026-12-20 — Plan 17: FROZEN.md draft additions (exclusion rule, bug-fix policy, multiple tests) and CLAUDE.md draft
+**Decision (Wasif, 2026-12-20; before any final-session or Mihili data is read).** FROZEN.md stays **DRAFT**: no tag, guard unchanged.
+1. **Session exclusion rule** (FROZEN.md §13): a final session is excluded only if a data check fails **before any outcome is computed**: the loader's checks fail, fewer than the matched channels are present (Chewie 92, Mihili 94), or a direction has fewer calibration-pool trials than the largest budget needs (6). Exclusions are logged with the reason; no exclusion based on results. The final `mean_rate_hz` re-check (open item from `calib.py`) is part of this check, but a difference is not an exclusion criterion by itself.
+2. **Bug-fix policy** (§14): after the final run only implementation errors (code not doing what the frozen rule says) may be fixed. Each fix is logged with its reason, outputs before and after are both kept, no rule / threshold / grid / setting / session list may change, and the corrected results are reported with the difference stated.
+3. **Multiple tests** (§7): RQ2 = 2 claims × 2 scores × 2 monkeys = 8 tests; RQ3 = 2 tests (one per monkey). Each is judged separately at its stated threshold, with no multiplicity correction, and all 10 are reported together whatever the outcome.
+**Added by me while writing, for Wasif to confirm (not in the instruction):** (a) exclusion check 4: every frozen subset's `trial_pos` / `trial_id` must match the loaded final session (the smoke-test check, on all subsets); (b) if a session is excluded, the session-count verdicts use the sessions actually analysed with the same proportion (≥ 80%, rounded up), so ≥ 5 of 6 and ≥ 8 of 10 stay as decided when none is excluded.
+**CLAUDE.md draft** (not applied): `docs/drafts/claude_md_freeze_change.md` lists the before/after lines (plan-update order, build-order rows plan 18 and 19–21, RQ4 label, gate tags, status) to apply in the freeze commit; the draft file is deleted in that commit.
+**Evidence:** this entry's commit; `FROZEN.md` (draft §7, §13, §14); `docs/drafts/claude_md_freeze_change.md`
+**Thesis section affected:** Methods (pre-registration: exclusions, corrections, multiplicity)
+**Open questions:** approval of the full draft, then the freeze commit.
