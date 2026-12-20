@@ -1612,7 +1612,7 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 - **γ → ∞ limits** equal no adaptation exactly in both monkeys (largest |E(limit) − E(none)| ≤ 8e-13). Null dimension is 128 for selective and sensitivity-only, 0 for support-only; ‖A_∞‖/‖A0‖ median 0.683 (Chewie), 0.689 (Mihili).
 - **Trade-off curves:** the selective curve is **never below the exact shrinkage curve**, pooled or in any layout, in either monkey (Chewie min +0.013, Mihili min +0.039).
 
-**6. Plan A link to harm (descriptive, n = sessions):** Spearman, potent share vs none R² / mean harm (means): Chewie −0.43 / +0.03 (n = 6); Mihili −0.42 / −0.49 (n = 10). Development: −0.70 / +0.10 (n = 5).
+**6. Plan A link to harm (descriptive, n = sessions):** Spearman, potent share vs none R² / mean harm (means): Chewie −0.43 / +0.03 (n = 6); Mihili −0.42 / −0.49 (n = 10). Development: −0.40 / +0.00 (n = 5, `results/drift/summary.txt`).
 
 - **Reading:**
   - The harm estimate (claim 2a) replicates on Chewie's final sessions (R 0.765, R_MA 0.819, as on development) but **not on Mihili** (0.578, 0.621).
