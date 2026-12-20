@@ -1,14 +1,15 @@
 """restrict.py follow-up (descriptive, added after the RQ3 pilot results; no pass/fail): γ → ∞ limits and trade-off curves.
 Log: research log 2026-12-20, "restrict.py: γ → ∞ limits and trade-off curves".
-Chewie source + the 5 development sessions; final sessions and Mihili are never read.
+Sessions: a monkey's source + its development or final sessions (irp.sessions.run_plan; FROZEN.md §7 descriptive).
 
-    python scripts/run_restrict_tradeoff.py --workers N
+    python scripts/run_restrict_tradeoff.py --workers N [--monkey Chewie|Mihili --role development|final]
+    (needs scripts/run_restrict.py with the same --monkey / --role first)
 
 1. Limits: for each fit and each penalty (selective R, support-only, sensitivity-only), the γ → ∞ limit computed
    directly (restrict.fit_limit: minimiser of D + λ0‖A‖² on the null space of the penalty), with E_O, E_C per session.
 2. Trade-off curves: E_C against E_O across each method's whole grid (results/restrict/fits.csv), pooled over the 5
    sessions and per layout; is the selective curve below the shrinkage curve anywhere (same E_C, lower E_O)?
-Outputs in results/restrict/tradeoff/: limits/ (per-session batches), limits.csv, curves.csv, below.csv, summary.txt,
+Outputs in results/restrict/tradeoff/ (development) or results/final/<monkey>/restrict/tradeoff/: limits/ (per-session batches), limits.csv, curves.csv, below.csv, summary.txt,
 memory.json, restrict_tradeoff.png (copied to docs/figures/).
 """
 import argparse
@@ -30,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import run_mmd_recheck as rc  # noqa: E402  (memory helpers)
 import run_restrict as rr  # noqa: E402  (frozen setup, grids, names, colours)
 
-from irp import restrict as rs  # noqa: E402
+from irp import restrict as rs, sessions  # noqa: E402
 from irp.paths import REPO_ROOT, load_paths  # noqa: E402
 
 PENALTIES = ("R", "supp", "sens")
@@ -39,8 +40,9 @@ RHO_FINE = np.linspace(0, 1, 101)                         # exact shrinkage curv
 TOL = 1e-6
 
 
-def limit_job(name):
-    ctx = rr.session_context(name)
+def limit_job(job):
+    """job = (target session, monkey, λ0′ for the grids, τ), as run_restrict.session_job."""
+    ctx = rr.session_context(*job)
     rows = []
     for row in ctx["subsets"].itertuples():
         m, om, cal, G, A0, meta = rr.fit_inputs(ctx, row)
@@ -52,7 +54,7 @@ def limit_job(name):
                 np.linalg.norm(A) / np.linalg.norm(A0)), **rr.errors(ctx, A, om, cal, G["R"])))
         for i, v in enumerate(RHO_FINE):
             rows.append(dict(meta, method="rho_fine", idx=i, value=v, **rr.errors(ctx, v * A0, om, cal, G["R"])))
-    return name, pd.DataFrame(rows), os.getpid(), rc.peak_mb(), rc.blas_threads()
+    return job[0], pd.DataFrame(rows), os.getpid(), rc.peak_mb(), rc.blas_threads()
 
 
 def curves(fits, limits):
@@ -88,12 +90,15 @@ def below(cur, tol=TOL):
     return pd.DataFrame(rows)
 
 
-def main():
+def main(argv=None):
+    rr.PLAN = sessions.run_plan(argv, __doc__)
+    rr.MONKEY, rr.DEVELOPMENT = rr.PLAN["monkey"], rr.PLAN["targets"]
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=1)
-    opt = ap.parse_args()
+    opt = ap.parse_args(rr.PLAN["rest"])
     paths = load_paths()
-    base = paths["results_root"] / "restrict"
+    lam0, tau = rr.plan_constants(paths)
+    base = sessions.out_dir(paths["results_root"], "restrict", rr.PLAN)
     out = base / "tradeoff"
     (out / "limits").mkdir(parents=True, exist_ok=True)
     for v in rc.THREAD_VARS:
@@ -102,7 +107,7 @@ def main():
     memory, t0 = {}, time.time()
     if todo:
         with mp.get_context("spawn").Pool(min(opt.workers, len(todo))) as pool:
-            for name, df, pid, mem, thr in pool.imap_unordered(limit_job, todo):
+            for name, df, pid, mem, thr in pool.imap_unordered(limit_job, [(n, rr.MONKEY, lam0, tau) for n in todo]):
                 tmp = out / "limits" / f"{name}.csv.tmp"
                 df.to_csv(tmp, index=False)
                 tmp.replace(out / "limits" / f"{name}.csv")
@@ -125,7 +130,7 @@ def main():
            for k in PENALTIES}
     lim = limits[limits.method.isin(PENALTIES)]
     pd.set_option("display.width", 220)
-    lines = ["restrict.py follow-up (descriptive; added after the RQ3 pilot results, no pass/fail).", "",
+    lines = [f"restrict.py follow-up (descriptive; no pass/fail). {rr.PLAN['label']}.", "",
              "1. γ → ∞ limits (restrict.fit_limit, rel. eigenvalue cut-off 1e-9):",
              "Null-space dimension of the penalty (of 256): " + "; ".join(
                  f"{rr.NAMES[k]} {int(g.null_dim.min())}–{int(g.null_dim.max())}" for k, g in lim.groupby("method")),
@@ -135,7 +140,8 @@ def main():
              "Largest |E(limit) − E(none)| over all fits: " + "; ".join(f"{rr.NAMES[k]} {v:.1e}" for k, v in gap.items()),
              "E_O per session (limits vs none):", per["E_O"][["none", *PENALTIES]].round(4).to_string(),
              "E_C per session:", per["E_C"][["none", *PENALTIES]].round(4).to_string(), "",
-             "2. Trade-off curves (mean over fits; pooled = all 1,320 fits of the 5 sessions):"]
+             f"2. Trade-off curves (mean over fits; pooled = all {len(limits[limits.method == 'none']):,} fits of the "
+             f"{len(rr.DEVELOPMENT)} sessions):"]
     for lay in ("pooled",) + rr.LAYOUTS:
         c = cur[cur.layout == lay]
         lines.append(f"-- {lay}: none ({c[c.method == 'none'].E_C.iloc[0]:.4f}, {c[c.method == 'none'].E_O.iloc[0]:.4f}); "
@@ -153,7 +159,7 @@ def main():
     print(text)
     (out / "summary.txt").write_text(text + "\n", encoding="utf-8")
     figure(cur, per, out / "restrict_tradeoff.png")
-    (REPO_ROOT / "docs" / "figures" / "restrict_tradeoff.png").write_bytes((out / "restrict_tradeoff.png").read_bytes())
+    (REPO_ROOT / "docs" / "figures" / sessions.figure_name("restrict_tradeoff.png", rr.PLAN)).write_bytes((out / "restrict_tradeoff.png").read_bytes())
 
 
 def figure(cur, per, path):

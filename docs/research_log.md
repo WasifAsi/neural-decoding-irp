@@ -1525,3 +1525,112 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 ![Mihili final drift size](figures/final_mihili_drift_size.png)
 ![Chewie final PD shift](figures/final_chewie_pd_shift_audit.png)
 ![Mihili final PD shift](figures/final_mihili_pd_shift_audit.png)
+
+## 2026-12-20 — Final runs, Plan B (FROZEN.md §10): adapters, harm, RQ2, RQ3, link to harm; all 10 confirmatory tests
+**Step:** `feat/final-B`. Plan B exactly as frozen. Chewie (6 final sessions) and Mihili (10) are each compared with their own source day and reported separately. Restriction values are the frozen ones (§8): Chewie fixed λ0 1,800, ρ 0.0178, γ selective 189.7 / support 39.26 / sensitivity 6.201; Mihili, relative to its λ0′ 0.001408: λ0 1,408, ρ 0.0178, γ 148.4 / 30.71 / 4.851. No tuning. No session flagged (§9), so "without flagged sessions" equals "all sessions" and is not repeated.
+**What I did:**
+- **Scripts parametrised like Plan A** (`--monkey`, `--role`; workers receive monkey, λ0′ and τ explicitly): `run_score_real`, `run_restrict`, `run_restrict_tradeoff`, `run_drift` (link panel).
+  - In the final run, `run_restrict` uses `frozen_choice` (the frozen grid points `FROZEN_IDX`) instead of leave-one-session-out tuning. It asserts that Chewie's frozen points equal the §8 numbers.
+  - Grids for Mihili are built from its own λ0′ (`make_grids`); τ and V_S are read from `results/final_checks/constants.csv` (computed before any outcome).
+- **Additions, decided before the final run:**
+  - Test-half R² per adapter (`r2_*`, descriptive, FROZEN §10 B1), computed in all runs. The development re-run shows `r2_none` equals the earlier none R² exactly.
+  - Claim 2b, final run only (never piloted): U = R with H_C = I (`U_means` = `harm_score_lagged(A, W, I, 1, Q, V_S)`); `boot_auroc_diff` uses the same 2,000 session resamples (seed 2026) as claim 2a. U was also added to the baselines table.
+  - The link panel now reads none R² and harm from the final `score_real` fits.
+  - `scripts/run_confirmatory_table.py` produces the 10-test table.
+- **Development outputs unchanged (checked first):** all 4 scripts re-run in development mode with the batch caches recomputed. Every existing CSV column is identical and every VERDICT / Criterion / Link line is the same; the only differences are the new `r2_*` columns. The development figures were restored from git.
+- **Timing and memory:** measured on the development re-run, then the final run. Memory-safe runner, 5 spawn workers, 1 BLAS thread each, about 5.9 GB free RAM.
+
+| Part | Chewie | Mihili | Peak per worker |
+|---|---|---|---|
+| score_real (MMD is the bulk) | 427 s | 538 s | 273 / 289 MB |
+| restrict | 40 s | 43 s | — |
+| trade-off and limits | 33 s | 36 s | — |
+| link panel | 12 s | 14 s | — |
+
+**What I found:**
+
+**1. All 10 confirmatory tests (FROZEN.md §7; each at its own threshold, no multiplicity correction): 2 of 10 PASS.**
+
+| Monkey | Test | Estimate [95% CI] | Rule | Verdict |
+|---|---|---|---|---|
+| Chewie | 2a R predicts harm (AUROC) | 0.765 [0.700, 0.831] | ≥ 0.7, CI low > 0.5 | **PASS** |
+| Chewie | 2a R_MA predicts harm | 0.819 [0.761, 0.890] | ≥ 0.7, CI low > 0.5 | **PASS** |
+| Chewie | 2b R − U (AUROC difference) | −0.019 [−0.103, +0.113] | CI above 0 | FAIL |
+| Chewie | 2b R_MA − U | +0.035 [−0.040, +0.168] | CI above 0 | FAIL |
+| Chewie | RQ3 Δ = E_O(selective) − E_O(shrinkage) | +0.065 [−0.085, +0.201]; E_C ratio 0.910 | Δ < 0, CI excl. 0, ratio ≤ 1.05 | FAIL |
+| Mihili | 2a R predicts harm | 0.578 [0.501, 0.681] | ≥ 0.7, CI low > 0.5 | FAIL |
+| Mihili | 2a R_MA predicts harm | 0.621 [0.534, 0.728] | ≥ 0.7, CI low > 0.5 | FAIL |
+| Mihili | 2b R − U | −0.071 [−0.173, +0.043] | CI above 0 | FAIL |
+| Mihili | 2b R_MA − U | −0.027 [−0.109, +0.071] | CI above 0 | FAIL |
+| Mihili | RQ3 Δ | −0.011 [−0.098, +0.073]; E_C ratio 0.870 | Δ < 0, CI excl. 0, ratio ≤ 1.05 | FAIL |
+
+**2. Harm and deterioration (2- and 4-direction fits; harm = Δ omitted test MSE / V_S):**
+
+| Adapter | Chewie mean harm | Chewie deterioration | Mihili mean harm | Mihili deterioration |
+|---|---|---|---|---|
+| offset | −0.043 | 37.8% | −0.200 | 20.1% |
+| means | **+0.374** | **82.0%** | **+0.260** | **72.5%** |
+| mmd | +0.125 | 61.7% | −0.025 | 47.4% |
+| fa | +0.005 | 49.5% | −0.116 | 35.5% |
+
+- The means adapter harms omitted directions in most fits in both monkeys, as on development (88.9%, Gate B).
+
+**3. Test-half R² (descriptive), mean over fits:**
+
+| | none | offset | means | mmd | fa |
+|---|---|---|---|---|---|
+| Chewie, 2 / 4 / 8 directions | 0.161 | 0.260 / 0.292 / 0.335 | −0.098 / 0.111 / 0.257 | 0.112 / 0.137 / 0.153 | 0.177 / 0.241 / 0.313 |
+| Mihili, 2 / 4 / 8 directions | 0.314 | 0.520 / 0.535 / 0.547 | 0.128 / 0.301 / 0.430 | 0.367 / 0.394 / 0.423 | 0.403 / 0.492 / 0.555 |
+
+**4. RQ2 baselines (pooled AUROC [session CI]):**
+
+| | ‖A‖_F | −\|C\| | no-adaptation error (cal) | U |
+|---|---|---|---|---|
+| Chewie | 0.724 [0.629, 0.736] | 0.672 [0.587, 0.787] | 0.507 [0.420, 0.709] | 0.785 [0.664, 0.832] |
+| Mihili | 0.578 [0.474, 0.696] | 0.596 [0.563, 0.649] | 0.459 [0.301, 0.670] | 0.649 [0.562, 0.748] |
+
+- Per-session AUROC of R_MA: Chewie 0.68–0.90; Mihili 0.59–0.95.
+- One session per monkey has 100% harmful fits (Chewie 11-02, Mihili 03-06), so its per-session AUROC is undefined.
+- **Unvalidated (descriptive):**
+  - R_MA: offset 0.641 (Chewie) / 0.285 (Mihili); mmd 0.745 / 0.560; fa 0.548 / 0.533.
+  - R (mmd): 0.701 / 0.593.
+
+**5. RQ3 outcomes (mean over sessions; E = RMSE / source velocity SD):**
+
+| | Chewie E_O | Chewie E_C | Mihili E_O | Mihili E_C |
+|---|---|---|---|---|
+| none | 1.348 | 1.348 | 1.176 | 1.176 |
+| A0 | 1.587 | 1.208 | 1.365 | 1.026 |
+| fixed λ0 | 1.347 | 1.346 | 1.175 | 1.174 |
+| shrinkage ρA0 | 1.344 | 1.339 | 1.167 | 1.164 |
+| selective A_γ | 1.409 | 1.218 | 1.156 | 1.013 |
+| support-only | 1.422 | 1.223 | 1.157 | 1.008 |
+| sensitivity-only | **1.353** | 1.215 | **1.078** | **0.998** |
+
+- **Ingredient controls (control − selective, E_O):** sensitivity-only is better than selective in both monkeys: Chewie −0.055 [−0.083, −0.029], Mihili −0.078 [−0.094, −0.062]. Support-only is slightly worse (Chewie +0.014 [+0.010, +0.017]) or equal (Mihili +0.001 [−0.003, +0.004]).
+- By layout: spread4 again gives the lowest E_O for the penalised methods (Chewie selective 1.294, Mihili 1.076). By r, E_O falls slightly as r grows.
+- **γ → ∞ limits** equal no adaptation exactly in both monkeys (largest |E(limit) − E(none)| ≤ 8e-13). Null dimension is 128 for selective and sensitivity-only, 0 for support-only; ‖A_∞‖/‖A0‖ median 0.683 (Chewie), 0.689 (Mihili).
+- **Trade-off curves:** the selective curve is **never below the exact shrinkage curve**, pooled or in any layout, in either monkey (Chewie min +0.013, Mihili min +0.039).
+
+**6. Plan A link to harm (descriptive, n = sessions):** Spearman, potent share vs none R² / mean harm (means): Chewie −0.43 / +0.03 (n = 6); Mihili −0.42 / −0.49 (n = 10). Development: −0.40 / +0.00 (n = 5, `results/drift/summary.txt`).
+
+- **Reading:**
+  - The harm estimate (claim 2a) replicates on Chewie's final sessions (R 0.765, R_MA 0.819, as on development) but **not on Mihili** (0.578, 0.621).
+  - The v5 claim 2b fails everywhere: the support-weighted scores do not beat the unweighted prediction change U, which itself has AUROC 0.785 (Chewie) and 0.649 (Mihili).
+  - The selective restriction fails RQ3 in both monkeys, as in the development pilot. Its sensitivity part alone does better than the full selective penalty, in both monkeys.
+- §14: nothing changed after the results; no bug found.
+
+**Decision:** none. All 10 tests reported together as frozen.
+**Evidence:**
+- This entry's commit.
+- `results/final/{Chewie,Mihili}/score_real/` (fits.csv, test.csv, claim2b.csv, per_session_auroc.csv, deterioration.csv, summary.txt), `.../restrict/` (criterion.csv, controls.csv, outcomes.csv, by_layout.csv, summary.txt), `.../restrict/tradeoff/`, `.../drift/link.csv`.
+- `results/final/confirmatory_tests.{csv,txt}`; run logs `results/plan_b_final_{chewie,mihili}.log`; development re-check `results/plan_b_dev_check_done.log`.
+- Figures `docs/figures/final_{chewie,mihili}_{score_real,restrict,restrict_tradeoff,drift}.png`.
+
+**Thesis section affected:** Results (RQ1–RQ3 on final sessions, Mihili replication), Discussion (Chewie-only replication of 2a; 2b failure; sensitivity-only control)
+**Open questions:** why the harm estimate transfers to Chewie's later days but not to Mihili (Mihili: fewer channels (38), larger top-16 variance share (0.72), opposite PD rotation, lower harm rate) — for the discussion with the supervisor, not a reason to change any rule.
+
+![Chewie final scores](figures/final_chewie_score_real.png)
+![Mihili final scores](figures/final_mihili_score_real.png)
+![Chewie final restriction](figures/final_chewie_restrict.png)
+![Mihili final restriction](figures/final_mihili_restrict.png)

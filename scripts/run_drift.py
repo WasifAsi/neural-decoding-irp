@@ -153,7 +153,8 @@ def main(argv=None):
 
     tot = shares[shares.part == "total"].set_index("session")
     link, link_text = None, ["Link to no-adaptation R² and harm: not computed here (needs the Plan B outcomes)."]
-    if PLAN["role"] == "development":
+    score_fits = sessions.out_dir(paths["results_root"], "score_real", PLAN) / "fits.csv"
+    if PLAN["role"] == "development" or score_fits.exists():     # final: after Plan B (score_real)
         link, link_text = link_table(paths, tot, out)
 
     v = drift.verdict(list(tot.below), list(tot.above), n_min)
@@ -190,16 +191,20 @@ def main(argv=None):
 
 
 def link_table(paths, tot, out):
-    """Development only: potent share vs no-adaptation R² and mean harm (Plan B outcomes of the development run)."""
-    none = pd.read_csv(paths["results_root"] / "adapters_fa" / "test_summary.csv")
-    none = none[none.adapter == "none"].groupby("session").r2.mean()
-    fits = pd.read_csv(paths["results_root"] / "score_real" / "fits.csv")
+    """Potent share vs no-adaptation R² and mean harm (Plan B outcomes). Development: none R² from adapters_fa;
+    final: the frozen decoder's test-half R² from the final score_real fits (r2_none, same quantity)."""
+    fits = pd.read_csv(sessions.out_dir(paths["results_root"], "score_real", PLAN) / "fits.csv")
+    if PLAN["role"] == "development":
+        none = pd.read_csv(paths["results_root"] / "adapters_fa" / "test_summary.csv")
+        none = none[none.adapter == "none"].groupby("session").r2.mean()
+    else:
+        none = fits.groupby("session").r2_none.mean()
     harm = fits[fits.n_dirs < 8].groupby("session").harm_means.mean()
     link = pd.DataFrame(dict(potent_share=tot.potent, none_r2=none, mean_harm_means=harm)).loc[TARGETS]
     link.to_csv(out / "link.csv")
     rho_r2 = spearmanr(link.potent_share, link.none_r2).statistic
     rho_h = spearmanr(link.potent_share, link.mean_harm_means).statistic
-    return link, [f"Link (n = 5, descriptive): Spearman potent share vs none R² {rho_r2:+.2f}; vs mean harm (means) {rho_h:+.2f}",
+    return link, [f"Link (n = {len(link)}, descriptive): Spearman potent share vs none R² {rho_r2:+.2f}; vs mean harm (means) {rho_h:+.2f}",
                   link.round(3).to_string()]
 
 
@@ -218,7 +223,7 @@ def link_panel(ax, link):
     for sname, r in link.iterrows():
         ax.annotate(sname.split("_")[1][4:], (r.potent_share, r.mean_harm_means), fontsize=7, color=MUTED)
     ax.set_xlabel("potent share of drift (total)", color=TEXT)
-    ax.set_title("C  link to harm (n = 5, descriptive)", fontsize=9, loc="left", color=TEXT)
+    ax.set_title(f"C  link to harm (n = {len(link)}, descriptive)", fontsize=9, loc="left", color=TEXT)
     ax.legend(frameon=False, fontsize=7)
     style(ax)
 

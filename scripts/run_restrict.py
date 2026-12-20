@@ -1,11 +1,15 @@
 """restrict.py (plan 15, RQ3): selective penalty vs controls for the means adapter, development sessions.
 Rule: research log 2026-12-20, "restrict.py: rule" (+ descriptive additions), written before running.
-Chewie source + the 5 development sessions; final sessions and Mihili are never read.
+Sessions: a monkey's source + its development or final sessions (irp.sessions.run_plan; FROZEN.md §10).
 
-    python scripts/run_restrict.py --workers N
+    python scripts/run_restrict.py --workers N [--monkey Chewie|Mihili --role development|final]
+
+Final run (FROZEN.md §7, §8): no tuning. The penalties are the frozen grid points (FROZEN_IDX: fixed λ0 = λ0′·10⁶,
+γ_P = λ0′/Ĝ_P·10^3.5, ρ = 10^−1.75), with λ0′ and τ of the monkey's own source day (Chewie 0.0018 / 0.0153 as in the
+rule; Mihili from results/final_checks/constants.csv); the whole grid is still fitted for the trade-off curves.
 
 One worker per session (1 BLAS thread); each session's grid of fits saved to batches/<session>.csv as soon as it
-finishes and skipped on a re-run. Outputs in results/restrict/: batches/, fits.csv, tuning.csv, outcomes.csv,
+finishes and skipped on a re-run. Outputs in results/restrict/ (development) or results/final/<monkey>/restrict/: batches/, fits.csv, tuning.csv, outcomes.csv,
 criterion.csv, by_layout.csv, summary.txt, config.json, memory.json, restrict.png (copied to docs/figures/).
 """
 import argparse
@@ -34,13 +38,23 @@ from irp.trajectories import chronological_halves  # noqa: E402
 
 MONKEY = "Chewie"
 DEVELOPMENT = sessions.development(MONKEY)
+PLAN = sessions.run_plan([])                               # replaced in main() by the command line
 D = ad.D_ADAPT
 TAU, LAM0, VS_RULE = 0.0153, 0.0018, 0.2249
 G_HAT = dict(R=0.030, supp=0.145, sens=0.918)              # median largest eigenvalues (timing test, in the rule)
 C_GRID = np.arange(-2, 3.51, 0.5)                          # 12 exponents
-GRIDS = dict(lam=LAM0 * 10.0 ** np.arange(0, 6.01, 0.5),
-             rho=np.r_[0, 10.0 ** np.arange(-2.75, 0.01, 0.25)],
-             **{k: np.r_[0, LAM0 / g * 10.0 ** C_GRID] for k, g in G_HAT.items()})
+
+
+def make_grids(lam0):
+    """Penalty grids relative to the source day's λ0′ (Chewie: LAM0 as in the rule)."""
+    return dict(lam=lam0 * 10.0 ** np.arange(0, 6.01, 0.5),
+                rho=np.r_[0, 10.0 ** np.arange(-2.75, 0.01, 0.25)],
+                **{k: np.r_[0, lam0 / g * 10.0 ** C_GRID] for k, g in G_HAT.items()})
+
+
+GRIDS = make_grids(LAM0)
+FROZEN_IDX = dict(none=0, A0=0, lam=12, rho=5, R=12, supp=12, sens=12)     # FROZEN.md §8 (grid points)
+FROZEN_CHEWIE = dict(lam=1800, rho=0.0178, R=189.7, supp=39.26, sens=6.201)  # the §8 numbers, checked below
 METHODS = ("none", "A0", "lam", "rho", "R", "supp", "sens")
 NAMES = dict(none="none", A0="A0", lam="fixed λ0", rho="shrinkage ρA0", R="selective A_γ", supp="support-only",
              sens="sensitivity-only")
@@ -53,11 +67,11 @@ TEXT, MUTED, GRID = "#1f1f1f", "#6b6b6b", "#e6e6e6"
 COL = dict(none=MUTED, A0="#1f1f1f", lam="#8c6d31", rho="#257de0", R="#2a9d6f", supp="#8a5cd6", sens="#f47230")
 
 
-def session_context(name):
-    """Frozen decoder, source quantities and the test half of one development session; its 2- and 4-direction subsets."""
+def session_context(name, monkey="Chewie", lam0=LAM0, tau=TAU):
+    """Frozen decoder, source quantities and the test half of one target session; its 2- and 4-direction subsets."""
     paths = load_paths()
     chosen = json.loads((paths["results_root"] / "model" / "chosen.json").read_text(encoding="utf-8"))
-    s0 = model.load(sessions.source(MONKEY), paths)
+    s0 = model.load(sessions.source(monkey), paths)
     dec = model.Decoder(chosen["standardise"], chosen["n_pca"], chosen["alpha"]).fit_session(s0)
     src = dict(X=dec.session_X(s0), direction=s0.direction, n_hist=s0.n_hist)
     s = model.load(name, paths)
@@ -65,7 +79,7 @@ def session_context(name):
     test = chronological_halves(len(s.direction))[1]
     Zl = model.lagged(ad._scores(dec, ad._sqrt_kept(dec, X))[..., :D], s.n_hist, N_LAGS)[test]
     subsets = calib.load_subsets(paths["results_root"] / "calib_subsets")
-    return dict(name=name, dec=dec, src=src, s=s, X=X,
+    return dict(name=name, dec=dec, src=src, s=s, X=X, lam0=lam0, tau=tau,
                 Zs=ad._scores(dec, ad._sqrt_kept(dec, src["X"]))[..., :D], Wl=score.lag_weights(dec, D),
                 V_S=float((s0.V ** 2).sum(-1).mean()), Vt=s.V[test], dt=s.direction[test],
                 none_t=dec.predict(X, s.n_hist)[test], Zl_flat=Zl.reshape(-1, Zl.shape[-1]),
@@ -75,11 +89,11 @@ def session_context(name):
 def fit_inputs(ctx, row):
     """Means adapter on one subset; omitted/calibrated lists; the three penalty matrices; A0; row metadata."""
     m = ad.make("means", ctx["dec"]).fit_trials(ctx["X"], ctx["s"].direction, ctx["s"].n_hist, ctx["src"], row.trial_pos)
-    assert abs(m.lambda0_ - LAM0) < 5e-5
+    assert abs(m.lambda0_ / ctx["lam0"] - 1) < 0.03                 # Chewie: rule value 0.0018 (exact 0.001805)
     om, cal = list(row.omitted), list(row.calibrated)
     src, Wl, V_S = ctx["src"], ctx["Wl"], ctx["V_S"]
     Q = score.lagged_moment(ctx["Zs"][np.isin(src["direction"], om)], src["n_hist"], N_LAGS)
-    U, h = score.support_weights(m.m_hat_, m.n_, TAU)
+    U, h = score.support_weights(m.m_hat_, m.n_, ctx["tau"])
     G = dict(R=rs.quad_r(Wl, U, h, Q, V_S), supp=rs.quad_support(U, h), sens=rs.quad_r(Wl, np.eye(D), np.ones(D), Q, V_S))
     meta = dict(session=ctx["name"], cell=row.cell, arrangement=row.arrangement, n_dirs=row.n_dirs, r=row.r,
                 rotation=row.rotation, seed=row.seed)
@@ -95,16 +109,19 @@ def errors(ctx, A, om, cal, G_R):
                 R=np.nan if A is None else float(rs.vec(A) @ G_R @ rs.vec(A)))
 
 
-def session_job(name):
-    ctx = session_context(name)
+def session_job(job):
+    """job = (target session, monkey, λ0′ for the grids, τ)."""
+    name, monkey, lam0, tau = job
+    ctx = session_context(name, monkey, lam0, tau)
+    grids = make_grids(lam0)
     rows = []
     for row in ctx["subsets"].itertuples():
         m, om, cal, G, A0, meta = fit_inputs(ctx, row)
         configs = [("none", 0, 0.0, None), ("A0", 0, 1.0, A0)]
-        configs += [("lam", i, v, rs.fit_penalized(m.m_hat_, m.m_src_, v)) for i, v in enumerate(GRIDS["lam"])]
-        configs += [("rho", i, v, v * A0) for i, v in enumerate(GRIDS["rho"])]
+        configs += [("lam", i, v, rs.fit_penalized(m.m_hat_, m.m_src_, v)) for i, v in enumerate(grids["lam"])]
+        configs += [("rho", i, v, v * A0) for i, v in enumerate(grids["rho"])]
         configs += [(k, i, v, rs.fit_penalized(m.m_hat_, m.m_src_, m.lambda0_, G[k], v))
-                    for k in G_HAT for i, v in enumerate(GRIDS[k])]
+                    for k in G_HAT for i, v in enumerate(grids[k])]
         for method, idx, value, A in configs:
             rows.append(dict(meta, method=method, idx=idx, value=value, **errors(ctx, A, om, cal, G["R"])))
     return name, pd.DataFrame(rows), ctx["V_S"], os.getpid(), rc.peak_mb(), rc.blas_threads()
@@ -125,6 +142,19 @@ def loso(fits, sess):
     return pd.concat(tuned, ignore_index=True), pd.DataFrame(choices)
 
 
+def frozen_choice(fits, sess):
+    """Final run: the frozen grid point of every method (FROZEN.md §8), the same for every session; no tuning."""
+    f = fits[fits.session.isin(sess)]
+    tuned, choices = [], []
+    for s in sess:
+        for m in METHODS:
+            i = FROZEN_IDX[m]
+            choices.append(dict(held_out=s, method=m, idx=i, value=float(GRIDS[m][i]) if m in GRIDS else np.nan,
+                                n_grid=len(GRIDS[m]) if m in GRIDS else 1))
+            tuned.append(f[(f.session == s) & (f.method == m) & (f.idx == i)])
+    return pd.concat(tuned, ignore_index=True), pd.DataFrame(choices)
+
+
 def boot_ci(x, seed=BOOT_SEED, n=N_BOOT):
     x = np.asarray(x, float)
     rng = np.random.default_rng(seed)
@@ -132,8 +162,8 @@ def boot_ci(x, seed=BOOT_SEED, n=N_BOOT):
     return float(x.mean()), *np.percentile(b, [2.5, 97.5])
 
 
-def analyse(fits, sess, label):
-    tuned, choices = loso(fits, sess)
+def analyse(fits, sess, label, final=False):
+    tuned, choices = frozen_choice(fits, sess) if final else loso(fits, sess)
     wide = tuned.pivot_table(index=FIT_KEY, columns="method", values=["E_O", "E_C"])
     assert len(wide) == len(tuned) // len(METHODS), "one row per fit expected"
     per = wide.groupby("session").mean()
@@ -165,12 +195,29 @@ def analyse(fits, sess, label):
                 per=per, tuned=tuned)
 
 
-def main():
+def plan_constants(paths):
+    """λ0′ (for the grids) and τ of the plan's monkey: the rule values for Chewie, else results/final_checks/constants.csv."""
+    if PLAN["monkey"] == "Chewie":
+        return LAM0, TAU
+    c = pd.read_csv(paths["results_root"] / "final_checks" / "constants.csv").set_index("monkey").loc[PLAN["monkey"]]
+    return float(c.lambda0_prime), float(c.tau)
+
+
+def main(argv=None):
+    global MONKEY, DEVELOPMENT, PLAN, GRIDS
+    PLAN = sessions.run_plan(argv, __doc__)
+    MONKEY, DEVELOPMENT = PLAN["monkey"], PLAN["targets"]
+    final = PLAN["role"] == "final"
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=1)
-    opt = ap.parse_args()
+    opt = ap.parse_args(PLAN["rest"])
     paths = load_paths()
-    out = paths["results_root"] / "restrict"
+    lam0, tau = plan_constants(paths)
+    GRIDS = make_grids(lam0)
+    if final and MONKEY == "Chewie":                       # the frozen points are the §8 numbers
+        for m, v in FROZEN_CHEWIE.items():
+            assert abs(GRIDS[m][FROZEN_IDX[m]] / v - 1) < 2e-3, (m, GRIDS[m][FROZEN_IDX[m]], v)
+    out = sessions.out_dir(paths["results_root"], "restrict", PLAN)
     (out / "batches").mkdir(parents=True, exist_ok=True)
     for v in rc.THREAD_VARS:
         os.environ[v] = "1"
@@ -178,8 +225,8 @@ def main():
     memory, t0 = {}, time.time()
     if todo:
         with mp.get_context("spawn").Pool(min(opt.workers, len(todo))) as pool:
-            for name, df, V_S, pid, mem, thr in pool.imap_unordered(session_job, todo):
-                assert abs(V_S - VS_RULE) < 5e-5
+            for name, df, V_S, pid, mem, thr in pool.imap_unordered(session_job, [(n, MONKEY, lam0, tau) for n in todo]):
+                assert MONKEY != "Chewie" or abs(V_S - VS_RULE) < 5e-5
                 tmp = out / "batches" / f"{name}.csv.tmp"
                 df.to_csv(tmp, index=False)
                 tmp.replace(out / "batches" / f"{name}.csv")
@@ -192,8 +239,11 @@ def main():
                                                     indent=2), encoding="utf-8")
     fits = pd.concat([pd.read_csv(out / "batches" / f"{n}.csv") for n in DEVELOPMENT], ignore_index=True)
     fits.to_csv(out / "fits.csv", index=False)
-    res = {lab: analyse(fits, ss, lab) for lab, ss in
-           (("all 5 sessions", DEVELOPMENT), ("without 09-30", [s for s in DEVELOPMENT if s != DROP]))}
+    if final:                                              # FROZEN §9: no session flagged
+        res = {all_label(): analyse(fits, DEVELOPMENT, all_label(), final=True)}
+    else:
+        res = {lab: analyse(fits, ss, lab) for lab, ss in
+               (("all 5 sessions", DEVELOPMENT), ("without 09-30", [s for s in DEVELOPMENT if s != DROP]))}
     crit = pd.DataFrame([r["crit"] for r in res.values()])
     crit.to_csv(out / "criterion.csv", index=False)
     pd.concat([r["controls"] for r in res.values()]).to_csv(out / "controls.csv", index=False)
@@ -202,9 +252,12 @@ def main():
     pd.concat([r["choices"] for r in res.values()]).to_csv(out / "tuning.csv", index=False)
 
     pd.set_option("display.width", 230)
-    lines = ["restrict.py (RQ3 pilot): selective penalty vs controls, means adapter, development sessions "
+    lines = [f"restrict.py (RQ3): selective penalty vs controls, means adapter, {PLAN['label']} "
              "(rule: research log 2026-12-20).", f"Fits: {len(fits[fits.method == 'none'])} "
-             "(2- and 4-direction); E = RMSE / source velocity SD, directions weighted equally; tuning = leave-one-session-out.", ""]
+             "(2- and 4-direction); E = RMSE / source velocity SD, directions weighted equally; "
+             + ("penalties = frozen values (FROZEN.md §8), no tuning." if final else "tuning = leave-one-session-out."),
+             f"λ0′ for the grids {lam0:.6g}, τ {tau:.5g}; frozen values: "
+             + ", ".join(f"{NAMES[m]} {GRIDS[m][FROZEN_IDX[m]]:.4g}" for m in ("lam", "rho", "R", "supp", "sens")), ""]
     for lab, r in res.items():
         c = r["crit"]
         ch = r["choices"]
@@ -228,19 +281,23 @@ def main():
                                                                        values="E_C")[list(METHODS)].loc[list(LAYOUTS)].round(4).to_string(),
                   "By r (E_O):", r["layout"][r["layout"].split == "r"].pivot_table(index="r", columns="method",
                                                                                   values="E_O")[list(METHODS)].round(4).to_string(), ""]
-    lines += [f"VERDICT (primary, all 5 sessions): {'PASS' if res['all 5 sessions']['crit']['PASS'] else 'FAIL'}; "
-              f"without 09-30: {'PASS' if res['without 09-30']['crit']['PASS'] else 'FAIL'}"]
+    if final:
+        lines += [f"VERDICT (RQ3, {all_label()}): {'PASS' if res[all_label()]['crit']['PASS'] else 'FAIL'} (no session flagged)"]
+    else:
+        lines += [f"VERDICT (primary, all 5 sessions): {'PASS' if res['all 5 sessions']['crit']['PASS'] else 'FAIL'}; "
+                  f"without 09-30: {'PASS' if res['without 09-30']['crit']['PASS'] else 'FAIL'}"]
     text = "\n".join(lines)
     print(text)
     (out / "summary.txt").write_text(text + "\n", encoding="utf-8")
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=REPO_ROOT).stdout.strip()
-    (out / "config.json").write_text(json.dumps(dict(code_commit=commit, tau=TAU, lambda0=LAM0, g_hat=G_HAT,
+    (out / "config.json").write_text(json.dumps(dict(code_commit=commit, monkey=MONKEY, role=PLAN["role"], targets=DEVELOPMENT,
+                                                     frozen_idx=FROZEN_IDX if final else None, tau=tau, lambda0=lam0, g_hat=G_HAT,
                                                      grids={k: list(map(float, v)) for k, v in GRIDS.items()},
                                                      n_boot=N_BOOT, boot_seed=BOOT_SEED,
                                                      criterion=crit.to_dict(orient="records")), indent=2, default=str),
                                      encoding="utf-8")
     figure(res, out / "restrict.png")
-    (REPO_ROOT / "docs" / "figures" / "restrict.png").write_bytes((out / "restrict.png").read_bytes())
+    (REPO_ROOT / "docs" / "figures" / sessions.figure_name("restrict.png", PLAN)).write_bytes((out / "restrict.png").read_bytes())
 
 
 def style(ax):
@@ -251,23 +308,29 @@ def style(ax):
     ax.set_axisbelow(True)
 
 
+def all_label():
+    """Label of the all-sessions analysis ('all 5 sessions' in the development run)."""
+    return f"all {len(DEVELOPMENT)} sessions"
+
+
 def figure(res, path):
-    r = res["all 5 sessions"]
+    r = res[all_label()]
+    n = len(DEVELOPMENT)
     fig, axes = plt.subplots(1, 4, figsize=(20, 4.6))
     labels = [f"{s.split('_')[1][4:6]}-{s.split('_')[1][6:]}" for s in DEVELOPMENT]
     ax = axes[0]
     per = r["per"]["E_O"].loc[DEVELOPMENT]
     for j, m in enumerate(METHODS):
-        ax.plot(range(5), per[m], marker="o", ms=4, lw=2 if m in ("R", "rho") else 1, color=COL[m], label=NAMES[m])
-    ax.set_xticks(range(5), labels)
-    ax.set_ylabel("E_O (omitted RMSE / vel SD), LOSO-tuned", color=TEXT)
+        ax.plot(range(n), per[m], marker="o", ms=4, lw=2 if m in ("R", "rho") else 1, color=COL[m], label=NAMES[m])
+    ax.set_xticks(range(n), labels)
+    ax.set_ylabel("E_O (omitted RMSE / vel SD), " + ("frozen penalties" if PLAN["role"] == "final" else "LOSO-tuned"), color=TEXT)
     ax.set_title("A  omitted-direction error per held-out session", fontsize=9, loc="left", color=TEXT)
     ax.legend(frameon=False, fontsize=7)
     style(ax)
 
     ax = axes[1]
     comps = [("rho", "shrinkage")] + [(m, NAMES[m]) for m in ("supp", "sens", "lam", "A0", "none")]
-    for i, lab in enumerate(("all 5 sessions", "without 09-30")):
+    for i, lab in enumerate(res):
         c = res[lab]
         for j, (m, nm) in enumerate(comps):
             if m == "rho":
