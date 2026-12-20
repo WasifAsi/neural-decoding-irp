@@ -1466,3 +1466,62 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 **Evidence:** this entry's commit; `scripts/run_final_checks.py`; `results/final_checks/` (checks.csv, audit_compare.csv, flags.csv, constants.csv, summary.txt, config.json)
 **Thesis section affected:** Methods (final sessions, exclusions, sensitivity), Results (Mihili source decoder)
 **Open questions:** —
+
+## 2026-12-20 — Final runs, Plan A (FROZEN.md §10): drift analyses on Chewie and Mihili final sessions
+**Step:** `feat/final-A`. Plan A exactly as frozen. Each final session is compared with its own monkey's source day; Chewie (6 sessions) and Mihili (10) are reported separately. No Plan B (no adapters, harm, scores or restriction).
+**What I did:**
+- **Scripts unchanged except the session list (FROZEN.md §10).** `irp.sessions.run_plan` (`--monkey`, `--role`), `min_sessions(n)` = ⌈0.8 n⌉ (5 → 4, 6 → 5, 10 → 8), `out_dir` / `figure_name`. The library verdicts (`drift_size.exceeds_noise` / `behaviour_explains`, `drift_models.gain_or_rotation`, `pd_audit.verdict`) take `n_min` (default 4 = the development rule). `drift.verdict` already had `n_min`.
+- Scripts: run_tuning (cut-off R² ≥ 0.10), run_pd_shift_audit, run_drift_size, run_drift_models, run_drift (principal angles included), run_drift_nc (workers now receive the source and seed index explicitly), run_within_day_drift.
+- Final outputs go to `results/final/<monkey>/<analysis>/`; figures to `docs/figures/final_<monkey>_*.png`. Mihili uses its own source decoder with the frozen hyperparameters (38 kept channels → k = 38).
+- **Development outputs unchanged (checked before any final run):** all 7 scripts re-run in development mode (noise-corrected batches recomputed, not taken from the cache). Every CSV is identical to the backup: 2 files were flagged only because of empty POOLED dates and are byte-identical. Every VERDICT line is identical. The development figures were restored from git (only title wording would change).
+- **Two departures from "unchanged", both decided before running:**
+  - (1) `run_drift`'s "link" panel (potent share vs no-adaptation R² and harm) reads Plan B outcomes, so it is not computed on the final sessions until Plan B.
+  - (2) Within-day verdicts: the development rule was **≥ 3 of 5** (`within_day.MIN_DAYS`), but FROZEN.md §7 lists within-day among the "≥ 4 of 5" rules → **applied as written (≥ 5/6, ≥ 8/10)**. Both verdicts are 0/n, so the ⌈0.6 n⌉ reading (4/6, 6/10) gives the same answer.
+- Memory-safe: one script at a time; noise-corrected share with 5 spawn workers, 1 BLAS thread each, peak worker 241 MB (Chewie) and 288 MB (Mihili); 384 s and 319 s.
+- New descriptive `scripts/run_pc_share.py` → `results/final/pc_share.csv`.
+**What I found (verdict tables; development = Chewie 5 development days, same rules):**
+
+| Analysis / verdict | Development (≥ 4/5) | Chewie final (≥ 5/6) | Mihili final (≥ 8/10) |
+|---|---|---|---|
+| Drift size V1: drift exceeds noise (pop / elec / \|ΔPD\|) | YES 5/5, 5/5, 5/5 | **YES** 6/6, 6/6, 6/6 | **YES** 10/10, 10/10; \|ΔPD\| **NO** 4/10 |
+| Drift size V2: behaviour explains drift | NO 0/5, 0/5, 3/5 | **NO** 0/6, 0/6, 0/6 | **NO** 0/10, 0/10; \|ΔPD\| **YES** 9/10 |
+| Drift size V3: rotation timing-sensitive | YES (0→+300 window) | **YES** (+100→+600; peak CI includes 0) | **YES** (−100→+400) |
+| Drift models V1: M2 beats M1 and M0 | YES 5/5 | **YES** 6/6 | **YES** 10/10 |
+| Drift models V2: M3 adds little | YES (0/5; +2.8%) | **NO** (M3 better in 3/6; +16.8%) | **YES** (0/10; −19.9%) |
+| Drift models V3: gain vs rotation | mostly gain (0/5) | **mostly gain** (0/6) | **mostly gain** (0/10) |
+| Drift models check 4: pure gain (pooled slope) | consistent, 0.962 [0.787, 1.207] | consistent, 0.730 [0.284, 1.137] | **NOT** consistent, 2.110 [1.472, 2.298] |
+| Potent share, total drift (cov-matched chance) | no preference (0/5 below, 0/5 above) | **no preference** (0/6, 0/6) | **no preference** (1/10 below, 0/10 above) |
+| Noise-corrected share, direction-dependent part | no preference (above 2/5) | **no preference** (above 2/6) | **no preference** (0/10, 0/10) |
+| PD shift (pre-registered test, rule e5026cb) | Shared rotation (real), +7.33° [+1.28, +13.29], 5+/0− | **Not different from noise**, +11.82° [−1.80, +25.48], 4+/2− (S1 no, S2 no) | **Shared rotation (real)**, **−6.40°** [−10.54, −2.70], 0+/10− (S1–S4 met); reach +0.59° |
+| Within-day V1: drift important | NO 2/5 (≥ 3/5) | **NO** 0/6 | **NO** 0/10 |
+| Within-day V2: calibration goes stale | NO 1/5 (09-30) | **NO** 0/6 (11-02 no offset) | **NO** 0/10 (03-07 no offset) |
+
+**Descriptive (no verdict), ranges over sessions:**
+
+| | Development | Chewie final | Mihili final |
+|---|---|---|---|
+| Population drift / noise ratio | 4.45–7.97 | 9.16–10.05 | 4.06–6.83 |
+| Shared-offset share of reproducible drift | 0.88–0.93 | 0.90–0.93 | 0.87–0.94 |
+| Potent share, total (chance median) | 0.14–0.22 (0.14–0.22) | 0.09–0.14 (0.15–0.18) | 0.08–0.24 (0.22–0.26) |
+| Noise-corrected direction share | 0.29–0.42 | 0.22–0.36 | 0.18–0.41 |
+| Principal angles top-16, source vs day (within-day halves) | 42–50° (14–18°) | 43–58° (12–17°) | 30–43° (6–18°) |
+| Principal angles top-40, source vs day | 16–18° | 15–23° | 0° (not informative: k = all 38 kept channels, so "top 40" is the whole space) |
+| Within-day ratio ‖b4 − b1‖ / ‖b1 − source‖ | 0.20–0.77 | 0.16–0.30 | 0.13–0.29 |
+| Top-16 PC variance share, source day | Chewie 0.595 (top 40: 0.912) | — | **Mihili 0.724** (top 38 = all: 1.000) |
+
+- **Reading:**
+  - The development picture largely replicates: drift is far above noise, is not explained by behaviour, is mostly a gain change (shared offset ~90%), and shows no potent/null preference.
+  - Two pre-registered results differ from development. (i) Chewie's PD shift is **not** significant on the final days (wide CI, 4 of 6 positive). (ii) Mihili shows a significant shared rotation in the **opposite** sign (−6.4°, all 10 sessions negative, reach not rotating).
+  - Drift models V2 fails for Chewie final (M3 better in 3/6).
+  - Mihili's gain slope is not consistent with pure gain.
+  - Within-day drift is small in every final session.
+- §14: nothing changed after the results; no bug found. The top-40 angle of 0° for Mihili follows from k = 38 (FROZEN.md §12 (4)); it is reported as not informative, not as an error.
+**Decision:** none. Results reported as is; Plan B not started.
+**Evidence:** this entry's commit; `results/final/{Chewie,Mihili}/<analysis>/` (verdict.txt / summary.txt, CSVs, config.json), `results/final/pc_share.csv`, run logs `results/plan_a_final_{chewie,mihili}.log`, development re-check `results/plan_a_dev_check_done.log`; figures `docs/figures/final_{chewie,mihili}_*.png` (drift_size, drift_models, drift, drift_nc, pd_shift_audit, within_day_drift, tuning_*).
+**Thesis section affected:** Results (drift on final sessions, replication in Mihili), Methods (session counts)
+**Open questions:** how to interpret the opposite-sign Mihili PD rotation (a monkey-specific direction of change?), to be discussed with the supervisor; not a reason to change any rule.
+
+![Chewie final drift size](figures/final_chewie_drift_size.png)
+![Mihili final drift size](figures/final_mihili_drift_size.png)
+![Chewie final PD shift](figures/final_chewie_pd_shift_audit.png)
+![Mihili final PD shift](figures/final_mihili_pd_shift_audit.png)

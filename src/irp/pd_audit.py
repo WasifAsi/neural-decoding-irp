@@ -99,11 +99,12 @@ def similar(x, ref, frac=SIMILAR_FRAC) -> bool:
     return bool(np.sign(x) == np.sign(ref) and ref != 0 and abs(x) >= frac * abs(ref))
 
 
-def verdict(pooled, session_means, within, reach) -> tuple:
+def verdict(pooled, session_means, within, reach, n_min=4) -> tuple:
     """Apply the decision rule of 2026-12-19.
 
     pooled: (mean, lo, hi) of the pooled signed ΔPD; session_means: per-session means;
     within: dict split_type -> (mean, lo, hi) pooled within-day ΔPD; reach: pooled reach rotation.
+    n_min: sessions with the pooled sign needed for S2 (4 of 5; final 5 of 6, 8 of 10).
     Returns (label, criteria) with label in {"Behavioural", "Not different from noise",
     "Shared rotation (real)", "Inconclusive"}."""
     m, lo, hi = pooled
@@ -113,13 +114,13 @@ def verdict(pooled, session_means, within, reach) -> tuple:
     within_sim = any(similar(w_m, m) for w_m, _, _ in within.values())
     reach_sim = similar(reach, m)
     c = dict(S1_pooled_ci_excludes_0=ci_excl, S2_same_sign_sessions=n_same,
-             S2_pass=n_same >= 4, S3_within_cis_include_0=within_incl,
+             S2_pass=n_same >= n_min, S3_within_cis_include_0=within_incl,
              within_similar_shift=within_sim, S4_reach_not_similar=not reach_sim)
     if reach_sim:
         label = "Behavioural"
     elif not ci_excl or within_sim:
         label = "Not different from noise"
-    elif ci_excl and n_same >= 4 and within_incl and not reach_sim:
+    elif ci_excl and n_same >= n_min and within_incl and not reach_sim:
         label = "Shared rotation (real)"
     else:
         label = "Inconclusive"

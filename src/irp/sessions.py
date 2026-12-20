@@ -93,3 +93,43 @@ def check_not_final(name):
     """Raise ValueError if `name` is a final-test session and FROZEN.md is not frozen (guard before loading)."""
     if role(name) == "final" and not frozen():
         raise ValueError(f"{name} is a final-test session; it must not be used before FROZEN.md")
+
+
+ROLES_RUN = ("development", "final")
+
+
+def min_sessions(n) -> int:
+    """Session-count verdict threshold = ⌈0.8 n⌉: 5 → 4 (development rule), 6 → 5, 10 → 8 (FROZEN.md §7, §13)."""
+    return -(-4 * int(n) // 5)
+
+
+def run_plan(argv=None, description=None) -> dict:
+    """Which sessions a Plan A script runs on (FROZEN.md §10): --monkey Chewie|Mihili, --role development|final.
+
+    Default = Chewie development (the development run, outputs unchanged). Returns monkey, role, source, targets
+    (date order), n_min (= min_sessions(len(targets))), label (e.g. 'Mihili, 10 final days') and the options not
+    used here (rest, for the script's own arguments)."""
+    import argparse
+    ap = argparse.ArgumentParser(description=description)
+    ap.add_argument("--monkey", default="Chewie", choices=sorted(ROLES))
+    ap.add_argument("--role", default="development", choices=ROLES_RUN)
+    opt, rest = ap.parse_known_args(argv)
+    targets = development(opt.monkey) if opt.role == "development" else final(opt.monkey)
+    if not targets:
+        ap.error(f"{opt.monkey} has no {opt.role} sessions")
+    return dict(monkey=opt.monkey, role=opt.role, source=source(opt.monkey), targets=targets,
+                n_min=min_sessions(len(targets)), label=f"{opt.monkey}, {len(targets)} {opt.role} days", rest=rest)
+
+
+def out_dir(results_root, name, plan):
+    """results/<name> for the Chewie development run (unchanged); results/final/<monkey>/<name> otherwise."""
+    if plan["role"] == "development" and plan["monkey"] == "Chewie":
+        return results_root / name
+    return results_root / plan["role"] / plan["monkey"] / name
+
+
+def figure_name(name, plan) -> str:
+    """docs/figures file name: unchanged for the development run, else '<role>_<monkey>_<name>'."""
+    if plan["role"] == "development" and plan["monkey"] == "Chewie":
+        return name
+    return f"{plan['role']}_{plan['monkey'].lower()}_{name}"

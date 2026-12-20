@@ -165,17 +165,17 @@ def peak_aligned(R, win_start_ms, peak_offset_ms, half_ms=250, bin_ms=50) -> tup
 
 
 # ---------------------------------------------------------------- verdicts
-def exceeds_noise(lo_by_session) -> tuple:
-    """Verdict 1: (pass, count) with pass = ratio lower bound > 1 in >= 4 of 5 sessions."""
+def exceeds_noise(lo_by_session, n_min=4) -> tuple:
+    """Verdict 1: (pass, count) with pass = ratio lower bound > 1 in >= n_min sessions (4 of 5; final: 5/6, 8/10)."""
     n = int(np.sum(np.asarray(lo_by_session) > 1))
-    return n >= 4, n
+    return n >= n_min, n
 
 
-def behaviour_explains(excess_unmatched, excess_matched, lo_matched) -> tuple:
+def behaviour_explains(excess_unmatched, excess_matched, lo_matched, n_min=4) -> tuple:
     """Verdict 2: per session, matched excess <= 50 % of unmatched OR matched ratio CI includes 1."""
     eu, em, lo = map(np.asarray, (excess_unmatched, excess_matched, lo_matched))
     hit = (em <= 0.5 * eu) | (lo <= 1)
-    return int(hit.sum()) >= 4, int(hit.sum())
+    return int(hit.sum()) >= n_min, int(hit.sum())
 
 
 def timing_sensitive(main, variants, peak_ci) -> tuple:

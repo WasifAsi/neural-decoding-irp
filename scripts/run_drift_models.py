@@ -1,12 +1,12 @@
 """Drift models M0–M3, variance shares and gain vs rotation (rule: research log 2026-12-19).
 
-Sessions: Chewie source + the 5 development sessions (irp.sessions); final and Mihili sessions are
-never read (sessions.check_not_final). Verdicts use the main window (onset → +500 ms); the
+Sessions: a monkey's source + its development or final sessions (irp.sessions.run_plan; FROZEN.md §10):
+--monkey Chewie|Mihili --role development|final (default Chewie development). Verdicts use the main window (onset → +500 ms); the
 0 → +300 ms window is a sensitivity check.
 
     python scripts/run_drift_models.py
 
-Outputs in results/drift_models/:
+Outputs in results/drift_models/ (development) or results/final/<monkey>/drift_models/:
     model_errors.csv     per window x session x model: mean LODO error over electrodes, noise floor
     model_diffs.csv      per window x session: paired differences (M1−M2, M0−M2, M2−M3) with CIs
     variance_shares.csv  per window x session: reproducible energy and share per component
@@ -32,7 +32,8 @@ from irp.trajectories import window_rates
 
 MONKEY = "Chewie"
 SOURCE = sessions.source(MONKEY)
-DEVELOPMENT = sessions.development(MONKEY)
+TARGETS = sessions.development(MONKEY)
+PLAN = sessions.run_plan([])                       # replaced in main() by the command line
 WINDOWS = {"0→+500": (0, 500), "0→+300": (0, 300)}
 MAIN = "0→+500"
 N_SPLITS = 20
@@ -86,15 +87,19 @@ def ratio_ci(num, den, n_boot=10_000, seed=0):
     return float(num.sum() / den.sum()), float(np.percentile(b, 2.5)), float(np.percentile(b, 97.5))
 
 
-def main():
+def main(argv=None):
+    global MONKEY, SOURCE, TARGETS, PLAN
+    PLAN = sessions.run_plan(argv, __doc__)
+    MONKEY, SOURCE, TARGETS = PLAN["monkey"], PLAN["source"], PLAN["targets"]
+    n, n_min = len(TARGETS), PLAN["n_min"]
     paths = load_paths()
-    out = paths["results_root"] / "drift_models"
+    out = sessions.out_dir(paths["results_root"], "drift_models", PLAN)
     out.mkdir(parents=True, exist_ok=True)
     files = {p.stem: p for p in paths["data_root"].rglob(f"{MONKEY}_*.mat")}
     d0, rates0, _ = load_rates(files[SOURCE], SOURCE)
     err_rows, diff_rows, share_rows, gr_rows, el_rows = [], [], [], [], []
     pooled = {w: dict(num=[], den=[]) for w in WINDOWS}
-    for i, name in enumerate(DEVELOPMENT):
+    for i, name in enumerate(TARGETS):
         d1, rates1, date = load_rates(files[name], name)
         days = sessions.days_since_source(name)
         for w in WINDOWS:
@@ -139,20 +144,21 @@ def main():
     # ---------------- verdicts (main window)
     dmn = diffs[diffs.window == MAIN].set_index(["session", "comparison"])
     emn = errs[errs.window == MAIN].pivot(index="session", columns="model", values="error")
-    v1_sessions = [s for s in DEVELOPMENT
+    v1_sessions = [s for s in TARGETS
                    if emn.loc[s, "M2"] < min(emn.loc[s, "M1"], emn.loc[s, "M0"])
                    and dmn.loc[(s, "M1−M2"), "ci_lo"] > 0 and dmn.loc[(s, "M0−M2"), "ci_lo"] > 0]
-    v1 = len(v1_sessions) >= 4
-    m3_better = [s for s in DEVELOPMENT if dmn.loc[(s, "M2−M3"), "ci_lo"] > 0]
-    improvement = float(np.mean([dmn.loc[(s, "M2−M3"), "rel_to_second"] for s in DEVELOPMENT]))
-    v2 = (len(DEVELOPMENT) - len(m3_better) >= 4) or improvement < 0.05
+    v1 = len(v1_sessions) >= n_min
+    m3_better = [s for s in TARGETS if dmn.loc[(s, "M2−M3"), "ci_lo"] > 0]
+    improvement = float(np.mean([dmn.loc[(s, "M2−M3"), "rel_to_second"] for s in TARGETS]))
+    v2 = (len(TARGETS) - len(m3_better) >= n_min) or improvement < 0.05
     gmn = gr[(gr.window == MAIN) & (gr.session != "POOLED")]
-    v3 = dm.gain_or_rotation(gmn.E_inphase, gmn.E_quadrature)
+    v3 = dm.gain_or_rotation(gmn.E_inphase, gmn.E_quadrature, n_min)
     ps = gr[(gr.window == MAIN) & (gr.session == "POOLED")].iloc[0]
     v4 = ps.slope_lo <= 1 <= ps.slope_hi and not (ps.slope_lo <= 0 <= ps.slope_hi)
 
     pd.set_option("display.width", 220)
-    lines = ["Drift models, variance shares, gain vs rotation (rule: research log 2026-12-19).", "",
+    lines = [f"Drift models, variance shares, gain vs rotation (rule: research log 2026-12-19). {PLAN['label']}; "
+             f"verdicts need >= {n_min}/{n}.", "",
              "Mean LODO error per model (sqrt-count² units) and noise floor:",
              errs.pivot_table(index=["window", "session"], columns="model", values="error").round(5).join(
                  errs.groupby(["window", "session"]).noise_floor.first().round(5)).to_string(), "",
@@ -160,10 +166,10 @@ def main():
              "Variance shares:", shares_df.pivot_table(index=["window", "session"], columns="component",
                                                       values="share").round(3).to_string(), "",
              "Gain vs rotation:", gr.round(4).to_string(index=False), "",
-             f"VERDICT 1 M2 beats M1 and M0: {'YES' if v1 else 'NO'} ({len(v1_sessions)}/5: {v1_sessions})",
-             f"VERDICT 2 M3 adds little: {'YES' if v2 else 'NO'} (M3 better in {len(m3_better)}/5: {m3_better}; "
+             f"VERDICT 1 M2 beats M1 and M0: {'YES' if v1 else 'NO'} ({len(v1_sessions)}/{n}: {v1_sessions})",
+             f"VERDICT 2 M3 adds little: {'YES' if v2 else 'NO'} (M3 better in {len(m3_better)}/{n}: {m3_better}; "
              f"mean improvement {100 * improvement:.2f}%)",
-             f"VERDICT 3 Gain vs rotation: {v3} (E_q > E_g in {int((gmn.E_quadrature > gmn.E_inphase).sum())}/5)",
+             f"VERDICT 3 Gain vs rotation: {v3} (E_q > E_g in {int((gmn.E_quadrature > gmn.E_inphase).sum())}/{n})",
              f"CHECK 4 Pure gain (pooled slope {ps.gain_slope:.3f} [{ps.slope_lo:.3f}, {ps.slope_hi:.3f}]): "
              f"{'consistent' if v4 else 'NOT consistent'} with pure gain"]
     text = "\n".join(lines)
@@ -172,11 +178,11 @@ def main():
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                             cwd=REPO_ROOT).stdout.strip()
     (out / "config.json").write_text(json.dumps(dict(
-        code_commit=commit, source=SOURCE, development=DEVELOPMENT, windows=WINDOWS, main_window=MAIN,
+        code_commit=commit, monkey=MONKEY, role=PLAN["role"], source=SOURCE, targets=TARGETS, n_min=n_min, windows=WINDOWS, main_window=MAIN,
         n_splits=N_SPLITS, r2_min_source=R2_MIN, bootstrap="electrodes, B=10000"), indent=2, ensure_ascii=False),
         encoding="utf-8")
     figure(errs, shares_df, gr, el, out / "drift_models.png")
-    (REPO_ROOT / "docs" / "figures" / "drift_models.png").write_bytes((out / "drift_models.png").read_bytes())
+    (REPO_ROOT / "docs" / "figures" / sessions.figure_name("drift_models.png", PLAN)).write_bytes((out / "drift_models.png").read_bytes())
 
 
 def style(ax, zero=True):
@@ -239,9 +245,9 @@ def figure(errs, shares_df, gr, el, path):
     ax.axvline(0, color=TEXT, lw=1)
     ax.set_xlabel("in-phase change g (gain)", color=TEXT)
     ax.set_ylabel("quadrature change q (+ = CCW rotation)", color=TEXT)
-    ax.set_title("D  Per electrode, all 5 sessions (mean of halves)", fontsize=9, loc="left", color=TEXT)
+    ax.set_title(f"D  Per electrode, all {len(TARGETS)} sessions (mean of halves)", fontsize=9, loc="left", color=TEXT)
     style(ax)
-    fig.suptitle("Structure of day-to-day drift — Chewie, 5 development days vs source (0→+500 ms)",
+    fig.suptitle(f"Structure of day-to-day drift — {PLAN['label']} vs source (0→+500 ms)",
                  fontsize=11, color=TEXT)
     fig.tight_layout()
     fig.savefig(path, dpi=130)
