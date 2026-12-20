@@ -16,7 +16,7 @@
 - **RQ1** How do calibration trial count, direction coverage and angular arrangement determine which update components are identifiable, and how well does this predict represented- and omitted-direction decoding?
 - **RQ2** How well does the derived harm estimate predict omitted-direction deterioration on held-out sessions, beyond simple predictors, for the proposed adapter and for established linear and deep alignment methods?
 - **RQ3** How does the selective restriction compare with tuned uniform shrinkage and ingredient controls, and under which drift conditions does it fail?
-- **RQ4** (optional extension) How much omitted-direction harm can be avoided by choosing calibration directions with the estimate, compared with random, adjacent and evenly spread selections at the same budget?
+- **RQ4** (optional extension; **future work**, decided 2026-12-20) How much omitted-direction harm can be avoided by choosing calibration directions with the estimate, compared with random, adjacent and evenly spread selections at the same budget?
 
 ## Data
 - Public macaque centre-out reaching (Miller lab): **Chewie CO 2016** (12 sessions; development + primary) and **Mihili CO 2014** (11 sessions; replication).
@@ -61,7 +61,7 @@ requirements-dev.txt  dev tools (ruff)
 ## Plan update (2026-12-15) — Gate N FAILED, fallback in effect
 - Phases 0–2 of `docs/plan_update_2026-12-15.md` are done and merged: `trajectories.py`, `tuning.py` (analysis **B**), `coverage.py` (analysis **A**). **Gate N failed** (rule v1: 3 of 5; rule v2 with smoothing: 3 of 5) → phase 3 (coverage on final sessions) is skipped; no `gate-N` tag.
 - The paper is **decoder-led again**; A and B are supporting results; **C** (potent/null drift) is part of `drift.py`.
-- **Order corrected 2026-12-15:** `score.py` depends on the harm formula, so **B4 (maths + `simulate.py`, Gate A) comes back before `score.py`**. Follow the build-order table below: B4 → `calib.py` → `model.py` → `adapters.py` → `score.py` → `drift.py` (incl. C) → `restrict.py` → pilot/freeze (Gate B) → Cycle-GAN (Gate C) → experiments.
+- **Order corrected 2026-12-15:** `score.py` depends on the harm formula, so **B4 (maths + `simulate.py`, Gate A) comes back before `score.py`**. Follow the build-order table below: B4 → `calib.py` → `model.py` → `adapters.py` → `score.py` → `drift.py` (incl. C) → `restrict.py` → pilot/freeze (Gate B) → experiments. **Cycle-GAN (Gate C) moved to future work (decided 2026-12-20, FROZEN.md §11).**
 - History, Gate N rules and results: `docs/plan_update_2026-12-15.md` and the research log.
 
 ## Build order (do not skip ahead)
@@ -78,8 +78,8 @@ Rule: **make the simple linear/regression pipeline work completely before any de
 | plan 16 | `drift.py` | Principal angles between source/target PCA subspaces + no-adaptation error; **potent/null drift (analysis C):** split the day-to-day change in trial-averaged activity into the source decoder's read-out ("potent") and silent ("null") parts, potent share vs chance (Kaufman et al. 2014) | |
 | plan 15 | `restrict.py` | Selective penalty vs uniform shrinkage, fixed penalties, ingredient controls | |
 | plan 17 | — | Pilot on development sessions, freeze settings in `FROZEN.md` | **Gate B:** measurable omitted-direction harm on real data |
-| plan 18 | `adapters.py` | Cycle-GAN alignment (Ma et al. 2023) wrapped into the same pipeline (PyTorch) | **Gate C:** fits compute |
-| plan 19–21 | `evaluate.py`, `planner.py` | Main experiments RQ1–RQ3, planner RQ4, Mihili replication | |
+| plan 18 | — | ~~Cycle-GAN alignment (Ma et al. 2023)~~ **Future work (decided 2026-12-20):** not needed for RQ2/RQ3 (answered with the validated mean-matching adapter; MMD and FA already have no validated score); PyTorch training on a 4 GB GPU for 5,796 subsets does not fit the time left | **Gate C:** not run |
+| plan 19–21 | `evaluate.py` | Main experiments on the final sessions exactly as frozen in `FROZEN.md` (RQ1–RQ3, drift analyses), Mihili replication; RQ4 planner = future work | All 10 confirmatory tests reported together (FROZEN.md §7) |
 
 Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC with a pre-specified session-level bootstrap test, drift-stratified results.
 
@@ -100,7 +100,7 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 
 ## Git workflow
 - One branch per step (`feat/data-audit`, `feat/simulation`, ...). Small commits with clear messages (`data: add h5py loader for Chewie`). Merge to `main` when the step's "done when" is met and `pytest` passes.
-- Tag a release at each gate (`gate-N`, `gate-A`, `gate-B`, `gate-C`).
+- Tag a release at each gate (`gate-N`, `gate-A`, `gate-B`; `gate-C` not used: Cycle-GAN is future work).
 - Remote: https://github.com/WasifAsi/neural-decoding-irp (private).
 
 ## Current status
@@ -137,4 +137,5 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] Noise-corrected potent share: direction-dependent part 0.29–0.42, **no preference** (above chance only in 10-06 / 10-07); merged 4c4d536
 - [x] `restrict.py` (plan 15, RQ3 pilot): **pilot FAIL accepted** (selective − shrinkage E_O +0.061 [−0.056, +0.160]); γ → ∞ limits = no adaptation; selective curve never below the exact shrinkage curve; merged 718d5a0
 - [x] `docs/explained/04_core_pipeline.md` and the 2026-12-20 update of `03_neural_analyses.md` (`docs/catch-up-2026-12-20`)
-- [ ] **Now:** Gate B / `FROZEN.md` planning step (plan 17): decide with the supervisor which settings and tests to freeze, given the accepted FAILs, before any final session is read
+- [x] Plan 17: **Gate B PASSED** (rule written after the development results; means harm 88.9% of fits, +0.395 V_S, 5/5 sessions); `FROZEN.md` frozen 2026-12-20, tag `gate-B` (this commit); final-session guard relaxed in the same commit
+- [ ] **Now:** final-session checks (FROZEN.md §13), then plans A and B on the final sessions (FROZEN.md §10), Chewie then Mihili

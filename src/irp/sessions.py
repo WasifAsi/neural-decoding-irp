@@ -4,11 +4,16 @@
     Mihili  source 2014-02-03 | (no development sessions)              | final 02-11 … 03-07 (10 sessions)
 
 Final sessions are not touched until settings are frozen in FROZEN.md: scripts that must not
-see them call check_not_final(name) before loading.
+see them call check_not_final(name) before loading. The guard is lifted only while FROZEN.md's status
+line says FROZEN (set in the gate-B commit, 2026-12-20).
 """
 from datetime import date
 
 from irp.data import parse_name
+from irp.paths import REPO_ROOT
+
+FROZEN_FILE = REPO_ROOT / "FROZEN.md"
+FROZEN_MARK = "> **STATUS: FROZEN"
 
 ROLES = {
     "Chewie": dict(
@@ -74,7 +79,17 @@ def days_since_source(name) -> int:
     return (date.fromisoformat(date_of(name)) - d0).days
 
 
+def frozen(path=None) -> bool:
+    """True if FROZEN.md exists and its status line starts with '> **STATUS: FROZEN'."""
+    path = FROZEN_FILE if path is None else path
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return False
+    return any(line.startswith(FROZEN_MARK) for line in lines)
+
+
 def check_not_final(name):
-    """Raise ValueError if `name` is a final-test session (guard before loading)."""
-    if role(name) == "final":
+    """Raise ValueError if `name` is a final-test session and FROZEN.md is not frozen (guard before loading)."""
+    if role(name) == "final" and not frozen():
         raise ValueError(f"{name} is a final-test session; it must not be used before FROZEN.md")

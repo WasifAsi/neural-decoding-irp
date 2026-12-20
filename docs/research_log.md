@@ -1392,3 +1392,52 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 **Evidence:** this entry's commit; `CLAUDE.md`, `docs/explained/03_neural_analyses.md`, `docs/explained/04_core_pipeline.md`
 **Thesis section affected:** all B5 chapters (source text for Methods/Results drafts)
 **Open questions:** Gate B / FROZEN.md: what to freeze given the accepted FAILs (adapter done-whens, RQ3 pilot) — to decide with the supervisor.
+
+## 2026-12-20 — Plan 17: Gate B rule (written after the development results) and FROZEN.md draft
+**Step:** plan 17 (`feat/frozen`), draft only. `docs/catch-up-2026-12-20` merged into `main` (9fd03a4). No final-session or Mihili data read; nothing computed except reading saved development results.
+**What I did:**
+- **Gate B rule, written AFTER the development results** (score.py part 2, merged 4ec1f0c, had already shown the harm): Gate B passes if omitted-direction harm of the primary `means` adapter is measurable on the 1,320 development fits: (1) deterioration frequency > 50%, (2) mean harm > 0 in ≥ 4 of 5 sessions, (3) session-bootstrap 95% interval of the session-level mean harm excludes 0.
+- Applied (from `results/score_real/fits.csv`): deterioration **88.9%**, mean harm **+0.395 V_S**; per session mean harm 09-28 +0.110 / 09-29 +0.553 / 09-30 +0.419 / 10-06 +0.396 / 10-07 +0.498 (share harmful 61.7 / 99.6 / 98.9 / 89.8 / 93.9%) → 5 of 5 > 0; every session mean > 0, so every session resample has mean ≥ 0.110 and the interval is above 0. **Gate B PASSES** (tag `gate-B` only when FROZEN.md is approved and set to FROZEN).
+- `FROZEN.md` **draft** (status DRAFT; replaces the two-line placeholder): data decisions and session roles, calibration subsets (SHA-256 704f9e79…), decoder hyperparameters, adapters (means primary; offset; mmd λ0 1e-3; fa k = 4; gain_offset not carried forward), harm definition, V_S and τ rules, R and R_MA, final pass rules (RQ2 copied from aa18cec; RQ3 from f8af39e), restriction values, the sensitivity ("09-30") rule, the final analysis plans A (drift) and B (harm, score, restriction), Mihili handling, Cycle-GAN moved to future work, and 7 open points.
+- **Restriction values tuned on all 5 development sessions together** (read from `results/restrict/fits.csv`, lowest mean E_O): selective γ 189.7, support-only 39.26, sensitivity-only 6.201 (all at the top grid edge), fixed λ0 1,800 (edge, = 10⁶ λ0′), shrinkage ρ 0.0178 (index 5). Without 09-30: λ0 18, ρ 0.0562; penalties unchanged. Tuned shrinkage and fixed λ0 are practically no adaptation (E_O 1.2264 / 1.2266 vs none 1.2266).
+**Why:** plan 17 requires a pilot gate and frozen settings before any final session is touched.
+**Open points (in FROZEN.md §12, for Wasif):** (1) Methodology v5 names a different primary RQ2 test (AUROC difference vs unweighted prediction change) from the development rule; (2) scaling the "≥ 4 of 5" verdict counts to 6 and 10 sessions (proposed ≥ 5/6, ≥ 8/10); (3) transferring restriction values to Mihili as relative values; (4) Mihili PCA size if < 40 channels survive; (5) whether RQ3 stays in the final experiments given the near-no-adaptation control; (6) RQ1/RQ4 scope; (7) the guard on final sessions.
+**Decision:** none yet; draft for review. CLAUDE.md not changed.
+**Evidence:** this entry's commit; `FROZEN.md` (draft)
+**Thesis section affected:** Methods (frozen settings, pre-registration), Results (Gate B)
+
+## 2026-12-20 — Plan 17: decisions on the FROZEN.md open points
+**Decision (Wasif, 2026-12-20; before any final-session or Mihili data is read):** the 7 open points of the FROZEN.md draft (a810c74, §12) are decided and written into the draft (§7, §8, §10, §12). FROZEN.md stays **DRAFT**: not marked FROZEN, no `gate-B` tag, final-session guard unchanged.
+1. **RQ2, two separate claims:** (a) the score predicts harm: pooled AUROC ≥ 0.7 with session-level bootstrap CI lower end > 0.5 (the development rule aa18cec); (b) the Methodology v5 test: AUROC(score) − AUROC(unweighted prediction change), session-level bootstrap 95% CI above 0. **(b) was never piloted on development data.** For MMD and FA, R / R_MA are descriptive only (not validated); deep methods are future work.
+2. **Session-count verdicts:** ≥ 5 of 6 (Chewie final), ≥ 8 of 10 (Mihili), replacing "≥ 4 of 5".
+3. **Restriction values for Mihili:** relative to Mihili's own ridge λ0′ (λ0 = λ0′ × 10⁶; γ_P = λ0′/Ĝ_P × 10^3.5 with Chewie's Ĝ; ρ = 0.0178). On Chewie these give exactly the frozen values (189.7, 39.26, 6.201, 1,800).
+4. **Mihili PCA size:** if fewer than 40 channels survive the 1 Hz drop, k = all kept channels.
+5. **RQ3** stays the confirmatory test with the frozen values. Also frozen as descriptive analyses: trade-off curves against the exact shrinkage curve, γ → ∞ limits, results by layout and r.
+6. **RQ1** = harm by layout and r + the calibration-geometry analysis; the layout comparison at equal budget is reported under RQ1. **RQ4** = future work.
+7. The final-session guard is relaxed only in the commit that marks FROZEN.md frozen.
+**Operational details I filled in for claim (b)** (not in Methodology v5; for Wasif to confirm when approving the freeze): unweighted prediction change U = mean over the omitted directions' source bins of ‖ŷ_new − ŷ_old‖² / (V_S + ε), i.e. R with H_C = I; the bootstrap reuses claim (a)'s 2,000 session resamples (seed 2026), paired across the two AUROCs, percentile interval.
+**Evidence:** this entry's commit; `FROZEN.md` (draft, §12)
+**Thesis section affected:** Methods (pre-registered final tests), Results (RQ1–RQ3 scope)
+**Open questions:** final approval of FROZEN.md (then: status FROZEN, tag `gate-B`, guard relaxed in that same commit); CLAUDE.md build order (Gate C → future work) still to update.
+
+## 2026-12-20 — Plan 17: FROZEN.md draft additions (exclusion rule, bug-fix policy, multiple tests) and CLAUDE.md draft
+**Decision (Wasif, 2026-12-20; before any final-session or Mihili data is read).** FROZEN.md stays **DRAFT**: no tag, guard unchanged.
+1. **Session exclusion rule** (FROZEN.md §13): a final session is excluded only if a data check fails **before any outcome is computed**: the loader's checks fail, fewer than the matched channels are present (Chewie 92, Mihili 94), or a direction has fewer calibration-pool trials than the largest budget needs (6). Exclusions are logged with the reason; no exclusion based on results. The final `mean_rate_hz` re-check (open item from `calib.py`) is part of this check, but a difference is not an exclusion criterion by itself.
+2. **Bug-fix policy** (§14): after the final run only implementation errors (code not doing what the frozen rule says) may be fixed. Each fix is logged with its reason, outputs before and after are both kept, no rule / threshold / grid / setting / session list may change, and the corrected results are reported with the difference stated.
+3. **Multiple tests** (§7): RQ2 = 2 claims × 2 scores × 2 monkeys = 8 tests; RQ3 = 2 tests (one per monkey). Each is judged separately at its stated threshold, with no multiplicity correction, and all 10 are reported together whatever the outcome.
+**Added by me while writing, for Wasif to confirm (not in the instruction):** (a) exclusion check 4: every frozen subset's `trial_pos` / `trial_id` must match the loaded final session (the smoke-test check, on all subsets); (b) if a session is excluded, the session-count verdicts use the sessions actually analysed with the same proportion (≥ 80%, rounded up), so ≥ 5 of 6 and ≥ 8 of 10 stay as decided when none is excluded.
+**CLAUDE.md draft** (not applied): `docs/drafts/claude_md_freeze_change.md` lists the before/after lines (plan-update order, build-order rows plan 18 and 19–21, RQ4 label, gate tags, status) to apply in the freeze commit; the draft file is deleted in that commit.
+**Evidence:** this entry's commit; `FROZEN.md` (draft §7, §13, §14); `docs/drafts/claude_md_freeze_change.md`
+**Thesis section affected:** Methods (pre-registration: exclusions, corrections, multiplicity)
+**Open questions:** approval of the full draft, then the freeze commit.
+
+## 2026-12-20 — FROZEN.md frozen; Gate B tagged; final-session guard relaxed
+**Decision (Wasif, 2026-12-20):** FROZEN.md approved and frozen as drafted (including §13 check 4 and the proportional session-count rule after an exclusion). Claim 2b details confirmed: U = R with H_C = I; the same 2,000 paired session resamples, seed 2026.
+**What I did (one commit, tagged `gate-B`):**
+- FROZEN.md status line → **FROZEN (2026-12-20)**; §12 claim-2b note → confirmed.
+- CLAUDE.md: the drafted change applied (Cycle-GAN / Gate C → future work in the plan-update order and build-order table; plan 19–21 row = experiments exactly as frozen, RQ4 planner = future work; RQ4 labelled future work; no `gate-C` tag; status: Gate B passed, Now = final-session checks); `docs/drafts/claude_md_freeze_change.md` deleted.
+- **Guard relaxed:** `irp.sessions.frozen()` reads FROZEN.md's status line; `check_not_final` (used by `model.load`) now refuses final sessions only while FROZEN.md is not frozen. Tests: the guard still refuses when not frozen (monkeypatched) and allows when frozen; `frozen()` parses DRAFT / FROZEN / missing file.
+- No final-session or Mihili data was read before this commit.
+**Evidence:** this commit (tag `gate-B`); `FROZEN.md`; `src/irp/sessions.py`; `tests/test_sessions.py`, `tests/test_model.py`
+**Thesis section affected:** Methods (pre-registration; freeze date)
+**Open questions:** —
