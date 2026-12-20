@@ -1780,3 +1780,52 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 **Checks:**
 - The recomputed offset shift reproduces the saved harm_offset.
 - Per-direction MSEs, trial-weighted, reproduce the saved harm_k: tolerance 1e-9 for none / offset / means / fa, 1e-6 for mmd (optimiser).
+
+## 2026-12-20 — EXPLORATORY (after final results): E4 harm severity and E5 offset-bias mechanism — results
+**Step:** `feat/exploratory-2`, Parts 2–3. The E5 rule is the entry above (committed 9ecef6d before computing).
+**What I did:**
+- `scripts/run_exploratory2_compute.py`: frozen pipeline; 21 sessions × 276 subsets; 1,039 s, 5 workers, ≤ 293 MB per worker.
+  - Per-direction test MSE for none, offset, means, mmd and fa, plus the offset-shift error, for every frozen subset.
+  - Pooled like the frozen run, these reproduce every saved harm and represented change (max difference 7e-16).
+- `scripts/run_exploratory2.py` → `results/exploratory2/`; figures `exploratory_e4_severity.png`, `exploratory_e5_mechanism.png`.
+
+**What I found (details and tables: `docs/reports/2026-12-20_batch_report.md`):**
+- **E4, means:**
+  - Median harm with adjacent / opposite layouts is 0.18–0.54 V_S; the 90th percentile reaches 0.55–1.10 V_S.
+  - Spread4 median is −0.07 to 0.00.
+  - The **all-8-direction** error gets worse than none in 59–91% of adjacent / opposite fits, 32–49% with spread4, and 29–45% with all 8 directions.
+- **E4, offset:**
+  - Overall error worse in ≤ 33% (Chewie final) and ≤ 17% (Mihili) of fits, 0–5% with spread4 or opposite2.
+  - On development it is worse in 50–61% of adjacent fits.
+- **E4, mmd:** overall error worse in about half of all fits in every layout, including all8 on Chewie final (51%).
+- **E4, per session:** spread4 has lower mean harm than adjacent4 in 5/5, 6/6, 10/10 sessions (means, offset, fa) and 4/5, 6/6, 9/10 (mmd). The direction-balanced version keeps the same ordering. r helps slowly.
+- **E5, analytic cancellation:**
+
+| Layout | 1st harmonic | 2nd harmonic |
+|---|---|---|
+| opposite2 | cancels | does not |
+| adjacent4 | does not | cancels |
+| spread4 | cancels | cancels |
+| adjacent2 | does not | does not |
+
+- **E5 (c):** predicted vs observed offset bias, Spearman 0.961 / 0.977 / 0.897; all CIs above 0 → **matches** in all three groups.
+- **E5 (d):** offset error vs harm per session, ρ ≥ 0.5 in 3/5, 3/6, 4/10 (median 0.70 / 0.53 / 0.32) → **does not explain** in any group.
+- **E5 VERDICT (rule): NO.**
+  - Layout sets the offset bias almost exactly as predicted, and the layout ordering of bias matches the ordering of offset harm.
+  - But across single fits within a session, the bias does not explain harm well enough to pass the rule.
+  - This concerns offset only; means has no offset term.
+
+**Decision:** none. Exploratory; no confirmatory verdict changed. Decisions made without Wasif are listed in the batch report.
+**Evidence:**
+- Commits 9ecef6d (rule) and this entry's commit.
+- Scripts `scripts/run_exploratory2_compute.py`, `scripts/run_exploratory2.py`.
+- `results/exploratory2/` (summary, CSVs, checks, batches), `results/exploratory2_compute.log`.
+- Figures `docs/figures/exploratory_e4_severity.png`, `exploratory_e5_mechanism.png`; report `docs/reports/2026-12-20_batch_report.md`.
+
+**Thesis section affected:** Discussion (severity of harm; layout advice; offset-bias mechanism, exploratory). Correct the E3 wording ("geometry prediction holds for harm" was not a predeclared test).
+**Open questions:**
+- A same-day matched update control does not exist.
+- The means adapter's layout effect has no tested mechanism.
+
+![EXPLORATORY E4](figures/exploratory_e4_severity.png)
+![EXPLORATORY E5](figures/exploratory_e5_mechanism.png)
