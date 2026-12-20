@@ -1,10 +1,10 @@
 # FROZEN.md — frozen settings and tests for the final sessions (plan 17)
 
-> **STATUS: DRAFT (2026-12-20), NOT FROZEN.** Written on `feat/frozen` for Wasif's review. Nothing here is frozen
-> until Wasif approves it, the status line is changed to FROZEN with the date, and that commit is tagged
-> `gate-B`. Until then no final session's neural data or outcomes, and no Mihili data, are read.
+> **STATUS: FROZEN (2026-12-20).** Approved by Wasif on 2026-12-20. This commit is tagged `gate-B`; it also relaxes
+> the final-session guard (`irp.sessions.check_not_final` allows final sessions only while this line says FROZEN).
+> Nothing in this file is edited afterwards; changes after the final run follow §14 only.
 > The open points of the first draft were decided by Wasif on 2026-12-20 (§12); they are written into the
-> sections below. The final-session guard is relaxed only in the commit that marks this file FROZEN.
+> sections below. No final-session or Mihili data was read before this commit.
 
 Every value below was chosen on the Chewie source day and the 5 development sessions only. The commit given for
 each item is where its rule was written (and, where different, where it was applied). Numbers are copied from
@@ -250,7 +250,7 @@ read, and written into the sections above:
    `model.load` keeps refusing final sessions.
 
 Operational details filled in for claim 2b (not stated in Methodology v5): U is R with H_C = I; the bootstrap
-reuses claim 2a's 2,000 paired session resamples, seed 2026. Wasif to confirm when approving the freeze.
+reuses claim 2a's 2,000 paired session resamples, seed 2026. **Confirmed by Wasif, 2026-12-20.**
 
 ## 13. Session exclusion rule (decided 2026-12-20)
 

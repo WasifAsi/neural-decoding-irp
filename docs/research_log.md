@@ -1430,3 +1430,14 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 **Evidence:** this entry's commit; `FROZEN.md` (draft §7, §13, §14); `docs/drafts/claude_md_freeze_change.md`
 **Thesis section affected:** Methods (pre-registration: exclusions, corrections, multiplicity)
 **Open questions:** approval of the full draft, then the freeze commit.
+
+## 2026-12-20 — FROZEN.md frozen; Gate B tagged; final-session guard relaxed
+**Decision (Wasif, 2026-12-20):** FROZEN.md approved and frozen as drafted (including §13 check 4 and the proportional session-count rule after an exclusion). Claim 2b details confirmed: U = R with H_C = I; the same 2,000 paired session resamples, seed 2026.
+**What I did (one commit, tagged `gate-B`):**
+- FROZEN.md status line → **FROZEN (2026-12-20)**; §12 claim-2b note → confirmed.
+- CLAUDE.md: the drafted change applied (Cycle-GAN / Gate C → future work in the plan-update order and build-order table; plan 19–21 row = experiments exactly as frozen, RQ4 planner = future work; RQ4 labelled future work; no `gate-C` tag; status: Gate B passed, Now = final-session checks); `docs/drafts/claude_md_freeze_change.md` deleted.
+- **Guard relaxed:** `irp.sessions.frozen()` reads FROZEN.md's status line; `check_not_final` (used by `model.load`) now refuses final sessions only while FROZEN.md is not frozen. Tests: the guard still refuses when not frozen (monkeypatched) and allows when frozen; `frozen()` parses DRAFT / FROZEN / missing file.
+- No final-session or Mihili data was read before this commit.
+**Evidence:** this commit (tag `gate-B`); `FROZEN.md`; `src/irp/sessions.py`; `tests/test_sessions.py`, `tests/test_model.py`
+**Thesis section affected:** Methods (pre-registration; freeze date)
+**Open questions:** —

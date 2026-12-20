@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from irp import model
+from irp import model, sessions
 
 H, W = 3, 20
 
@@ -86,7 +86,8 @@ def test_metrics():
     assert model.r2(V, V) == 1 and model.nrmse(V, V + 1, 2.0) == pytest.approx(0.5)
 
 
-def test_final_session_cannot_be_loaded():
+def test_final_session_cannot_be_loaded_before_freezing(monkeypatch):
+    monkeypatch.setattr(sessions, "frozen", lambda path=None: False)
     with pytest.raises(ValueError, match="final-test"):
         model.load("Chewie_20161011_001")
     with pytest.raises(ValueError, match="final-test"):
