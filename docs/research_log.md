@@ -1634,3 +1634,84 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 ![Mihili final scores](figures/final_mihili_score_real.png)
 ![Chewie final restriction](figures/final_chewie_restrict.png)
 ![Mihili final restriction](figures/final_mihili_restrict.png)
+
+## 2026-12-20 — EXPLORATORY (after final results): E1 Mihili vs Chewie, E2 warning measure U, E3 calibration layout
+**Step:** `feat/exploratory`. **EXPLORATORY, after the final results.** Nothing here changes or re-tests a confirmatory verdict (the 10-test table above stands as it is). FROZEN.md, CLAUDE.md and `results/final/` were only read. No tuning, no new settings.
+**What I did:**
+- `scripts/run_exploratory_compute.py` computes only the numbers that did not exist yet (25–72 s per session, 5 workers):
+  - Source CV R² of the frozen setting on Mihili's source day (Chewie reproduces `chosen.json` exactly, 0.7154).
+  - E_O / E_C for none, offset, means and fa on every 2- and 4-direction frozen subset of the final sessions. Check: means = A0 and none = none in the final restrict run, max difference 7e-15.
+- `scripts/run_exploratory.py` builds E1–E3 from the saved outputs → `results/exploratory/exploratory_*.csv`, `exploratory_summary.txt`; 3 figures.
+**What I found:**
+
+**E1. Why does Mihili differ from Chewie?** (means adapter, 2- and 4-direction fits; mean [min, max] over sessions)
+
+| | Chewie dev (5) | Chewie final (6) | Mihili final (10) |
+|---|---|---|---|
+| channels kept | 53 | 53 | 38 |
+| source CV R² | 0.715 | 0.715 | 0.647 |
+| no-adaptation R² (test half) | 0.297 [0.096, 0.451] | 0.161 [−0.047, 0.250] | 0.313 [0.012, 0.556] |
+| drift / noise (population) | 6.49 [4.45, 7.97] | 9.50 [9.16, 10.05] | 5.74 [4.06, 6.83] |
+| offset share of drift | 0.903 | 0.914 | 0.915 |
+| top-16 PC share | 0.595 | 0.595 | 0.724 |
+| harm frequency (> 0) | 0.888 | 0.820 | 0.725 |
+| mean harm (V_S) | +0.395 | +0.374 | +0.260 |
+| harm SD / IQR | 0.326 / 0.445 | 0.422 / 0.543 | 0.423 / 0.568 |
+| pooled AUROC R / R_MA | 0.718 / 0.771 | 0.765 / 0.819 | 0.578 / 0.621 |
+| per-session AUROC R | 0.712 [0.605, 0.894] | 0.731 [0.611, 0.814] | 0.689 [0.541, 0.957] |
+| per-session AUROC R_MA | 0.775 [0.673, 0.933] | 0.803 [0.683, 0.895] | 0.747 [0.585, 0.954] |
+
+- Within single Mihili sessions R_MA still ranks harm fairly well (median 0.75, like Chewie). The pooled AUROC is lower mainly because **Mihili's sessions differ a lot in how harmful they are** (harmful share 0.36–1.00 per session; no-adaptation R² 0.01–0.56). Pooling across sessions with very different harm levels lowers the pooled ranking.
+- Mihili has fewer channels (38), a lower source CV R², more variance in its top 16 PCs, and smaller drift relative to noise. The offset share of drift is the same in both monkeys (about 0.91).
+- **Sensitivity view, threshold CHOSEN AFTER SEEING THE RESULTS (not a test):** with "harmful" = harm > 0.1 V_S, the AUROCs barely move:
+  - Chewie final: R 0.708, R_MA 0.765, U 0.743.
+  - Mihili final: R 0.569, R_MA 0.620, U 0.655.
+  - The Mihili gap is not caused by many near-zero harms.
+
+**E2. The simple warning measure U** (final sessions; U was a frozen claim-2a baseline, never computed on development data):
+
+| | R | R_MA | U |
+|---|---|---|---|
+| Chewie pooled AUROC [session CI] | 0.765 [0.700, 0.831] | 0.819 [0.761, 0.890] | 0.785 [0.664, 0.832] |
+| Chewie per session, median [min, max] | 0.782 [0.611, 0.814] | 0.858 [0.683, 0.895] | 0.760 [0.382, 0.861] |
+| Mihili pooled | 0.578 [0.501, 0.681] | 0.621 [0.534, 0.728] | 0.649 [0.562, 0.748] |
+| Mihili per session | 0.660 [0.541, 0.957] | 0.752 [0.585, 0.954] | 0.810 [0.683, 0.967] |
+
+- U is as good as R_MA on Chewie and better on Mihili (per-session median 0.81 vs 0.75). U is simpler: it needs no support weighting and no noise model.
+- U fails badly in one session (Chewie 10-11, 0.38), where R_MA gives 0.68.
+
+**E3. Calibration layout** (final sessions; harm frequency / mean harm in V_S / E_O; none E_O = Chewie 1.347, Mihili 1.176):
+
+| Layout | Geometry (756ff7e) | Chewie means | Chewie offset | Chewie fa | Mihili means | Mihili offset | Mihili fa |
+|---|---|---|---|---|---|---|---|
+| adjacent2 | not identifiable | 0.94 / +0.52 / 1.67 | 0.52 / +0.02 / 1.37 | 0.64 / +0.10 / 1.42 | 0.80 / +0.37 / 1.44 | 0.24 / −0.18 / 1.03 | 0.47 / −0.03 / 1.15 |
+| opposite2 | offset only | 0.86 / +0.32 / 1.56 | 0.04 / −0.18 / 1.22 | 0.30 / −0.11 / 1.28 | 0.78 / +0.23 / 1.35 | 0.04 / −0.23 / 0.98 | 0.26 / −0.16 / 1.04 |
+| adjacent4 | 4.34–8.82 | 0.80 / +0.37 / 1.59 | 0.50 / +0.00 / 1.36 | 0.51 / +0.01 / 1.36 | 0.68 / +0.25 / 1.36 | 0.28 / −0.19 / 1.02 | 0.36 / −0.14 / 1.06 |
+| spread4 | 0.75 | **0.36 / −0.07 / 1.30** | **0.00 / −0.19 / 1.22** | **0.24 / −0.16 / 1.23** | **0.48 / −0.10 / 1.11** | **0.01 / −0.24 / 0.97** | **0.08 / −0.24 / 0.97** |
+
+- **The geometry prediction holds for harm:** spread4 (multiplier 0.75) is safer than adjacent4 (4.34–8.82) for every adapter in both monkeys.
+  - At the same total trials, spread4 has lower harm frequency at every r. For example, means at r = 6: Chewie 0.19 vs 0.72, Mihili 0.47 vs 0.63.
+- **opposite2 is safe for offset** (harm frequency 0.04 in both monkeys), consistent with the geometry: an opposite pair identifies the offset b, which is what the offset adapter estimates.
+- **adjacent2 is the riskiest** layout for nearly every adapter.
+- More trials per direction (r) helps slowly: means harm frequency goes from 0.87 to 0.77 (Chewie) and from 0.78 to 0.67 (Mihili) for r = 1 → 6. Layout matters more than r.
+
+**Recommendation (descriptive, from the final sessions only):**
+
+| Calibration budget | Safest layout | Avoid |
+|---|---|---|
+| 4 directions | spread4 (every other direction): lowest harm for all adapters, the only layout where means beats no adaptation on E_O | adjacent4 |
+| 2 directions | opposite2, with the offset adapter (harm 4%) | adjacent2 (means harms 80–94% of fits) |
+| adapter choice under incomplete coverage | offset (or fa) rather than means | means with any adjacent layout |
+
+**Decision:** none (exploratory). These analyses suggest thesis Discussion points; they are not confirmatory results.
+**Evidence:**
+- This entry's commit; `scripts/run_exploratory_compute.py`, `scripts/run_exploratory.py`.
+- `results/exploratory/` (exploratory_source_cv.csv, exploratory_eo.csv, exploratory_e1_*.csv, exploratory_e2_*.csv, exploratory_e3_*.csv, exploratory_summary.txt), log `results/exploratory_compute.log`.
+- Figures `docs/figures/exploratory_e1_mihili_vs_chewie.png`, `exploratory_e2_warning_U.png`, `exploratory_e3_layout.png`.
+
+**Thesis section affected:** Discussion (why Mihili differs; U as a simple warning; practical calibration advice), labelled exploratory.
+**Open questions:** whether a within-session (per-session) AUROC should be the primary measure in future work, since harm levels differ so much between sessions — future work, not a change to the frozen test.
+
+![EXPLORATORY E1](figures/exploratory_e1_mihili_vs_chewie.png)
+![EXPLORATORY E2](figures/exploratory_e2_warning_U.png)
+![EXPLORATORY E3](figures/exploratory_e3_layout.png)
