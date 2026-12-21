@@ -2029,7 +2029,7 @@ Then stop: FROZEN_v2 is not drafted in this step.
 
 **Decision:** none beyond 051b655. FROZEN_v2 is not drafted. The open items are below.
 **Evidence:**
-- Commits 051b655 (decisions), loader commit, b619669 (pilot script, before running), and this commit.
+- Commits 051b655 (decisions), e8b0888 (loader), b619669 (pilot script, before running), and this commit.
 - `src/irp/jango.py`, `src/irp/data.py` (helpers), `src/irp/model.py` (dispatch).
 - `scripts/make_calib_subsets.py`, `scripts/run_jango_pilot.py`.
 - `results/jango_calib_subsets/`, `results/jango_pilot/` (selection.csv, source.json, fits.csv, per_session.csv, layout.csv, summary.txt, memory.json), `results/jango_pilot.log`.
