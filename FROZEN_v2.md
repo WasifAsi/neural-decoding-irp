@@ -1,10 +1,11 @@
 # FROZEN_v2.md — Study 2 (Jango ISO 2015): frozen settings and tests for the final sessions
 
-> **STATUS: DRAFT (2026-12-21), NOT FROZEN.** Final Jango sessions stay locked: `irp.sessions.check_not_final`
-> refuses them until this status line starts with "> **STATUS: FROZEN**" (`sessions.FROZEN_V2_FILE`). That change is
-> made only in a separate commit, on Wasif's approval. No final Jango neural data, decoder output, harm or score has
-> been read or computed. Behaviour-only trial metadata was read for the audit and for drawing subsets, as CLAUDE.md
-> allows.
+> **STATUS: FROZEN (2026-12-21).** Approved by Wasif on 2026-12-21. This commit is tagged `study2-frozen`; it also
+> unlocks the Jango final sessions (`irp.sessions.check_not_final` allows them only while this line says FROZEN).
+> Nothing in this file is edited afterwards; changes after the final run follow §14 only. The open points of the
+> draft were decided by Wasif on 2026-12-21 (§12). Before this commit no final Jango neural data, decoder output, harm
+> or score had been read or computed; behaviour-only trial metadata was read for the audit and for drawing subsets,
+> as CLAUDE.md allows.
 
 Every value below was chosen on the Jango source day (2015-08-01) and the 4 development sessions only, or copied
 unchanged from Study 1's `FROZEN.md` (frozen 2026-12-20, tag `gate-B`). Each item gives the commit where its rule was
@@ -228,9 +229,9 @@ and never replace them. There is no low-R² rule for development days (decision 
 ## 10. Locking
 
 - `irp.sessions.check_not_final` refuses Jango final sessions until this file's status line starts with
-  "> **STATUS: FROZEN**". Tests: `tests/test_sessions.py::test_jango_final_locked_now`,
+  "> **STATUS: FROZEN**". Tests: `tests/test_sessions.py::test_jango_final_unlocked_by_frozen_v2`,
   `test_jango_final_locked_until_frozen_v2`; `tests/test_jango.py::test_model_load_refuses_jango_final_before_reading`.
-- Freezing is a separate commit on Wasif's approval, tagged `gate-v2`. Study 1's FROZEN.md is unaffected.
+- Freezing is a separate commit on Wasif's approval, tagged `study2-frozen` (the name Wasif gave on approval). Study 1's FROZEN.md is unaffected.
 
 ## 11. Not in Study 2
 

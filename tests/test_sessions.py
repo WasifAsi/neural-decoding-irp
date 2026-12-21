@@ -90,12 +90,11 @@ def test_jango_final_locked_until_frozen_v2(monkeypatch):
     sessions.check_not_final("Jango_20151102_001")                 # allowed once FROZEN_v2.md is frozen
 
 
-def test_jango_final_locked_now():
-    """With the real repo files (FROZEN_v2.md not frozen), every Jango final session is refused."""
-    assert not sessions.frozen(sessions.FROZEN_V2_FILE)
+def test_jango_final_unlocked_by_frozen_v2():
+    """FROZEN_v2.md was frozen on 2026-12-21 (tag study2-frozen): Jango final sessions are now allowed."""
+    assert sessions.frozen(sessions.FROZEN_V2_FILE)
     for name in sessions.final("Jango"):
-        with pytest.raises(ValueError):
-            sessions.check_not_final(name)
+        sessions.check_not_final(name)
 
 
 def test_run_plan_is_study1_only():

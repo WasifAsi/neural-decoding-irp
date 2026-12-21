@@ -56,8 +56,9 @@ def test_window_bounds_inside_trial():
     assert inside.tolist() == [True, False, False]                  # 3rd ends after the trial end
 
 
-def test_model_load_refuses_jango_final_before_reading():
+def test_model_load_refuses_jango_final_before_reading(monkeypatch):
     import pytest
-    from irp import model
+    from irp import model, sessions
+    monkeypatch.setattr(sessions, "frozen", lambda path=None: path != sessions.FROZEN_V2_FILE)   # as before the freeze
     with pytest.raises(ValueError, match="FROZEN_v2"):
         model.load("Jango_20151102_001", paths={"data_root": "does-not-exist"})
