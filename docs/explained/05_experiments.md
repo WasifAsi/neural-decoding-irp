@@ -1,0 +1,339 @@
+# Part 5 — The experiments: Study 1 final results, exploratory analyses, Study 2 (Jango) (plain-language explanation)
+
+*Written 21 December 2026, at the end of B6 (plans 17–21 and Study 2). Read this before writing the thesis
+Results and Discussion chapters.*
+*Exact numbers and decisions: `docs/research_log.md`, entries of 2026-12-20 ("Final-session checks", "Final runs,
+Plan A", "Final runs, Plan B", the four "EXPLORATORY" entries) and 2026-12-21 (all "Study 2" entries, ending with
+"Study 2 final run"). Frozen rules: `FROZEN.md` (Study 1, frozen 2026-12-20, tag `gate-B`) and `FROZEN_v2.md`
+(Study 2, frozen 2026-12-21, tag `study2-frozen`).*
+
+*Every number below is copied from the research log. Nothing here is new.*
+
+> **Note on Mihili FA numbers.** On 2026-12-21 I found that Study 1's FA adapter used a stable set of
+> B = 23 channels for Mihili, while FROZEN.md says B = 32 (logged under FROZEN.md §14). The Mihili **FA** numbers
+> below are the B = 23 values as first logged. They are re-run with B = 32 on branch `fix/mihili-fa-b32`, which
+> states the differences. FA is in none of Study 1's 10 confirmatory tests, so no verdict depends on it.
+
+---
+
+## 1. The big picture in one paragraph
+
+After freezing every setting (FROZEN.md), I ran the whole pipeline once on the **final** sessions: 6 later Chewie
+days and 10 Mihili days. **Plan A** (what drift looks like) replicated well: drift is far above noise, is not
+explained by behaviour and is mostly a gain change. **Plan B** (harm and the harm score) was mixed. The `means`
+adapter harmed the omitted directions in most fits in both monkeys (82% and 73%). The harm score **predicted
+harm on Chewie but not on Mihili**. The stronger v5 claim (the support weighting beats a plain "how much did the
+prediction change" measure U) **failed everywhere**. The selective penalty **failed RQ3** in both monkeys. So
+**2 of 10** confirmatory tests passed. Exploratory analyses afterwards showed that the **layout** of the calibrated
+directions matters a lot: "every other direction" (spread4) is much safer than four neighbours (adjacent4). That
+was not a test in Study 1, so I made it the primary test of a second, pre-registered study on a **new monkey and
+task** (Jango, isometric wrist). There, **all 16 tests passed**, including the layout test (H1), the harm scores
+(H4a, H4b) and the drift replication (H5).
+
+## 2. What the data and methods are
+
+- **Study 1 final sessions.** Chewie 10-11, 10-12, 10-13, 11-02, 11-03, 11-04 (against source 2016-09-27) and
+  Mihili 02-11 … 03-07, 10 days (against its own source 2014-02-03). Settings exactly as in FROZEN.md. Verdicts
+  need ≥ 5 of 6 (Chewie) or ≥ 8 of 10 (Mihili) sessions.
+- **Plan A** = the drift analyses from Part 3 (drift size vs noise, drift models M0–M3, potent share, PD shift,
+  within-day drift). **Plan B** = adapters, harm, the harm scores (RQ2) and the selective penalty (RQ3).
+- **The 10 confirmatory tests (FROZEN.md §7).** RQ2 has 2 claims × 2 scores (R, R_MA) × 2 monkeys = 8 tests. RQ3
+  has 1 test per monkey = 2 tests. Each test is judged alone, with no multiplicity correction.
+  - Claim **2a**: pooled AUROC ≥ 0.7 and the session-bootstrap CI lower end > 0.5.
+  - Claim **2b**: AUROC(score) − AUROC(U) with its CI above 0. U is the plain prediction change (R with H_C = I).
+- **Exploratory analyses E1–E5**: run **after** the final results. They are labelled exploratory everywhere and
+  change no verdict.
+- **Study 2 (Jango).** A third monkey, in a different task: isometric wrist force, not reaching. Decoder target =
+  2-D force minus the centre-hold baseline. The same frozen decoder settings and calibration grid were used, with
+  constants recomputed on Jango's source day (2015-08-01). New rules were frozen in `FROZEN_v2.md` before any
+  final Jango data was read.
+- **D_s (Study 2 layout test).** For one session, D_s = H(spread4) − H(adjacent4). H is the **direction-balanced**
+  omitted-direction harm: the mean over directions, so each omitted direction counts equally. D_s < 0 means
+  spread4 harms less.
+
+> **Analogy.** Study 1 is an exam set before the course ended. I passed 2 of 10 questions, and the mistakes
+> pointed to a topic (layout) the exam never asked about. Study 2 is a second exam, written in advance, that asks
+> about that topic, given in a different classroom (a new monkey and task).
+
+## 3. What I did, in order (the story)
+
+### Step 1 — Freeze, check, flag (plan 17 and FROZEN.md §13, §9)
+
+Gate B passed on development data: the means adapter harmed omitted directions in **88.9%** of fits, with mean
+harm **+0.395 V_S** and 5/5 sessions > 0. FROZEN.md was frozen on 2026-12-20 (tag `gate-B`). Only then were the
+final sessions opened.
+
+- **Exclusion checks:** all 16 final sessions pass, so none was excluded. Mihili keeps only **38 channels**, so
+  k = 38 (FROZEN.md §12 (4)).
+- **Staleness flag:** no session flagged. The "without flagged sessions" analysis is therefore the same as the
+  main one.
+
+### Step 2 — Plan A on the final sessions (what drift looks like)
+
+| Verdict | Development (≥ 4/5) | Chewie final (≥ 5/6) | Mihili final (≥ 8/10) |
+|---|---|---|---|
+| Drift exceeds noise (pop / elec / \|ΔPD\|) | YES 5/5, 5/5, 5/5 | **YES** 6/6, 6/6, 6/6 | **YES** 10/10, 10/10; \|ΔPD\| **NO** 4/10 |
+| Behaviour explains drift | NO 0/5, 0/5, 3/5 | **NO** 0/6, 0/6, 0/6 | **NO** 0/10, 0/10; \|ΔPD\| **YES** 9/10 |
+| M2 beats M1 and M0 | YES 5/5 | **YES** 6/6 | **YES** 10/10 |
+| M3 adds little | YES | **NO** (M3 better in 3/6) | **YES** |
+| Gain vs rotation | mostly gain | **mostly gain** | **mostly gain** |
+| PD shift | shared rotation +7.33° | **not different from noise**, +11.82° [−1.80, +25.48] | **shared rotation −6.40°** [−10.54, −2.70] |
+| Potent share | no preference | **no preference** | **no preference** |
+| Within-day: calibration goes stale | NO | **NO** 0/6 | **NO** 0/10 |
+
+In plain words, the picture from development mostly holds: drift is big, real and mostly a gain change (the shared
+offset is ~90% of it). Two results differ. Chewie's PD rotation is no longer clear, and Mihili's rotation has the
+**opposite sign** in all 10 sessions while the reach itself does not rotate.
+
+![Chewie final drift size](../figures/final_chewie_drift_size.png)
+![Mihili final PD shift](../figures/final_mihili_pd_shift_audit.png)
+
+### Step 3 — Plan B on the final sessions: the 10 confirmatory tests
+
+| Monkey | Test | Estimate [95% CI] | Verdict |
+|---|---|---|---|
+| Chewie | 2a R predicts harm (AUROC) | 0.765 [0.700, 0.831] | **PASS** |
+| Chewie | 2a R_MA predicts harm | 0.819 [0.761, 0.890] | **PASS** |
+| Chewie | 2b R − U | −0.019 [−0.103, +0.113] | FAIL |
+| Chewie | 2b R_MA − U | +0.035 [−0.040, +0.168] | FAIL |
+| Chewie | RQ3 Δ = E_O(selective) − E_O(shrinkage) | +0.065 [−0.085, +0.201]; E_C ratio 0.910 | FAIL |
+| Mihili | 2a R | 0.578 [0.501, 0.681] | FAIL |
+| Mihili | 2a R_MA | 0.621 [0.534, 0.728] | FAIL |
+| Mihili | 2b R − U | −0.071 [−0.173, +0.043] | FAIL |
+| Mihili | 2b R_MA − U | −0.027 [−0.109, +0.071] | FAIL |
+| Mihili | RQ3 Δ | −0.011 [−0.098, +0.073]; E_C ratio 0.870 | FAIL |
+
+**2 of 10 pass.** Harm itself is clear (2- and 4-direction fits):
+
+| Adapter | Chewie mean harm | Chewie share harmful | Mihili mean harm | Mihili share harmful |
+|---|---|---|---|---|
+| offset | −0.043 | 37.8% | −0.200 | 20.1% |
+| means | **+0.374** | **82.0%** | **+0.260** | **72.5%** |
+| mmd | +0.125 | 61.7% | −0.025 | 47.4% |
+| fa | +0.005 | 49.5% | −0.116 | 35.5% |
+
+What it means:
+
+- **The harm score works as a warning on Chewie's later days** (as it did on development) but **not on Mihili**.
+- **U is as good as the derived scores.** U has AUROC 0.785 (Chewie) and 0.649 (Mihili), so the support weighting
+  does not add anything measurable (2b).
+- **RQ3 fails, as in the pilot.** The γ → ∞ limits equal no adaptation exactly, and the selective trade-off curve
+  is never below the exact shrinkage curve. The "sensitivity-only" control did better than the full selective
+  penalty in both monkeys.
+
+![Chewie final scores](../figures/final_chewie_score_real.png)
+![Mihili final scores](../figures/final_mihili_score_real.png)
+![Chewie final restriction](../figures/final_chewie_restrict.png)
+
+### Step 4 — EXPLORATORY E1–E3 (after the final results)
+
+All of this is **exploratory**: it was done after seeing the results and is not a test.
+
+- **E1, why Mihili differs.** Within single Mihili sessions R_MA still ranks harm fairly well (per-session median
+  0.75, like Chewie). The pooled AUROC is low mainly because **Mihili's sessions differ a lot in how harmful they
+  are**: the share of harmful fits per session is 0.36–1.00, and no-adaptation R² is 0.01–0.56. Mihili also has
+  fewer channels (38), a lower source CV R² (0.647 vs 0.715) and more variance in its top 16 PCs (0.724 vs 0.595).
+- **E2, U as a warning.** U is as good as R_MA on Chewie and better on Mihili (per-session median 0.81 vs 0.75),
+  and simpler. It fails badly in one session (Chewie 10-11, 0.38).
+- **E3, calibration layout.** spread4 was safer than adjacent4 for every adapter in both monkeys. For example,
+  means harm frequency is 0.36 vs 0.80 (Chewie) and 0.48 vs 0.68 (Mihili). With 2 directions, opposite2 is safe
+  for the offset adapter (harmful in 4% of fits); adjacent2 is the riskiest layout. More trials per direction (r)
+  helps only slowly.
+
+![EXPLORATORY E3](../figures/exploratory_e3_layout.png)
+
+**Corrected wording (important).** E3 first said "the geometry prediction holds for harm". That is too strong.
+The 19 Dec geometry prediction was about the **variance of a drift estimate** under model M2: in its own words,
+"NOT decoder harm". There was **no** pre-declared test of omitted-direction harm by layout. So E3 is an
+exploratory observation that *agrees with* the geometry ordering. It does not confirm a prediction.
+
+### Step 5 — EXPLORATORY audit, E4 and E5
+
+- **Read-only audit.** The spread4 vs adjacent4 comparison is balanced by direction at the set level. However,
+  harm per fit is **trial-weighted**, and the two families omit different directions. So a **direction-balanced**
+  version was needed, and that needs per-direction errors, which had not been saved.
+- **E4, severity.** With adjacent or opposite layouts, the means adapter's median harm is 0.18–0.54 V_S, and the
+  90th percentile reaches 0.55–1.10 V_S. spread4's median is −0.07 to 0.00. spread4 has lower mean harm than
+  adjacent4 in **5/5, 6/6 and 10/10 sessions** for means, offset and fa, and the direction-balanced version keeps
+  the same ordering.
+- **E5, a mechanism for the offset adapter** (rule written before computing). Layout sets the offset bias almost
+  exactly as predicted: Spearman 0.961 / 0.977 / 0.897, all CIs above 0. But within a session the bias does
+  **not** explain single-fit harm well enough (ρ ≥ 0.5 in only 3/5, 3/6 and 4/10 sessions). **E5 verdict by its
+  rule: NO.** The means adapter has no offset term, so its layout effect has no tested mechanism.
+
+![EXPLORATORY E4](../figures/exploratory_e4_severity.png)
+![EXPLORATORY E5](../figures/exploratory_e5_mechanism.png)
+
+### Step 6 — Study 2, phase 1: Jango audit and session roles
+
+The session-role rule was written **before** any Jango file was opened (commit 0bee8e0). A session passes 5 checks;
+the key one is ≥ 12 successful trials per direction in each chronological half. Then:
+
+- source = the earliest passing session;
+- development = the next 4;
+- final = the rest.
+
+- **17 of 20 sessions pass:** source 08-01; development 08-05 to 08-08; **12 final** (08-09, 08-20, 08-24 to
+  08-28, 09-05, 09-06, 09-08, 10-29, 11-02). 07-30, 07-31 and 08-31 are excluded.
+- **Differences from Study 1:**
+  - `tgtDir` is in degrees, and there is no `tgtID`.
+  - There is no movement-onset field.
+  - The cursor is a linear read-out of force.
+  - 85 electrodes are common to all passing sessions.
+- **One problem fixed before the roles were written:** my code excluded 08-20 because of a single off-grid trial.
+  The rule only asks that labels be readable, so the trial is now dropped and counted instead, and 08-20 passes.
+
+![Jango audit](../figures/jango_audit_counts.png)
+
+### Step 7 — Study 2, phase 2: pipeline and development pilot
+
+- **Decisions (Wasif):**
+  - Target = force minus the centre-hold baseline (mean force in [go − 200 ms, go)).
+  - Onset = Study 1's rule on cursor speed.
+  - Study 1's frozen decoder settings, with constants recomputed on Jango's source day.
+  - The same grid and 23 layouts; new subsets drawn once (4,416; SHA-256 dfaa6dd0…).
+- **Source decoder:** 85 → **67 channels** kept, k = 40, **source CV R² 0.808** (Chewie 0.715).
+- **Pilot (4 development sessions):** the means adapter harms in **81.2%** of fits (mean +0.246 V_S, CI
+  [+0.105, +0.387]), so harm is measurable, as in Gate B. spread4 has lower harm than adjacent4 in **4/4 sessions
+  for every adapter**.
+- **Dry run of the D_s code** on development data: H1 −0.341 [−0.357, −0.320]. This was a code check, not a test.
+
+![Jango pilot](../figures/jango_pilot_harm.png)
+
+### Step 8 — FROZEN_v2 and the 16 tests
+
+`FROZEN_v2.md` was frozen on 2026-12-21 (tag `study2-frozen`) before any final Jango data was read.
+
+| Test | What it asks | Pass rule |
+|---|---|---|
+| **H1 (primary)** | means: is spread4 less harmful than adjacent4? (D_s) | D_s < 0 in ≥ 10/12 sessions **and** bootstrap CI entirely < 0 |
+| H2-offset, H2-fa | the same for offset and fa | the same |
+| H3 | offset: opposite2 vs adjacent2 | the same |
+| H4a | R_MA (means) predicts harm | pooled AUROC ≥ 0.7, CI lower end > 0.5 |
+| H4b | U predicts harm within sessions | median per-session AUROC ≥ 0.7 (≥ 6 sessions needed) |
+| H5.1–H5.9 | Plan A replication: the same verdict as Study 1 development | ≥ 10/12 |
+
+**RQ3 is descriptive only** in Study 2. **Sensitivity analyses:** without 10-29 and 11-02 (these come from an
+`IsoCO` file, maybe a changed setup), and without sessions flagged as stale.
+
+### Step 9 — Study 2 final run: all 16 tests
+
+The checks came first: all 12 final sessions pass the exclusion checks, and **none is flagged** as stale.
+
+| Test | Estimate [95% CI] | Verdict |
+|---|---|---|
+| **H1 (primary)** means, spread4 − adjacent4 | **−0.367 [−0.403, −0.332]**, D_s < 0 in 12/12 | **PASS** |
+| H2-offset | −0.147 [−0.178, −0.118], 12/12 | PASS |
+| H2-fa | −0.113 [−0.140, −0.092], 12/12 | PASS |
+| H3 offset, opposite2 − adjacent2 | −0.150 [−0.182, −0.122], 12/12 | PASS |
+| H4a R_MA (means), pooled AUROC | 0.754 [0.706, 0.843] | PASS |
+| H4b U, median per-session AUROC | 0.882 (12 sessions; range 0.686–0.957) | PASS |
+| H5.1–3 drift exceeds noise | YES 12/12 each | PASS ×3 |
+| H5.4–6 behaviour explains drift | NO 0/12 each | PASS ×3 |
+| H5.7 M2 beats M1 and M0 | YES 12/12 | PASS |
+| H5.8 M3 adds little | YES | PASS |
+| H5.9 gain vs rotation | mostly gain | PASS |
+
+- **Sensitivity, without 10-29 and 11-02** (need 8 of 10): all 16 still pass. H1 −0.358 [−0.399, −0.320], 10/10;
+  H4a 0.723; H4b 0.899.
+- **Descriptive:**
+  - Pooled harm: means **+0.170 (68.5% harmful)**; offset −0.150 (32.8%); mmd −0.142 (29.0%); fa −0.208 (25.6%).
+  - RQ3 (not a test): the criterion as computed is met. Δ = −0.085 [−0.160, −0.017], E_C ratio 0.782.
+  - Pure-gain check: not consistent (slope 1.852).
+  - **Three days (08-25, 08-26, 08-27) have no-adaptation R² below 0.** There every adapter, means included,
+    improves the omitted directions on average.
+
+![Jango final D_s](../figures/final_jango_ds.png)
+![Jango final drift size](../figures/final_jango_drift_size.png)
+![Jango restriction (descriptive)](../figures/final_jango_restrict.png)
+
+## 4. The problems found — summary table
+
+| Problem | How found | Reported elsewhere? | What I did |
+|---|---|---|---|
+| Harm score fails on Mihili (2a) | Frozen test | — | FAIL reported; E1 (exploratory) traces it to large differences between sessions |
+| Support weighting does not beat U (2b) | Frozen test | — | FAIL reported in both monkeys; U studied in E2 |
+| Selective penalty fails RQ3 again | Frozen test | Strong shrinkage is hard to beat (L2-SP) | FAIL reported; in Study 2, RQ3 is descriptive only |
+| Mihili PD rotation has the opposite sign | Plan A | — | Reported as is; open question |
+| E3 overstated the geometry prediction | Read-only audit | — | Wording corrected: the prediction was about drift-estimate variance, "NOT decoder harm" |
+| Pooled harm is trial-weighted and the families omit different directions | Read-only audit | — | E4 direction-balanced version; Study 2 tests use direction-balanced D_s |
+| Jango audit excluded 08-20 for one off-grid trial | First audit run | — | Code fixed to match the written rule before roles were set |
+| Study 1 FA used B = 23 for Mihili, not the frozen 32 | While writing FROZEN_v2 | FROZEN.md §14 | Logged; re-run on `fix/mihili-fa-b32`; no confirmatory verdict affected |
+| Jango rate re-check differs by ≤ 0.16 Hz | §13 check | — | Traced to spikes before the binned frame starts; not a loader error |
+
+## 5. The resulting pipeline
+
+1. `sessions.py` holds all roles (Chewie, Mihili, Jango) and the final-session locks (FROZEN.md, FROZEN_v2.md)
+2. Final-session checks: `scripts/run_final_checks.py` (Study 1), `scripts/run_jango_final_checks.py` (Study 2)
+3. Plan A scripts with `--monkey` and `--role`; data loaded only through `model.load`
+4. Plan B: `run_score_real.session_job` (all adapters and scores); `run_restrict.py`
+5. Study 2 layout test: `layout_test.py` (`d_s`, `boot_ci`, `verdict`) and `scripts/run_jango_ds.py`
+6. Tables: `scripts/run_confirmatory_table.py` (10 tests) and `scripts/run_jango_table.py` (16 tests + sensitivity)
+
+## 6. What changed compared with my submitted methodology (v5)
+
+- **A second study (Jango)** was added after Study 1's final results. It has its own frozen rules (FROZEN_v2),
+  written before any final Jango data was read.
+- **Layout is the primary test in Study 2** (H1). In Study 1, layout was only descriptive under RQ1.
+- **U** (the plain prediction change) became a test in Study 2 (H4b), because in Study 1 it was as good as R_MA.
+- **RQ3 is descriptive only in Study 2.**
+- **Unchanged:** the Study 1 verdicts (2 of 10) stand as frozen. Cycle-GAN and RQ4 remain future work.
+
+## 7. Still open
+
+- Why the harm score transfers to Chewie and Jango but not to Mihili (E1 points to session-to-session differences).
+- How to read Mihili's opposite-sign PD rotation.
+- The means adapter's layout effect has no tested mechanism (E5 covers offset only).
+- No same-day matched update control exists.
+- Jango's three negative-R² days (08-25 to 08-27).
+- Whether a per-session AUROC should be the main measure in future work.
+
+## 8. Likely viva questions and my answers
+
+- **"Only 2 of 10 tests passed. Is the project a failure?"** — No. The tests were set in advance, and I reported
+  them as they came out. They show where the idea works (harm prediction on Chewie), where it does not (Mihili,
+  the weighting, the penalty), and they led to a sharper question that I then tested properly in Study 2.
+- **"Isn't Study 2 just fishing after Study 1 failed?"** — Study 2 was designed after Study 1, yes. But its tests,
+  session roles and rules were frozen **before** any final Jango data was read, it uses a different monkey and
+  task, and every test was reported whatever the outcome. The Study 1 exploratory results are labelled as such.
+- **"Did the geometry analysis predict the layout result?"** — Not as a test. It predicted the **variance of a
+  drift estimate**, explicitly "NOT decoder harm". The harm ordering agrees with it, which is supporting evidence
+  only. The real test of layout and harm is H1 in Study 2.
+- **"Why is spread4 safer?"** — For the offset adapter, spread4 cancels both the 1st and 2nd harmonics of the drift
+  (E5), so its offset estimate is less biased. For means there is no tested mechanism; I say so.
+- **"Why does H4 pass on Jango when 2a failed on Mihili?"** — I do not know yet. The monkey, the task and the target
+  all differ. On Mihili, the pooled AUROC was pulled down by large differences in harm level between sessions,
+  while ranking within single sessions was fair (E1, exploratory). I report both and do not claim that the score
+  works everywhere; this is an open question for the Discussion.
+- **"What about 10-29 and 11-02?"** — They may come from a changed setup. The pre-registered sensitivity analysis
+  without them gives the same 16 verdicts.
+
+## 9. Draft thesis paragraph (edit into your own words)
+
+> On the final sessions, the drift findings from the development data largely replicated in both monkeys: drift
+> exceeded within-day noise, was not explained by behaviour and was dominated by a shared gain change. The
+> mean-matching adapter worsened omitted-direction decoding in 82% (Chewie) and 73% (Mihili) of two- and
+> four-direction calibrations. Of the ten pre-registered tests, two passed: the derived harm score and its
+> method-agnostic version predicted harmful calibrations on Chewie (AUROC 0.77 and 0.82) but not on Mihili (0.58 and
+> 0.62); neither beat an unweighted prediction-change measure, and the selective restriction did not beat tuned
+> uniform shrinkage in either monkey. Exploratory analyses suggested that spreading calibration directions reduces
+> harm. A second pre-registered study in a different monkey and task (isometric wrist force, 12 final sessions)
+> confirmed this: with four calibrated directions, spreading them reduced direction-balanced omitted-direction
+> harm in all 12 sessions (difference −0.37 V_S, 95% CI −0.40 to −0.33). In the same study the harm score (AUROC
+> 0.75) and the unweighted measure (median per-session AUROC 0.88) both predicted harm, and all drift findings
+> replicated. All 16 verdicts were unchanged without the two sessions recorded with a different setup.
+
+## 10. Where the proof is
+
+- Plain explanation: this file
+- Detailed log with numbers: `docs/research_log.md` (2026-12-20 "Final-session checks" to 2026-12-21 "Study 2
+  final run")
+- Frozen rules: `FROZEN.md` (tag `gate-B`), `FROZEN_v2.md` (tag `study2-frozen`)
+- Exploratory report: `docs/reports/2026-12-20_batch_report.md`
+- Figures: `docs/figures/final_{chewie,mihili}_*.png`, `exploratory_e1`–`e5_*.png`, `jango_audit_counts.png`,
+  `jango_pilot_harm.png`, `development_jango_*.png`, `final_jango_*.png`
+- Code: `src/irp/sessions.py`, `jango.py`, `layout_test.py`; scripts `run_final_checks.py`,
+  `run_confirmatory_table.py`, `run_exploratory*.py`, `run_jango_audit.py`, `run_jango_pilot.py`,
+  `run_jango_ds.py`, `run_jango_final_checks.py`, `run_jango_final_b.py`, `run_jango_table.py`
+- Commits (merged into `main`): frozen d737ddf; final checks c8dd7e2; Plan A 31bd028; Plan B 00d60d2; exploratory
+  46b934e and 765cfe3; Jango audit ae2160e; Jango setup and FROZEN_v2 a181cc6; Jango final 419cf16
