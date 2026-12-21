@@ -1829,3 +1829,32 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 
 ![EXPLORATORY E4](figures/exploratory_e4_severity.png)
 ![EXPLORATORY E5](figures/exploratory_e5_mechanism.png)
+
+## 2026-12-21 — Study 2, phase 1: Jango session-role rule (written before any Jango file is loaded)
+**Step:** Study 2, phase 1 (Jango ISO 2015 data audit)
+**What I did:** Wrote down the data checks and the session-role rule for Jango **before** opening any Jango file. Data: `Neural_Movement_Decoding/dataset/Jango_ISO_2015` (20 sessions, xds `.mat`, isometric wrist task). No decoder, drift, harm, score or anything outcome-like is computed on Jango in this phase.
+**Why:** Same discipline as Study 1: roles are fixed by a rule set in advance, never by looking at results.
+
+**Data checks per session (same spirit as FROZEN.md §13):**
+1. The file loads.
+2. Trials and target labels are readable.
+3. All 8 outer target directions are present (target angle rounded to the nearest 45°; the centre target is not a direction).
+4. Channels are present (at least one neural channel).
+5. Successful trials = trials with the reward result code. Each session's successful trials are split chronologically into halves (first ⌊n/2⌋ = calibration half, rest = test half, as in Study 1). **Every one of the 8 directions has at least 12 successful trials in each half** (enough for the largest budget of 6 per direction plus test trials).
+
+A session passes only if all five checks pass. A failing session is listed with the check it failed and is not used.
+
+**Roles, among the passing sessions, by recording date only:**
+- **source** = the earliest passing session;
+- **development** = the next 4 passing sessions in date order;
+- **final** = all remaining passing sessions.
+- If two files share a date, they are ordered by file name and treated as separate sessions (reported if it happens).
+- If fewer than 6 sessions pass (source + 4 development + at least 1 final), no roles are assigned and this is reported to Wasif.
+
+**Lock:** Jango final sessions stay locked (a guard like `model.load` / `sessions.check_not_final`) until a `FROZEN_v2.md` is frozen (status line `> **STATUS: FROZEN`). Metadata reads for this audit (trial table, labels, channel names, firing-rate summary) are the only use of final sessions before then, as allowed by CLAUDE.md's rule for Study 1.
+
+**What I found:** — (rule only)
+**Decision:** The rule above, fixed before loading.
+**Evidence:** this commit.
+**Thesis section affected:** Methods (Study 2 data and session split).
+**Open questions:** none yet.
