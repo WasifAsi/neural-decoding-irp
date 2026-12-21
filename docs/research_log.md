@@ -2182,6 +2182,21 @@ Then stop: FROZEN_v2 is not drafted in this step.
 
 ![Jango final D_s](figures/final_jango_ds.png)
 
+## 2026-12-21 — Docs: explainer 05 (experiments: Study 1 final, exploratory, Study 2)
+**Step:** docs only (`docs/explained-05`). `feat/jango-final` merged into `main` (419cf16). No new computing; no rule or frozen file changed.
+**What I did:** wrote `docs/explained/05_experiments.md` in the same 10-part style as 01–04. It covers:
+- Study 1 final results: checks, Plan A, and the 10 confirmatory tests.
+- The exploratory analyses E1–E5 and the read-only audit, all labelled exploratory. It includes the corrected geometry wording: the 19 Dec prediction was about drift-estimate variance, "NOT decoder harm".
+- Study 2 (Jango): audit, setup, pilot, FROZEN_v2, all 16 tests, sensitivity and limits.
+
+19 existing figures are embedded.
+**Why:** CLAUDE.md requires an explainer at the end of each phase; B6 (experiments) and Study 2 are finished.
+**What I found:** all numbers were copied from the research-log entries; there are no new numbers. Mihili **FA** numbers are the B = 23 values as first logged; the explainer points to `fix/mihili-fa-b32` for the B = 32 re-run.
+**Decision:** none.
+**Evidence:** this entry's commit; `docs/explained/05_experiments.md`.
+**Thesis section affected:** Results and Discussion (source text).
+**Open questions:** when `fix/mihili-fa-b32` is merged, update the Mihili FA numbers in 05 if they change.
+
 ## 2026-12-21 — FROZEN.md §14 fix: Mihili FA re-run with the frozen B = 32 (descriptive only)
 **Step:** `fix/mihili-fa-b32`. The implementation error was logged on 2026-12-21 ("Study 2: answers on the FROZEN_v2 open points"). `feat/jango-final` merged into `main` (419cf16) before this branch.
 **What I did:**
