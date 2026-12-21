@@ -2197,6 +2197,19 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Thesis section affected:** Results and Discussion (source text).
 **Open questions:** when `fix/mihili-fa-b32` is merged, update the Mihili FA numbers in 05 if they change.
 
+## 2026-12-21 — Docs: status checklist and README (Study 1 final, exploratory, Study 2)
+**Step:** docs only (`docs/status-2026-12-21`). No rule, build order or frozen file changed.
+**What I did:**
+- **`CLAUDE.md`, "Current status":** ticked the final-session checks, Study 1 Plan A and Plan B (10 tests, 2 PASS), the exploratory analyses E1–E5 and Study 2 (16/16 PASS), each with its merge commit. Listed the two open docs/fix branches (`fix/mihili-fa-b32`, `docs/explained-05`). Set "Now:" to thesis writing. In the plain-language section, the "Written:" list now names 05 (on its branch).
+- **`README.md`:** status table (B5, B6 Study 1, Study 2, thesis writing), a short summary of each study, the Jango data, the final-run and Study 2 commands, links to explainers 04 and 05 and to FROZEN_v2.md, and the list of built modules.
+
+**Why:** the user asked for it; the checklist and README were out of date (README still said B5 / B6 "Not started").
+**What I found:** all numbers were copied from the research log.
+**Decision:** none.
+**Evidence:** this entry's commit; `CLAUDE.md`, `README.md`.
+**Thesis section affected:** none.
+**Open questions:** —
+
 ## 2026-12-21 — FROZEN.md §14 fix: Mihili FA re-run with the frozen B = 32 (descriptive only)
 **Step:** `fix/mihili-fa-b32`. The implementation error was logged on 2026-12-21 ("Study 2: answers on the FROZEN_v2 open points"). `feat/jango-final` merged into `main` (419cf16) before this branch.
 **What I did:**
