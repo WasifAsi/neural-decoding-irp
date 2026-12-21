@@ -56,7 +56,7 @@ def eo_job(job):
     none = dec.predict(X, n_hist)[test]
     subsets = calib.load_subsets(paths["results_root"] / "calib_subsets")
     subsets = subsets[(subsets.session == name) & (subsets.n_dirs < 8)]
-    opts = dict(offset={}, means={}, fa=dict(source_fa=sfa))
+    opts = dict(offset={}, means={}, fa=sr.fa_options(sfa, monkey))
     rows = []
     for row in subsets.itertuples():
         om, cal = list(row.omitted), list(row.calibrated)

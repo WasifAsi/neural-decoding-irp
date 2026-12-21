@@ -2181,3 +2181,50 @@ Then stop: FROZEN_v2 is not drafted in this step.
 - The three negative-R² days (08-25 to 08-27).
 
 ![Jango final D_s](figures/final_jango_ds.png)
+
+## 2026-12-21 — FROZEN.md §14 fix: Mihili FA re-run with the frozen B = 32 (descriptive only)
+**Step:** `fix/mihili-fa-b32`. The implementation error was logged on 2026-12-21 ("Study 2: answers on the FROZEN_v2 open points"). `feat/jango-final` merged into `main` (419cf16) before this branch.
+**What I did:**
+- **Fix:** `run_score_real.fa_options(sfa, monkey)` passes `n_stable = FA_B_STUDY1 = 32` (FROZEN.md §10) for Study 1 monkeys and leaves Jango at round(0.6 × 67) = 40 (FROZEN_v2 §5). `run_score_real`, `run_exploratory_compute` and `run_exploratory2_compute` use it. Chewie already had 32 (= round(0.6 × 53)), so only Mihili changes. No rule, setting, session list or library default changed.
+- **Old outputs kept (§14):** `results/final/Mihili/score_real_v1_invalid/`, `results/exploratory_v1_invalid/`, `results/exploratory2_v1_invalid/` (B = 23).
+- **Re-runs:** only Mihili's batches were removed and recomputed; Chewie batches were reused. Then `run_score_real.py --monkey Mihili --role final`, both exploratory compute scripts and `run_exploratory.py` / `run_exploratory2.py` were re-run (4 workers, memory-safe; log `results/mihili_fa_b32.log`).
+- **Comparison:** `scripts/compare_mihili_fa_b32.py` → `results/final/Mihili/fa_b32_compare.txt`.
+
+**What I found:**
+- **No confirmatory verdict is affected:**
+  - All 27 non-FA columns of Mihili's 2,760 Plan B fits are identical (max |difference| 0), and so are `claim2b.csv` and `per_session_auroc.csv`.
+  - In `test.csv` only the descriptive row "R_MA (fa, unvalidated)" changed. All primary rows are identical.
+  - `run_confirmatory_table.py` rebuilt from the new outputs gives a **byte-identical** 10-test table (2 PASS, 8 FAIL).
+  - Restriction (means only) was not re-run.
+  - In the exploratory outputs, all Chewie rows and all Mihili non-FA columns are identical.
+- **How Mihili FA changed** (2- and 4-direction fits; harm in V_S):
+
+| | B = 23 (invalid) | B = 32 (frozen) |
+|---|---|---|
+| mean harm | −0.116 | −0.142 |
+| share harmful | 35.5% | 31.9% |
+| test-half R², 2 / 4 / 8 directions | 0.403 / 0.492 / 0.555 | 0.429 / 0.507 / 0.560 |
+| R_MA (fa) AUROC, unvalidated | 0.533 [0.403, 0.687] | 0.486 [0.347, 0.644] |
+| harm / share harmful: adjacent2 | −0.034 / 0.47 | −0.070 / 0.43 |
+| adjacent4 | −0.143 / 0.36 | −0.167 / 0.33 |
+| opposite2 | −0.164 / 0.26 | −0.184 / 0.21 |
+| spread4 | −0.241 / 0.07 | −0.247 / 0.05 |
+| spread4 < adjacent4 (sessions) | 10/10 | 10/10 |
+
+- **Per session:** mean harm falls (FA becomes slightly safer) in all 10 sessions, by 0.006 (02-25) to 0.059 (02-17). The 4 sessions with positive mean harm stay positive (02-28 +0.076, 03-03 +0.031, 03-06 +0.084, 03-07 +0.111).
+- **Exploratory E3 (Mihili FA E_O):**
+
+| Layout | E_O, B = 23 | E_O, B = 32 |
+|---|---|---|
+| adjacent2 | 1.152 | 1.125 |
+| adjacent4 | 1.061 | 1.041 |
+| opposite2 | 1.043 | 1.026 |
+| spread4 | 0.973 | 0.968 |
+
+  The E3 table's Mihili FA cells change accordingly (e.g. adjacent2 0.47 / −0.03 / 1.15 → 0.43 / −0.07 / 1.125). In E4 and E5, only the Mihili FA lines change (13 and 14 summary lines). **No exploratory reading changes:** spread4 is still the safest layout for FA, and FA still harms less than means.
+- **Figures updated** (Mihili FA panels): `final_mihili_score_real.png`, `exploratory_e3_layout.png`, `exploratory_e4_severity.png`. The B = 23 versions remain in git history (`main`).
+
+**Decision:** none. The B = 32 numbers replace the B = 23 numbers for Mihili FA wherever FA is reported (all descriptive); both are kept.
+**Evidence:** this entry's commit; `scripts/run_score_real.py` (`fa_options`), `scripts/compare_mihili_fa_b32.py`; `results/final/Mihili/fa_b32_compare.txt`, `results/*_v1_invalid/`, `results/mihili_fa_b32.log`.
+**Thesis section affected:** Study 1 Results (FA, Mihili; descriptive); Methods (bug-fix record under FROZEN.md §14).
+**Open questions:** update the Mihili FA numbers in `docs/explained/05_experiments.md` (`docs/explained-05`) after both branches are merged.

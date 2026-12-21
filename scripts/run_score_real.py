@@ -62,6 +62,15 @@ def mse(V, Vhat) -> float:
     return float(((V - Vhat) ** 2).sum(-1).mean())
 
 
+FA_B_STUDY1 = 32      # FROZEN.md §10: stable set B = 32 for Study 1 (Chewie and Mihili); fix of 2026-12-21 (§14)
+
+
+def fa_options(sfa, monkey):
+    """FA adapter options: Study 1 uses the frozen B = 32 (FROZEN.md §10); Study 2 (Jango) keeps
+    B = round(0.6 × kept) = 40 (FROZEN_v2 §5). Before the 2026-12-21 fix, Mihili used round(0.6 × 38) = 23."""
+    return dict(source_fa=sfa, n_stable=FA_B_STUDY1 if monkey in sessions.STUDY1 else None)
+
+
 def setup(paths, monkey=MONKEY):
     """Frozen decoder, source dict, source FA, V_S and τ (the monkey's source day only)."""
     chosen = json.loads((paths["results_root"] / "model" / "chosen.json").read_text(encoding="utf-8"))
@@ -109,7 +118,7 @@ def session_job(job):
                    mse_rep_none=mse(V[t_rep], none[t_rep]) / V_S, r2_none=model.r2(V[test], none[test]))
         if omit:
             out["mse_om_none"] = mse(V[t_om], none[t_om]) / V_S
-        opts = dict(offset={}, means={}, mmd=dict(lambda0=LAMBDA0_MMD), fa=dict(source_fa=sfa))
+        opts = dict(offset={}, means={}, mmd=dict(lambda0=LAMBDA0_MMD), fa=fa_options(sfa, monkey))
         for k in ADAPTERS:
             a = ad.make(k, dec, **opts[k]).fit_trials(X, s.direction, n_hist, src, row.trial_pos)
             p = a.predict(X, n_hist)
