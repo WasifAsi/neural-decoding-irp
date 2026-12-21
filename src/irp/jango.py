@@ -10,17 +10,27 @@ Rows are looked up by header name, never by position.
 
 Direction index 0..7 = 0°, 45°, ... counter-clockwise, as in irp.data.
 
-Nothing here bins spikes or decodes. read_behaviour reads the trial table, cursor, force, channel names and
-the spike count per channel (length of each `spikes` cell); it does not read spike_counts. Final-session
-locking is sessions.check_not_final (Jango: until FROZEN_v2.md is frozen), called by any later loader that
-reads neural data for decoding.
+Phase 1 (audit): read_behaviour reads the trial table, cursor, force, channel names and the spike count per
+channel (length of each `spikes` cell); it does not read spike_counts.
+
+Phase 2 (decisions of 2026-12-21, research log): select_trials (behaviour only) and load_session:
+
+    successful ('R'), target on the 8-direction grid, go cue present
+      ─► endpoint-vs-label check (hold-period cursor endpoint, > 33.75° off: drop)
+      ─► onset = Study 1 rule on CURSOR SPEED (irp.data.find_onsets / valid_onsets)
+      ─► window onset − 300 → + 700 ms (+ 3 history bins) inside the trial (else dropped and counted)
+      ─► bin spikes of the 85 common electrodes; target V = 2-D FORCE minus the trial's centre-hold baseline
+         (mean force in [go − 200 ms, go): the centre hold is ≥ 0.2 s in this task, README)
+
+Final sessions are refused by irp.model.load (sessions.check_not_final: Jango until FROZEN_v2.md is frozen).
 """
+from functools import lru_cache
 from pathlib import Path
 
 import h5py
 import numpy as np
 
-from irp import data
+from irp import data, sessions
 from irp.trajectories import chronological_halves
 
 N_DIRS = data.N_DIRS
@@ -156,3 +166,101 @@ def assign_roles(names, passed) -> dict:
     if len(ok) < N_DEV + 2:
         return None
     return dict(source=ok[0], development=ok[1:1 + N_DEV], final=ok[1 + N_DEV:])
+
+
+# ---------------------------------------------------------------- phase 2: trials, windows, binned sessions
+BASELINE_MS = 200            # centre-hold baseline = mean force in [go − 200 ms, go)
+
+
+@lru_cache(maxsize=4)
+def common_channels(root) -> list:
+    """Electrodes present in every Jango session with a role (source, development, final), by name."""
+    names = [sessions.source("Jango")] + sessions.development("Jango") + sessions.final("Jango")
+    return tuple(data.common_channels([next(Path(root).rglob(f"{n}.mat")) for n in names]))
+
+
+def baseline(t, sig, go, ms=BASELINE_MS) -> np.ndarray:
+    """(n, 2) mean of sig (2, T) in [go − ms, go) per trial; NaN where go is missing."""
+    out = np.full((len(go), 2), np.nan)
+    for i, g in enumerate(go):
+        if np.isfinite(g):
+            a, b = np.searchsorted(t, [g - ms / 1000, g])
+            if b > a:
+                out[i] = sig[:, a:b].mean(1)
+    return out
+
+
+def select_trials(path, bin_ms=data.BIN_MS, pre_ms=data.PRE_MS, post_ms=data.POST_MS,
+                  hist_bins=data.HIST_BINS) -> dict:
+    """Behaviour-only trial selection for a Jango session (never reads spike_counts). Same return layout as
+    irp.data.select_trials (direction, trial_id, onset of kept trials in time order; b, s0, step, length,
+    n_hist, n_win; info with drop counts)."""
+    path = Path(path)
+    name, monkey, date = data.parse_name(path)
+    b = read_behaviour(path)
+    t, dt = b["t"], b["dt"]
+    step = int(round(bin_ms / 1000 / dt))
+    info = dict(n_trials=len(b["result"]))
+
+    succ = successful(b)
+    info["dropped_not_rewarded"] = int((~succ).sum())
+    direction, on_grid = direction_from_deg(b["tgt_dir_deg"])
+    info["dropped_off_grid"] = int((succ & ~on_grid).sum())
+    base = succ & on_grid
+    has_go = np.isfinite(b["go"])
+    info["dropped_no_go"] = int((base & ~has_go).sum())
+    base &= has_go
+    keep = base.copy()
+
+    idx = np.where(base)[0]                                     # endpoint vs label (decision 3 method)
+    disp = endpoints(t, b["pos"], b["go"][idx], b["end"][idx])
+    ok = np.all(np.isfinite(disp), axis=1)
+    _A, r2 = data.fit_frame_map(direction[idx][ok], disp[ok])
+    info["label_r2"] = round(r2, 4)
+    bad = np.zeros(len(succ), bool)
+    bad[idx[ok]] = data.flag_mislabelled(direction[idx][ok], disp[ok])
+    info["dropped_label_mismatch"] = int((keep & bad).sum())
+    keep &= ~bad
+
+    onset, peak = data.find_onsets(t, b["vel"], b["go"])         # Study 1 onset rule on cursor speed
+    valid = data.valid_onsets(onset, peak, b["go"], base)
+    info["dropped_no_onset"] = int((keep & ~valid).sum())
+    keep &= valid
+
+    n_hist, n_win = hist_bins, (pre_ms + post_ms) // bin_ms
+    s0, length, inside, spans_gap, n_gaps = data.window_bounds(t, dt, onset, b["start"], b["end"], step, n_hist,
+                                                               pre_ms, bin_ms, n_win)
+    info["dropped_window_outside_trial"] = int((keep & ~inside).sum())
+    keep &= inside
+    info["n_time_discontinuities"] = n_gaps
+    info["dropped_time_gap"] = int((keep & spans_gap).sum())
+    keep &= ~spans_gap
+
+    ids = np.where(keep)[0]
+    return dict(name=name, monkey=monkey, date=date, direction=direction[ids], trial_id=ids, onset=onset[ids],
+                b=b, s0=s0, step=step, length=length, n_hist=n_hist, n_win=n_win, info=info)
+
+
+def load_session(path, channels, bin_ms=data.BIN_MS, pre_ms=data.PRE_MS, post_ms=data.POST_MS,
+                 hist_bins=data.HIST_BINS) -> data.Session:
+    """Onset-aligned binned Jango trials as an irp.data.Session; V = force minus centre-hold baseline (n, W, 2).
+    Call through irp.model.load (it applies the final-session guard first)."""
+    path = Path(path)
+    sel = select_trials(path, bin_ms, pre_ms, post_ms, hist_bins)
+    b, ids = sel["b"], sel["trial_id"]
+    missing = [c for c in channels if c not in b["unit_names"]]
+    if missing:
+        raise KeyError(f"{sel['name']}: channels not in file: {missing}")
+    col = np.array([b["unit_names"].index(c) for c in channels])
+    X, F = data.cut_and_bin(path, sel["s0"][ids], sel["step"], sel["length"], sel["n_hist"], sel["n_win"], col,
+                            b["force"])
+    base = baseline(b["t"], b["force"], b["go"][ids])
+    V = (F - base[:, None, :]).astype(np.float32)
+    bin_start_ms, is_movement = data.bin_layout(sel["n_hist"], bin_ms, pre_ms, post_ms)
+    info = dict(sel["info"], n_kept=len(ids), bin_ms=bin_ms, pre_ms=pre_ms, post_ms=post_ms,
+                n_channels=len(channels), target="force − centre-hold baseline",
+                trials_per_direction=np.bincount(sel["direction"], minlength=N_DIRS).tolist())
+    return data.Session(name=sel["name"], monkey=sel["monkey"], date=sel["date"], X=X, V=V,
+                        direction=sel["direction"], trial_id=ids, go_time=b["go"][ids], onset_time=sel["onset"],
+                        is_movement=is_movement, bin_start_ms=bin_start_ms, n_hist=sel["n_hist"],
+                        channels=list(channels), info=info)

@@ -1942,3 +1942,174 @@ A session passes only if all five checks pass. A failing session is listed with 
 8. **Gaps in dates:** the final block spans 08-09 → 11-02 (up to 93 days after the source). Stratify by days since source?
 
 ![Jango audit counts](figures/jango_audit_counts.png)
+
+## 2026-12-21 — Study 2, phase 2: Jango pipeline decisions (Wasif, written before building)
+**Step:** Study 2, phase 2 (setup on source + 4 development sessions; final Jango sessions stay locked)
+**What I did:** Recorded Wasif's decisions for the Jango pipeline **before** any Jango neural data are binned or any decoder is fitted.
+
+**Decisions (Wasif, 2026-12-21):**
+1. **Decoder target:** 2-D force relative to each trial's centre-hold baseline. Baseline = the mean force in the hold before the go cue.
+2. **Window:** Study 1's onset rule applied to **cursor speed**; window = onset −300 to +700 ms. If a window does not fit inside the trial, report how many and drop them.
+3. **Trial rules:** drop the 4 trials whose endpoint is > 33.75° from their label, and the 4 rewarded trials with no go cue.
+4. **Channels:** the 85 electrodes common to all 17 passing sessions; 1 Hz drop fitted on the source day.
+5. **Decoder and adapter settings:** Study 1's frozen hyperparameters (FROZEN.md §4–6), no re-tuning. Rule-based constants are recomputed on Jango's source day, as for Mihili.
+6. **Calibration subsets:** the same grid and 23 layouts as Study 1, drawn for all Jango sessions from metadata only. Saved with a SHA-256 and never regenerated.
+7. **Firing-rate swings:** check the xds `meta` for recording settings (thresholds etc.) and report; no pipeline change.
+8. **EMG** is ignored.
+9. **Days since source:** results by days since source are descriptive only.
+
+**Pilot (development only, 4 sessions):**
+- no-adaptation R²;
+- harm per adapter;
+- spread4 vs adjacent4 (descriptive);
+- whether harm is measurable (like Gate B).
+
+Then stop: FROZEN_v2 is not drafted in this step.
+
+**Evidence:** this commit.
+**Thesis section affected:** Methods (Study 2 pipeline).
+**Open questions:** —
+
+## 2026-12-21 — Study 2, phase 2: Jango pipeline built and development pilot (results)
+**Step:** Study 2, phase 2 (source 08-01 + development 08-05, 08-06, 08-07, 08-08; final Jango sessions locked)
+**What I did:**
+- **Loader:** `jango.select_trials` (behaviour only) and `jango.load_session`.
+  - Target = 2-D force minus the trial's centre-hold baseline, where the baseline is the mean force in [go − 200 ms, go). 200 ms is the shortest centre hold in this task (README: 0.2–1.0 s), so the baseline always lies in the hold.
+  - Onset = Study 1 rule on cursor speed; window onset −300 → +700 ms plus 3 history bins.
+  - Channels: the 85 electrodes common to the 17 passing sessions.
+  - `model.load` sends Jango names to this loader after the final-session guard.
+- **Refactor:** the window and binning code in `data.py` was moved into shared helpers (`window_bounds`, `cut_and_bin`, `bin_layout`). Study 1 output is byte-identical: Chewie 09-28 X/V/trial-id hash 8b2ff7e7… before and after. The smoke test passes.
+- **Subsets:** `scripts/make_calib_subsets.py --monkey Jango` drew 4,416 subsets (16 sessions × 276), the same grid and 23 layouts. Stored in `results/jango_calib_subsets/`, SHA-256 **dfaa6dd03d213ed5…**, never regenerated. The code commit is recorded in its config.
+- **Pilot:** `scripts/run_jango_pilot.py` (committed b619669 before running).
+  - The development fits use `run_score_real.session_job` unchanged; it now accepts a subsets folder, and its default is unchanged.
+  - The "harm measurable" check copies the Gate B criteria (FROZEN.md §1) unchanged, with ⌈0.8 × 4⌉ = 4 of 4 sessions.
+  - 207 s, 4 workers.
+
+**Why:** Decisions of 051b655; check that Study 1's question can be asked on Jango before freezing anything.
+
+**What I found:**
+- **Trial selection** (all 17 sessions, behaviour only):
+  - 204–226 trials kept; ≥ 25 per direction.
+  - Dropped:
+    - 2 with no go cue (08-08, 08-27);
+    - 1 off-grid trial (08-20);
+    - 4 label mismatches (08-01, 08-25, 08-28, 09-05), the same 4 as the audit;
+    - 10 with no valid onset (0–2 per session);
+    - **2 windows outside the trial** (08-07, 08-27; 1 each).
+- **Source decoder** (frozen settings, no re-tuning):
+  - 85 → **67 channels** kept by the 1 Hz drop; k = 40.
+  - **Source CV R² 0.808 ± 0.005** (Chewie 0.715), as a check only.
+  - Constants recomputed on 08-01: V_S 220,514 (force units²), target SD 329.3, σ̂² 0.2941, **τ 0.01470**, **λ0′ 0.00480**. FA k = 4 stays fixed.
+- **Development pilot** (2- and 4-direction fits; harm in V_S):
+
+| Session | Days | No-adapt test R² | offset | **means** | mmd | fa |
+|---|---|---|---|---|---|---|
+| 08-05 | 4 | 0.643 | +0.055 (67%) | **+0.400 (95%)** | +0.031 (66%) | +0.026 (62%) |
+| 08-06 | 5 | 0.295 | −0.314 (4%) | **+0.038 (57%)** | −0.278 (0%) | −0.312 (1%) |
+| 08-07 | 6 | 0.344 | −0.305 (0%) | **+0.172 (73%)** | −0.166 (8%) | −0.331 (1%) |
+| 08-08 | 7 | 0.664 | −0.008 (40%) | **+0.373 (99%)** | +0.031 (72%) | +0.011 (50%) |
+| pooled | | | −0.143 (28%) | **+0.246 (81%)** | −0.095 (37%) | −0.151 (28%) |
+
+  Each cell is the mean harm (share of fits that are harmful).
+
+- **Harm measurable** (Gate B criteria, means):
+  1. 81.2% harmful > 50% ✓
+  2. 4/4 sessions > 0 ✓
+  3. session-level mean +0.246, bootstrap 95% CI [+0.105, +0.387] ✓
+
+  → **YES**.
+- **spread4 vs adjacent4** (descriptive): spread4 has lower mean harm in **4/4 sessions for every adapter**. For means: spread4 −0.125 vs adjacent4 +0.218.
+- **Scores** (descriptive, 4 sessions): R (means) AUROC 0.735 [0.692, 0.947]; R_MA 0.736 [0.682, 0.971].
+- **08-06 and 08-07** have low no-adaptation R² (0.30, 0.34). There, offset, mmd and fa *improve* the omitted directions (harm about −0.3). means does not, because it has no offset term, the same pattern as Study 1.
+- **Recording settings** (xds `meta`, all 20 files):
+  - There are no threshold or gain fields.
+  - `knownProblems` is identical in every file: encoder timestamps interpolated; no electrode map file.
+  - The raw file name changes from `IsoBoxCO` (07-30 … 09-08) to **`IsoCO` (10-29, 11-02)**, which may mean a changed setup. Both are final sessions.
+  - The firing-rate swings cannot be explained from `meta`. No pipeline change (decision 7).
+
+**Decision:** none beyond 051b655. FROZEN_v2 is not drafted. The open items are below.
+**Evidence:**
+- Commits 051b655 (decisions), e8b0888 (loader), b619669 (pilot script, before running), and this commit.
+- `src/irp/jango.py`, `src/irp/data.py` (helpers), `src/irp/model.py` (dispatch).
+- `scripts/make_calib_subsets.py`, `scripts/run_jango_pilot.py`.
+- `results/jango_calib_subsets/`, `results/jango_pilot/` (selection.csv, source.json, fits.csv, per_session.csv, layout.csv, summary.txt, memory.json), `results/jango_pilot.log`.
+- `docs/figures/jango_pilot_harm.png`.
+
+**Thesis section affected:** Methods (Study 2 pipeline); Results (Study 2 pilot, descriptive).
+**Open questions (for Wasif):**
+1. Accept the baseline window [go − 200 ms, go)? This is my implementation of "the hold before the go cue".
+2. 10-29 and 11-02 come from an `IsoCO` file, not `IsoBoxCO`. Keep them as final (the rule is by date only), with a pre-registered sensitivity check without them?
+3. Which Study 1 claims does Study 2 test (RQ2 R/R_MA for means; RQ3 restriction with Study 1's frozen §8 values; layout)? With what pass rules and session thresholds (12 final → ⌈0.8 × 12⌉ = 10)?
+4. A 09-30-style sensitivity rule for 08-06 / 08-07 (low no-adaptation R²)? I suggest none, since these are development sessions only.
+
+![Jango pilot](figures/jango_pilot_harm.png)
+
+## 2026-12-21 — Study 2: decisions on the phase-2 open points and the confirmatory tests (Wasif)
+**Step:** Study 2, FROZEN_v2 draft (before any final Jango neural data is read)
+**Decisions (Wasif, 2026-12-21):**
+1. **Baseline** = mean force in the 200 ms before the go cue: accepted.
+2. **10-29 and 11-02** (`IsoCO` files) stay final sessions. A **pre-registered sensitivity analysis without them** is added.
+3. **Tests:**
+   - **Primary H1:** means, spread4 vs adjacent4, direction-balanced D_s; ≥ 10 of 12 sessions **and** session-bootstrap CI (10,000 resamples, seed 2026) below 0.
+   - **Secondary** (each judged alone):
+     - H2: the same test for offset and fa;
+     - H3: offset, opposite2 vs adjacent2;
+     - H4: R_MA for means (pooled AUROC ≥ 0.7, session CI lower end > 0.5), plus U per-session median AUROC ≥ 0.7;
+     - H5: Plan A replication (drift size and drift models rules, ≥ 10 of 12).
+   - **RQ3 restriction:** descriptive only.
+   - **Sensitivity analyses:** without 10-29 / 11-02, and without flagged sessions.
+4. **No low-R² rule** for development days. For final sessions, Study 1's within-day staleness flag (FROZEN.md §9) applies, as a sensitivity analysis only.
+
+**Evidence:** this commit; written into `FROZEN_v2.md` (DRAFT) in the next commit.
+**Thesis section affected:** Methods (Study 2 tests).
+**Open questions:** the operational details I filled in are listed in FROZEN_v2.md §12 for confirmation.
+
+## 2026-12-21 — Study 2: answers on the FROZEN_v2 open points; Study 1 FA "B = 32" logged under FROZEN.md §14
+**Step:** Study 2, FROZEN_v2 draft (still DRAFT; Jango final sessions locked)
+**Decisions (Wasif, 2026-12-21), written into FROZEN_v2.md §5, §7, §8, §12:**
+1. H4a (R_MA) and H4b (U) stay two separate tests.
+2. H5 is defined as drafted: the same verdict as Study 1's development data under ≥ 10 of 12, for 9 items, with no overall verdict.
+3. Jango FA stable set **B = round(0.6 × kept) = 40**, frozen.
+4. Sessions with no AUROC (one class only) are left out of the H4b median and reported. If fewer than 6 sessions have an AUROC, H4b is **"not testable"**.
+5. Dry-run the D_s code (H1–H3 form) on the 4 development sessions, to check that it works. Report the numbers; change no rule afterwards unless the code itself is wrong.
+
+**Study 1 implementation error (FROZEN.md §14 record):**
+- **What the code did:** `FAAdapter` uses `n_stable = round(STABLE_FRAC × kept channels)` (`src/irp/adapters.py` line 313; `scripts/run_adapters_fa.py` line 141). That is 32 for Chewie (53 kept) but **23 for Mihili** (38 kept).
+- **What the frozen rule says:** FROZEN.md §10 lists "B = 32" among the fixed numbers that stay fixed for Mihili.
+- **How it was found:** while writing FROZEN_v2.md §5 (2026-12-21), by checking which B the code would use for Jango (67 kept → 40). A search of `scripts/` and `src/` showed that no script sets B = 32 explicitly.
+- **Effect:** Mihili's FA results (Plan B, exploratory E1–E4) are descriptive only. FA is in none of Study 1's 10 confirmatory tests, so **no Study 1 verdict changes**.
+- **Fix (decided, not yet done):** re-run Mihili's FA with B = 32 on a separate branch later. Keep both outputs, with the earlier run in a `*_v1_invalid` folder (§14), and state the differences.
+
+**Evidence:** this commit (FROZEN_v2.md draft updated in the same commit).
+**Thesis section affected:** Methods (Study 2 tests); Study 1 Results (FA, Mihili; descriptive).
+**Open questions:** the Mihili FA re-run is pending.
+
+## 2026-12-21 — Study 2: D_s code dry run on the 4 development sessions (code check, not a test)
+**Step:** Study 2, before freezing FROZEN_v2.md (§12 (5))
+**What I did:**
+- Wrote `src/irp/layout_test.py`: per-direction MSE rows, direction-balanced family harm H_F, D_s, and the H1–H3 verdict (10,000 session resamples, seed 2026). Tests are in `tests/test_layout_test.py`.
+- Wrote `scripts/run_jango_ds.py` (none, offset, means and fa on all 2- and 4-direction frozen subsets, with the Study 1 setup code). Committed in 0544490 **before** the run.
+- Ran it on the 4 development sessions: 104 s, 4 workers.
+
+**Why:** Check that the H1–H3 code works before freezing. This is not a test, and no rule depends on these numbers.
+
+**What I found:**
+- **Code check:** the trial-weighted omitted harm rebuilt from the per-direction rows equals the pilot's `fits.csv` on all 1,056 fits for offset, means and fa (max |difference| 4.4e-16). The code is correct, so nothing was changed.
+- **Dry-run numbers** (× V_S; n_min = 4 of 4 for 4 sessions):
+
+| Test | D_s 08-05 / 08-06 / 08-07 / 08-08 | Mean [bootstrap 95% CI] | Would pass? |
+|---|---|---|---|
+| H1 means, spread4 − adjacent4 | −0.353 / −0.343 / −0.361 / −0.309 | −0.341 [−0.357, −0.320] | yes |
+| H2 offset, spread4 − adjacent4 | −0.084 / −0.063 / −0.057 / −0.045 | −0.062 [−0.077, −0.050] | yes |
+| H2 fa, spread4 − adjacent4 | −0.050 / −0.048 / −0.049 / −0.043 | −0.047 [−0.049, −0.044] | yes |
+| H3 offset, opposite2 − adjacent2 | −0.096 / −0.058 / −0.052 / −0.043 | −0.062 [−0.085, −0.047] | yes |
+
+- With only 4 sessions, the bootstrap interval is narrow and of little meaning. These are development data, already used to form the hypotheses.
+
+**Decision:** none. No rule is changed; FROZEN_v2.md stays DRAFT and Jango final sessions stay locked.
+**Evidence:**
+- Commit 0544490 (code, before the run) and this commit.
+- `results/jango_ds/development/` (dirs.csv, ds.csv, verdicts.csv, check.txt, summary.txt, memory.json), `results/jango_ds_dev.log`.
+
+**Thesis section affected:** Methods (Study 2 tests).
+**Open questions:** none.

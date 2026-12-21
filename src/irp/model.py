@@ -14,7 +14,7 @@ Shapes (n = trials, H = 3 history bins, W = 20 window bins, C = channels, k = PC
 import numpy as np
 import pandas as pd
 
-from irp import data, sessions
+from irp import data, jango, sessions
 from irp.paths import load_paths
 
 MIN_RATE_HZ = 1.0
@@ -30,6 +30,8 @@ def load(name, paths=None):
     sessions.check_not_final(name)
     paths = paths or load_paths()
     files = {p.stem: p for p in paths["data_root"].rglob(f"{name}.mat")}
+    if sessions.monkey_of(name) == "Jango":                       # Study 2: force target, cursor-speed onset
+        return jango.load_session(files[name], jango.common_channels(paths["data_root"]))
     return data.load_session(files[name])
 
 
