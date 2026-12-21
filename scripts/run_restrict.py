@@ -67,7 +67,7 @@ TEXT, MUTED, GRID = "#1f1f1f", "#6b6b6b", "#e6e6e6"
 COL = dict(none=MUTED, A0="#1f1f1f", lam="#8c6d31", rho="#257de0", R="#2a9d6f", supp="#8a5cd6", sens="#f47230")
 
 
-def session_context(name, monkey="Chewie", lam0=LAM0, tau=TAU):
+def session_context(name, monkey="Chewie", lam0=LAM0, tau=TAU, subsets_dir="calib_subsets"):
     """Frozen decoder, source quantities and the test half of one target session; its 2- and 4-direction subsets."""
     paths = load_paths()
     chosen = json.loads((paths["results_root"] / "model" / "chosen.json").read_text(encoding="utf-8"))
@@ -78,7 +78,7 @@ def session_context(name, monkey="Chewie", lam0=LAM0, tau=TAU):
     X = dec.session_X(s)
     test = chronological_halves(len(s.direction))[1]
     Zl = model.lagged(ad._scores(dec, ad._sqrt_kept(dec, X))[..., :D], s.n_hist, N_LAGS)[test]
-    subsets = calib.load_subsets(paths["results_root"] / "calib_subsets")
+    subsets = calib.load_subsets(paths["results_root"] / subsets_dir)
     return dict(name=name, dec=dec, src=src, s=s, X=X, lam0=lam0, tau=tau,
                 Zs=ad._scores(dec, ad._sqrt_kept(dec, src["X"]))[..., :D], Wl=score.lag_weights(dec, D),
                 V_S=float((s0.V ** 2).sum(-1).mean()), Vt=s.V[test], dt=s.direction[test],
@@ -110,9 +110,9 @@ def errors(ctx, A, om, cal, G_R):
 
 
 def session_job(job):
-    """job = (target session, monkey, λ0′ for the grids, τ)."""
-    name, monkey, lam0, tau = job
-    ctx = session_context(name, monkey, lam0, tau)
+    """job = (target session, monkey, λ0′ for the grids, τ[, subsets folder]) (Study 2 passes jango_calib_subsets)."""
+    name, monkey, lam0, tau = job[:4]
+    ctx = session_context(name, monkey, lam0, tau, *job[4:])
     grids = make_grids(lam0)
     rows = []
     for row in ctx["subsets"].itertuples():
@@ -199,6 +199,9 @@ def plan_constants(paths):
     """λ0′ (for the grids) and τ of the plan's monkey: the rule values for Chewie, else results/final_checks/constants.csv."""
     if PLAN["monkey"] == "Chewie":
         return LAM0, TAU
+    if PLAN["monkey"] == "Jango":                          # Study 2: Jango source day (FROZEN_v2 §6)
+        c = json.loads((paths["results_root"] / "jango_pilot" / "source.json").read_text(encoding="utf-8"))
+        return float(c["lambda0_means"]), float(c["tau"])
     c = pd.read_csv(paths["results_root"] / "final_checks" / "constants.csv").set_index("monkey").loc[PLAN["monkey"]]
     return float(c.lambda0_prime), float(c.tau)
 
@@ -217,6 +220,10 @@ def main(argv=None):
     if final and MONKEY == "Chewie":                       # the frozen points are the §8 numbers
         for m, v in FROZEN_CHEWIE.items():
             assert abs(GRIDS[m][FROZEN_IDX[m]] / v - 1) < 2e-3, (m, GRIDS[m][FROZEN_IDX[m]], v)
+    if final and MONKEY == "Jango":                        # FROZEN_v2 §7 RQ3 table (descriptive)
+        for m, v in dict(lam=4800.8, R=506.05, supp=104.70, sens=16.538, rho=0.0178).items():
+            assert abs(GRIDS[m][FROZEN_IDX[m]] / v - 1) < 2e-3, (m, GRIDS[m][FROZEN_IDX[m]], v)
+    subsets_dir = "jango_calib_subsets" if MONKEY == "Jango" else "calib_subsets"
     out = sessions.out_dir(paths["results_root"], "restrict", PLAN)
     (out / "batches").mkdir(parents=True, exist_ok=True)
     for v in rc.THREAD_VARS:
@@ -225,7 +232,7 @@ def main(argv=None):
     memory, t0 = {}, time.time()
     if todo:
         with mp.get_context("spawn").Pool(min(opt.workers, len(todo))) as pool:
-            for name, df, V_S, pid, mem, thr in pool.imap_unordered(session_job, [(n, MONKEY, lam0, tau) for n in todo]):
+            for name, df, V_S, pid, mem, thr in pool.imap_unordered(session_job, [(n, MONKEY, lam0, tau, subsets_dir) for n in todo]):
                 assert MONKEY != "Chewie" or abs(V_S - VS_RULE) < 5e-5
                 tmp = out / "batches" / f"{name}.csv.tmp"
                 df.to_csv(tmp, index=False)
@@ -281,7 +288,10 @@ def main(argv=None):
                                                                        values="E_C")[list(METHODS)].loc[list(LAYOUTS)].round(4).to_string(),
                   "By r (E_O):", r["layout"][r["layout"].split == "r"].pivot_table(index="r", columns="method",
                                                                                   values="E_O")[list(METHODS)].round(4).to_string(), ""]
-    if final:
+    if final and MONKEY == "Jango":
+        lines += [f"RQ3 criterion as computed (DESCRIPTIVE ONLY in Study 2, FROZEN_v2 §7; not a test): "
+                  f"{'met' if res[all_label()]['crit']['PASS'] else 'not met'}"]
+    elif final:
         lines += [f"VERDICT (RQ3, {all_label()}): {'PASS' if res[all_label()]['crit']['PASS'] else 'FAIL'} (no session flagged)"]
     else:
         lines += [f"VERDICT (primary, all 5 sessions): {'PASS' if res['all 5 sessions']['crit']['PASS'] else 'FAIL'}; "

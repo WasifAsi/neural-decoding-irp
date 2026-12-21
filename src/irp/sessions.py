@@ -131,7 +131,7 @@ def run_plan(argv=None, description=None) -> dict:
     used here (rest, for the script's own arguments)."""
     import argparse
     ap = argparse.ArgumentParser(description=description)
-    ap.add_argument("--monkey", default="Chewie", choices=sorted(STUDY1))     # Study 1 scripts only
+    ap.add_argument("--monkey", default="Chewie", choices=sorted(ROLES))      # Jango allowed since FROZEN_v2 (2026-12-21)
     ap.add_argument("--role", default="development", choices=ROLES_RUN)
     opt, rest = ap.parse_known_args(argv)
     targets = development(opt.monkey) if opt.role == "development" else final(opt.monkey)

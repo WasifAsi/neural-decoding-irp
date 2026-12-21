@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from irp import data, drift_size as ds, pd_audit, sessions, tuning
+from irp import data, drift_size as ds, model, pd_audit, sessions, tuning
 from irp.paths import REPO_ROOT, load_paths
 from irp.trajectories import window_rates
 
@@ -45,8 +45,8 @@ MEASURE_LABEL = {"pop": "(a) population", "elec": "(b) per-electrode", "abs_dpd"
 def load_day(path, name):
     """Session, behaviour per trial, window rates and the variant rates for one day."""
     sessions.check_not_final(name)
-    s = data.load_session(path)
-    sel = data.select_trials(path)
+    s = model.load(name)                                   # = data.load_session(path) for Study 1; Jango loader
+    sel = model.select_trials(name)
     assert np.array_equal(sel["trial_id"], s.trial_id)
     b = sel["b"]
     move = data.find_movement(b["t"], b["vel"], b["go"][s.trial_id])

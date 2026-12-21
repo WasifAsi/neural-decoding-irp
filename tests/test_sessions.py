@@ -97,6 +97,6 @@ def test_jango_final_unlocked_by_frozen_v2():
         sessions.check_not_final(name)
 
 
-def test_run_plan_is_study1_only():
-    with pytest.raises(SystemExit):
-        sessions.run_plan(["--monkey", "Jango"])
+def test_run_plan_jango():
+    p = sessions.run_plan(["--monkey", "Jango", "--role", "final"])
+    assert p["source"] == "Jango_20150801_001" and len(p["targets"]) == 12 and p["n_min"] == 10

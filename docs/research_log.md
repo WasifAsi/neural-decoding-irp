@@ -2113,3 +2113,71 @@ Then stop: FROZEN_v2 is not drafted in this step.
 
 **Thesis section affected:** Methods (Study 2 tests).
 **Open questions:** none.
+
+## 2026-12-21 — Study 2 final run (FROZEN_v2.md §8): Jango final sessions, all 16 tests
+**Step:** `feat/jango-final`. FROZEN_v2.md frozen in 06241c9 (tag `study2-frozen`, approved by Wasif); merged a181cc6 and pushed. Run exactly as frozen, in order: §13 checks → §9 flag → Plan A (H5) → Plan B (H1–H4, RQ3 descriptive) → sensitivity (§9).
+**What I did:**
+- **Plumbing before any final run** (committed first; no rule, setting or session list changed):
+  - **Loading (0345f8d):** `run_drift_size.py` and `run_drift_models.py` now load through `model.load` / the new `model.select_trials`. FROZEN_v2 §2 says Jango is read only through `model.load`. Study 1's development outputs were **byte-identical** (13 CSV/verdict files re-run and compared).
+  - **Script options:** `sessions.run_plan` accepts Jango.
+  - **RQ3 (0d7e4fd):** `run_restrict.py` gained a subsets-folder parameter and Jango's λ0′ / τ from `jango_pilot/source.json`. It asserts that the frozen values match the FROZEN_v2 §7 table and labels the criterion as descriptive for Jango. Study 1 defaults are unchanged.
+  - **Pre-check:** both Plan A scripts were run once on the 4 Jango **development** sessions (descriptive, `results/development/Jango/`) to confirm they work.
+- **New scripts** (committed before running):
+  - `run_jango_final_checks.py` (§13);
+  - `run_jango_final_b.py` (Plan B fits with `run_score_real.session_job`, unchanged, `final=True`; H4a, H4b);
+  - `run_jango_table.py` (16-test table, sensitivity sets).
+
+  Existing scripts used unchanged: `run_within_day_drift.py` (§9), `run_drift_size.py` / `run_drift_models.py` (H5), `run_jango_ds.py --role final` (H1–H3), `run_restrict.py --monkey Jango --role final` (RQ3).
+- **Memory-safe:** 4 spawn workers, 1 BLAS thread each, peak worker 283 MB.
+- **Run times:** checks 23 s, flag 11 s, Plan A 57 s + 13 s, Plan B 562 s, D_s 77 s, RQ3 67 s.
+
+**What I found:**
+- **§13 exclusion checks:**
+  - **12/12 sessions pass**; none excluded. Label R² 0.970–0.990; 204–226 kept trials; calibration pool ≥ 12 per direction; all 276 subsets per session match.
+  - **Rate re-check:** max difference 0.16 Hz. Investigated: the `spikes` cells also hold spikes before the binned frame starts (0.3 s). For example, 09-08 elec71 has 417,491 spikes vs 417,349 in `spike_counts`. Not a loader error.
+  - Noted: that channel fires at ~464 Hz.
+- **§9 flag:** **no session flagged** (0/12 stale; 11-02 has "no offset to correct"), so "without flagged sessions" = the primary set.
+- **All 16 tests** (12 sessions, need 10/12):
+
+| Test | Estimate [95% CI] | Verdict |
+|---|---|---|
+| **H1 (primary)** means, spread4 − adjacent4, D_s | **−0.367 [−0.403, −0.332]**, D_s < 0 in 12/12 | **PASS** |
+| H2-offset, spread4 − adjacent4 | −0.147 [−0.178, −0.118], 12/12 | PASS |
+| H2-fa, spread4 − adjacent4 | −0.113 [−0.140, −0.092], 12/12 | PASS |
+| H3 offset, opposite2 − adjacent2 | −0.150 [−0.182, −0.122], 12/12 | PASS |
+| H4a R_MA (means), pooled AUROC | 0.754 [0.706, 0.843] | PASS |
+| H4b U (means), median per-session AUROC | 0.882 (12 sessions; range 0.686–0.957) | PASS |
+| H5.1–3 drift exceeds noise (pop / elec / \|ΔPD\|) | YES 12/12, 12/12, 12/12 | PASS ×3 |
+| H5.4–6 behaviour explains drift | NO 0/12, 0/12, 0/12 | PASS ×3 |
+| H5.7 M2 beats M1 and M0 | YES 12/12 | PASS |
+| H5.8 M3 adds little | YES (M3 better 0/12) | PASS |
+| H5.9 gain vs rotation | mostly gain (12/12) | PASS |
+
+- **Sensitivity, without 10-29 and 11-02** (10 sessions, need 8): all 16 pass. H1 −0.358 [−0.399, −0.320], 10/10; H4a 0.723 [0.681, 0.822]; H4b 0.899.
+- **Checks:**
+  - The per-direction rows rebuild Plan B's trial-weighted harm on all 3,168 fits (max difference 5.6e-16).
+  - The H5 verdicts recomputed by the table script reproduce the Plan A verdict files.
+  - Trial-weighted view: means spread4 < adjacent4 in 12/12 sessions (−0.218 vs +0.149).
+- **Descriptive (no verdict):**
+  - **Pooled harm** (2- and 4-direction): means **+0.170 (68.5% harmful)**; offset −0.150 (32.8%); mmd −0.142 (29.0%); fa −0.208 (25.6%). mmd converged in 99.9% of fits.
+  - **08-25, 08-26, 08-27** have **negative no-adaptation R²** (−0.04, −0.10, −0.03), meaning very large drift. There every adapter, means included, improves the omitted directions on average (means −0.09 to −0.18). These days were not flagged, because the within-day rule concerns staleness, not drift size.
+  - **RQ3 (descriptive only):** frozen values λ0 4,801, ρ 0.0178, γ 506 / 104.7 / 16.54. The criterion as computed is met: Δ = E_O(selective) − E_O(shrinkage) = −0.085 [−0.160, −0.017], E_C ratio 0.782. E_O: none 1.131, A0 1.273, selective 1.041, shrinkage 1.126. This is **not a test** in Study 2.
+  - **Plan A descriptive:**
+    - drift size V3 (timing-sensitive): YES;
+    - pure-gain check: NOT consistent (pooled slope 1.852 [1.342, 2.340]);
+    - within-day V1 / V2: NO (0/12).
+- **§14:** no implementation error found in this run.
+
+**Decision:** none. Results reported as is; not merged.
+**Evidence:**
+- Commits 06241c9 (freeze), 0345f8d, 0d7e4fd (plumbing and scripts, before the runs), and this commit.
+- `results/final/Jango/` (final_checks, within_day_drift, drift_size, drift_models, score_real, restrict, table), `results/jango_ds/final/`.
+- Logs `results/jango_final_{drift_size,drift_models,b,ds,restrict}.log`.
+- Figures `docs/figures/final_jango_{ds,restrict,drift_size,drift_models,within_day_drift}.png`.
+
+**Thesis section affected:** Results (Study 2: H1–H5, RQ3 descriptive); Discussion (layout advice; harm prediction in a second monkey and task).
+**Open questions:**
+- How should H4 passing on Jango be read, given that Study 1's 2a failed for Mihili? A different task, target and monkey: to be discussed with the supervisor.
+- The three negative-R² days (08-25 to 08-27).
+
+![Jango final D_s](figures/final_jango_ds.png)

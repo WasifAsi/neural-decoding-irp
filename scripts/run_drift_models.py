@@ -24,7 +24,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from irp import data, drift_models as dm, sessions, tuning
+from irp import drift_models as dm, model, sessions, tuning
 from irp.drift_size import window_mean
 from irp.paths import REPO_ROOT, load_paths
 from irp.pd_audit import bootstrap_mean_ci
@@ -43,7 +43,7 @@ BLUE, ORANGE, GREEN, PURPLE, TEXT, MUTED, GRID = "#257de0", "#f47230", "#2a9d5c"
 
 def load_rates(path, name):
     sessions.check_not_final(name)
-    s = data.load_session(path)
+    s = model.load(name)                                   # = data.load_session(path) for Study 1; Jango loader
     R, win = window_rates(s), s.bin_start_ms[s.n_hist:]
     return s.direction, {w: window_mean(R, win, a, b) for w, (a, b) in WINDOWS.items()}, s.date
 
