@@ -2043,3 +2043,23 @@ Then stop: FROZEN_v2 is not drafted in this step.
 4. A 09-30-style sensitivity rule for 08-06 / 08-07 (low no-adaptation R²)? I suggest none, since these are development sessions only.
 
 ![Jango pilot](figures/jango_pilot_harm.png)
+
+## 2026-12-21 — Study 2: decisions on the phase-2 open points and the confirmatory tests (Wasif)
+**Step:** Study 2, FROZEN_v2 draft (before any final Jango neural data is read)
+**Decisions (Wasif, 2026-12-21):**
+1. **Baseline** = mean force in the 200 ms before the go cue: accepted.
+2. **10-29 and 11-02** (`IsoCO` files) stay final sessions. A **pre-registered sensitivity analysis without them** is added.
+3. **Tests:**
+   - **Primary H1:** means, spread4 vs adjacent4, direction-balanced D_s; ≥ 10 of 12 sessions **and** session-bootstrap CI (10,000 resamples, seed 2026) below 0.
+   - **Secondary** (each judged alone):
+     - H2: the same test for offset and fa;
+     - H3: offset, opposite2 vs adjacent2;
+     - H4: R_MA for means (pooled AUROC ≥ 0.7, session CI lower end > 0.5), plus U per-session median AUROC ≥ 0.7;
+     - H5: Plan A replication (drift size and drift models rules, ≥ 10 of 12).
+   - **RQ3 restriction:** descriptive only.
+   - **Sensitivity analyses:** without 10-29 / 11-02, and without flagged sessions.
+4. **No low-R² rule** for development days. For final sessions, Study 1's within-day staleness flag (FROZEN.md §9) applies, as a sensitivity analysis only.
+
+**Evidence:** this commit; written into `FROZEN_v2.md` (DRAFT) in the next commit.
+**Thesis section affected:** Methods (Study 2 tests).
+**Open questions:** the operational details I filled in are listed in FROZEN_v2.md §12 for confirmation.
