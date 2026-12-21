@@ -248,6 +248,44 @@ def valid_onsets(onset, peak, go, ref) -> np.ndarray:
             & (rt_ms >= RT_MIN_MS) & (rt_ms <= RT_MAX_MS))
 
 
+# ---------------------------------------------------------------- windows (shared with irp.jango)
+def window_bounds(t, dt, onset, start, end, step, n_hist, pre_ms, bin_ms, n_win) -> tuple:
+    """Per trial: first sample s0 of the window with history, its length in samples, whether it lies inside
+    [trial start, trial end] and the recording, and whether it spans a time gap; plus the number of gaps."""
+    lead = n_hist * step + pre_ms * step // bin_ms           # samples before onset
+    length = (n_hist + n_win) * step
+    s0 = np.searchsorted(t, np.nan_to_num(onset)) - lead
+    w_start = t[np.clip(s0, 0, len(t) - 1)]
+    w_end = w_start + length * dt
+    inside = (s0 >= 0) & (s0 + length <= len(t)) & (w_start >= start) & (w_end <= end)
+    gaps = find_discontinuities(t, dt)
+    spans_gap = np.array([np.any((gaps >= s) & (gaps < s + length - 1)) for s in s0])
+    return s0, length, inside, spans_gap, int(len(gaps))
+
+
+def cut_and_bin(path, starts, step, length, n_hist, n_win, col, target) -> tuple:
+    """X (n, H + W, C) spike counts per bin of the channels `col`, and the target (2, T) averaged per window
+    bin (n, W, 2), for windows starting at samples `starts`. The only reader of spike_counts."""
+    n_bins = n_hist + n_win
+    X = np.zeros((len(starts), n_bins, len(col)), np.float32)
+    V = np.zeros((len(starts), n_win, 2), np.float32)
+    with h5py.File(path, "r") as f:
+        spikes = f["xds/spike_counts"]
+        for k, a in enumerate(starts):
+            raw = spikes[:, a:a + length][col]                         # (C, length)
+            X[k] = raw.reshape(len(col), n_bins, step).sum(-1).T
+            v = target[:, a + n_hist * step:a + length]                 # window only
+            V[k] = v.reshape(2, n_win, step).mean(-1).T
+    return X, V
+
+
+def bin_layout(n_hist, bin_ms, pre_ms, post_ms) -> tuple:
+    """bin_start_ms (H + W,) relative to onset, and is_movement (W,) = window bins inside [onset, onset + MOVE_MS]."""
+    bin_start_ms = np.arange(-(n_hist * bin_ms + pre_ms), post_ms, bin_ms)
+    win_start = bin_start_ms[n_hist:]
+    return bin_start_ms, (win_start >= 0) & (win_start + bin_ms <= MOVE_MS)
+
+
 # ---------------------------------------------------------------- main entry
 def select_trials(path, bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=POST_MS, hist_bins=HIST_BINS) -> dict:
     """Behaviour-only trial selection (steps 1-5 of load_session); never reads spike_counts.
@@ -300,17 +338,11 @@ def select_trials(path, bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=POST_MS, hist_bins
 
     # 5. window (with history) inside the trial, and no time discontinuity inside it
     n_hist, n_win = hist_bins, (pre_ms + post_ms) // bin_ms
-    lead = n_hist * step + pre_ms * step // bin_ms           # samples before onset
-    length = (n_hist + n_win) * step
-    s0 = np.searchsorted(t, np.nan_to_num(onset)) - lead
-    w_start = t[np.clip(s0, 0, len(t) - 1)]
-    w_end = w_start + length * dt
-    inside = (s0 >= 0) & (s0 + length <= len(t)) & (w_start >= b["start"]) & (w_end <= b["end"])
+    s0, length, inside, spans_gap, n_gaps = window_bounds(t, dt, onset, b["start"], b["end"], step, n_hist,
+                                                          pre_ms, bin_ms, n_win)
     info["dropped_window_outside_trial"] = int((keep & ~inside).sum())
     keep &= inside
-    gaps = find_discontinuities(t, dt)
-    info["n_time_discontinuities"] = int(len(gaps))
-    spans_gap = np.array([np.any((gaps >= s) & (gaps < s + length - 1)) for s in s0])
+    info["n_time_discontinuities"] = n_gaps
     info["dropped_time_gap"] = int((keep & spans_gap).sum())
     keep &= ~spans_gap
 
@@ -343,21 +375,8 @@ def load_session(path, channels="common", bin_ms=BIN_MS, pre_ms=PRE_MS, post_ms=
 
     # 6. cut and bin (the only step that reads spikes)
     ids = sel["trial_id"]
-    n_bins = n_hist + n_win
-    X = np.zeros((len(ids), n_bins, len(channels)), np.float32)
-    V = np.zeros((len(ids), n_win, 2), np.float32)
-    with h5py.File(path, "r") as f:
-        spikes = f["xds/spike_counts"]
-        for k, i in enumerate(ids):
-            a = s0[i]
-            raw = spikes[:, a:a + length][col]                         # (C, length)
-            X[k] = raw.reshape(len(channels), n_bins, step).sum(-1).T
-            v = b["vel"][:, a + n_hist * step:a + length]               # window only
-            V[k] = v.reshape(2, n_win, step).mean(-1).T
-
-    bin_start_ms = np.arange(-(n_hist * bin_ms + pre_ms), post_ms, bin_ms)
-    win_start = bin_start_ms[n_hist:]
-    is_movement = (win_start >= 0) & (win_start + bin_ms <= MOVE_MS)
+    X, V = cut_and_bin(path, s0[ids], step, length, n_hist, n_win, col, b["vel"])
+    bin_start_ms, is_movement = bin_layout(n_hist, bin_ms, pre_ms, post_ms)
 
     info.update(n_kept=len(ids), bin_ms=bin_ms, pre_ms=pre_ms, post_ms=post_ms,
                 n_channels=len(channels),
