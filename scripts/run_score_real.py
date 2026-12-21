@@ -76,8 +76,10 @@ def setup(paths, monkey=MONKEY):
 
 
 def session_job(job):
-    """All fits of one target session (worker entry). job = (session, monkey, final run?)."""
-    name, monkey, final = job
+    """All fits of one target session (worker entry). job = (session, monkey, final run?[, subsets folder]);
+    the subsets folder defaults to results/calib_subsets (Study 2 passes jango_calib_subsets)."""
+    name, monkey, final = job[:3]
+    subsets_dir = job[3] if len(job) > 3 else "calib_subsets"
     paths = load_paths()
     dec, src, sfa, Zs, V_S, _, tau, _ = setup(paths, monkey)
     s = model.load(name, paths)
@@ -85,7 +87,7 @@ def session_job(job):
     test = chronological_halves(len(s.direction))[1]
     Zt = ad._scores(dec, ad._sqrt_kept(dec, X))[..., :D]
     Wl = score.lag_weights(dec, D)
-    subsets = calib.load_subsets(paths["results_root"] / "calib_subsets")
+    subsets = calib.load_subsets(paths["results_root"] / subsets_dir)
     subsets = subsets[subsets.session == name]
     cache, rows = {}, []
     none = dec.predict(X, n_hist)                                         # frozen decoder, once
