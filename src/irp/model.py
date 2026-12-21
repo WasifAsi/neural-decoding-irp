@@ -35,6 +35,14 @@ def load(name, paths=None):
     return data.load_session(files[name])
 
 
+def select_trials(name, paths=None) -> dict:
+    """Behaviour-only trial selection of a session (no spikes): irp.jango.select_trials for Jango, else
+    irp.data.select_trials. Same layout as load()'s trials (trial_id, onset, b = behaviour)."""
+    paths = paths or load_paths()
+    files = {p.stem: p for p in paths["data_root"].rglob(f"{name}.mat")}
+    return (jango.select_trials if sessions.monkey_of(name) == "Jango" else data.select_trials)(files[name])
+
+
 # ---------------------------------------------------------------- metrics
 def r2(V, Vhat) -> float:
     """1 − SSE/SST pooled over both velocity components (SST around the mean of V)."""
