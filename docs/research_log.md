@@ -2063,3 +2063,23 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Evidence:** this commit; written into `FROZEN_v2.md` (DRAFT) in the next commit.
 **Thesis section affected:** Methods (Study 2 tests).
 **Open questions:** the operational details I filled in are listed in FROZEN_v2.md §12 for confirmation.
+
+## 2026-12-21 — Study 2: answers on the FROZEN_v2 open points; Study 1 FA "B = 32" logged under FROZEN.md §14
+**Step:** Study 2, FROZEN_v2 draft (still DRAFT; Jango final sessions locked)
+**Decisions (Wasif, 2026-12-21), written into FROZEN_v2.md §5, §7, §8, §12:**
+1. H4a (R_MA) and H4b (U) stay two separate tests.
+2. H5 is defined as drafted: the same verdict as Study 1's development data under ≥ 10 of 12, for 9 items, with no overall verdict.
+3. Jango FA stable set **B = round(0.6 × kept) = 40**, frozen.
+4. Sessions with no AUROC (one class only) are left out of the H4b median and reported. If fewer than 6 sessions have an AUROC, H4b is **"not testable"**.
+5. Dry-run the D_s code (H1–H3 form) on the 4 development sessions, to check that it works. Report the numbers; change no rule afterwards unless the code itself is wrong.
+
+**Study 1 implementation error (FROZEN.md §14 record):**
+- **What the code did:** `FAAdapter` uses `n_stable = round(STABLE_FRAC × kept channels)` (`src/irp/adapters.py` line 313; `scripts/run_adapters_fa.py` line 141). That is 32 for Chewie (53 kept) but **23 for Mihili** (38 kept).
+- **What the frozen rule says:** FROZEN.md §10 lists "B = 32" among the fixed numbers that stay fixed for Mihili.
+- **How it was found:** while writing FROZEN_v2.md §5 (2026-12-21), by checking which B the code would use for Jango (67 kept → 40). A search of `scripts/` and `src/` showed that no script sets B = 32 explicitly.
+- **Effect:** Mihili's FA results (Plan B, exploratory E1–E4) are descriptive only. FA is in none of Study 1's 10 confirmatory tests, so **no Study 1 verdict changes**.
+- **Fix (decided, not yet done):** re-run Mihili's FA with B = 32 on a separate branch later. Keep both outputs, with the earlier run in a `*_v1_invalid` folder (§14), and state the differences.
+
+**Evidence:** this commit (FROZEN_v2.md draft updated in the same commit).
+**Thesis section affected:** Methods (Study 2 tests); Study 1 Results (FA, Mihili; descriptive).
+**Open questions:** the Mihili FA re-run is pending.

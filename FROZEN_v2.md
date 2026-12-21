@@ -83,7 +83,7 @@ fa −0.151 / 28%. spread4 vs adjacent4 (trial-weighted): spread4 lower in 4/4 s
 |---|---|---|
 | **means** | **primary** (H1, H4) | closed form A0 in the top **16** PCs, λ0′ = 0.01 × mean source signal power → **0.0048008** (Jango) |
 | **offset** | secondary (H2, H3) | per kept channel, composition-matched calibration mean − source mean |
-| **fa** | secondary (H2) | **k = 4** factors (fixed number, from Study 1). Stable set **B = round(0.6 × kept channels) = 40** of 67 (the rule as the code applies it: `adapters.STABLE_FRAC`; see §12 (c)). Ψ floor 0.01 × source variance; ≤ 20 Procrustes iterations |
+| **fa** | secondary (H2) | **k = 4** factors (fixed number, from Study 1). Stable set **B = round(0.6 × kept channels) = 40** of 67 (`adapters.STABLE_FRAC`; frozen by Wasif, 2026-12-21, §12 (3)). Ψ floor 0.01 × source variance; ≤ 20 Procrustes iterations |
 | mmd | descriptive only | 16 × 16 A, RBF bandwidths {0.5, 1, 2} × median source distance (recomputed), 100 source points per calibrated direction (seed 0), L-BFGS-B ≤ 200 iterations, **λ0 = 1e-3** (fixed) |
 
 All adapters are fitted only on the frozen calibration trials (`calibration_trials` refuses test-half trials).
@@ -144,6 +144,8 @@ pooled with final ones. Session-count thresholds are ⌈0.8 n⌉ of the sessions
     2,000 resamples of sessions, all fits of a drawn session pooled, percentile, seed 2026, as FROZEN.md §7 claim 2a.
   - **H4b, U:** AUROC of U computed **within each session** over its 264 fits; PASS if the **median over sessions
     ≥ 0.7**. A session where every fit, or none, is harmful has no AUROC. It is left out of the median and reported.
+    **If fewer than 6 sessions have an AUROC, H4b is "not testable"** (reported as such, neither PASS nor FAIL).
+    In the sensitivity analyses, the same rule applies to the sessions analysed.
 - **H5 (Plan A replication).** Rules 82c6145 (drift size) and b4a58dc (drift models), with Study 1's code. Settings:
   - the 85 channels;
   - onset → +500 ms main window;
@@ -205,9 +207,9 @@ are not re-tested.
 Order: §13 checks → §9 flag → Plan A (H5) → Plan B (H1–H4, RQ3 descriptive). Every script is the Study 1 or Jango
 development one, unchanged except the session list. Final outputs go to `results/final/Jango/<analysis>/` and
 figures to `docs/figures/final_jango_*.png`. The memory-safe runner is used (spawn pool, 1 BLAS thread per worker).
-A new script computes D_s from per-direction MSE (code of 24028b9, unchanged in method). It is written and run on the
-**development** sessions **before** the freeze commit. It shows only that the code runs; no rule is changed by its
-numbers.
+D_s for H1–H3 is computed by `irp.layout_test` and `scripts/run_jango_ds.py` (per-direction MSE as in 24028b9).
+Before the freeze, the code was dry-run on the 4 **development** sessions, only to check that it works (§12 (5); numbers in
+the research log). No rule was changed because of those numbers. The final run uses `--role final`.
 
 ## 9. Sensitivity analyses (pre-registered)
 
@@ -237,19 +239,22 @@ and never replace them. There is no low-R² rule for development days (decision 
 - Re-tests of Study 1 claims.
 - EMG.
 
-## 12. Open points for Wasif (operational details I filled in; confirm or change before freezing)
+## 12. Decisions on the open points (Wasif, 2026-12-21)
 
-a. **H4 as two parts** (H4a R_MA, H4b U), each judged alone. If you meant one combined test, H4 = H4a AND H4b.
-b. **H5 replication** = same verdict as Study 1's development data under ≥ 10 of 12, with the 9 items of §7. H5 has
-   no overall verdict.
-c. **FA stable set.**
-   - FROZEN.md §10 says "B = 32" stays fixed for Mihili.
-   - The code computes B = round(0.6 × kept) instead: 23 for Mihili (38 kept), 40 for Jango (67 kept).
-   - So Study 1's Mihili FA ran with 23, not 32. FA was descriptive in Study 1, so no confirmatory verdict is affected.
-   - **Proposal:** for Jango, freeze the rule the code applies (B = round(0.6 × kept) = 40), and log the Study 1
-     wording mismatch under FROZEN.md §14. Your call.
-d. **Per-session AUROC undefined** (one class only): the session is left out of the H4b median and reported.
-e. **Development dry run of D_s** (§8): run before freezing, to check the code only?
+The draft (0189135) listed 5 open points. They were decided before any final Jango neural data was read, and are
+written into the sections above:
+
+1. **H4a and H4b are two separate tests**, each judged alone. → §7.
+2. **H5 replication** = Jango reaches the same verdict as Study 1's development data under ≥ 10 of 12 sessions, for
+   each of the 9 items of §7. There is no overall H5 verdict. → §7.
+3. **FA stable set for Jango:** B = round(0.6 × kept channels) = **40**, frozen. → §5.
+   Study 1's mismatch (FROZEN.md §10 says "B = 32" for Mihili; the code used B = 23) is logged as an implementation
+   error under FROZEN.md §14. Mihili's FA (descriptive only) will be re-run with B = 32 later, on a separate branch,
+   keeping both outputs. No Study 1 verdict changes.
+4. **Per-session AUROC undefined** (one class only): the session is left out of the H4b median and reported. If fewer
+   than 6 sessions have an AUROC, H4b is "not testable". → §7.
+5. **Dry run of D_s on the 4 development sessions**, to check the code works. Numbers are reported; no rule is changed
+   because of them unless the code itself is wrong (then the error is logged). → §8; results in the research log.
 
 ## 13. Session exclusion rule (copied from FROZEN.md §13, adapted to Jango)
 
