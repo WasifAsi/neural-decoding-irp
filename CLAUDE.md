@@ -88,7 +88,7 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - Copy the key figures for that entry from `results/...` into `docs/figures/` (results are git-ignored; `docs/figures/` is committed) and reference them from the log.
 
 ## Plain-language explanation (every phase)
-- At the end of each phase — **B3 data, neural analyses (phases 0–2), B4 simulation, B5 core pipeline, B6 experiments** — write `docs/explained/NN_<phase>.md` (`01_data_preprocessing.md` is the model to copy). Written: `01_data_preprocessing.md`, `02_simulation.md`, `03_neural_analyses.md` (updated 2026-12-20), `04_core_pipeline.md`; next: `05_experiments.md`.
+- At the end of each phase — **B3 data, neural analyses (phases 0–2), B4 simulation, B5 core pipeline, B6 experiments** — write `docs/explained/NN_<phase>.md` (`01_data_preprocessing.md` is the model to copy). Written: `01_data_preprocessing.md`, `02_simulation.md`, `03_neural_analyses.md` (updated 2026-12-20), `04_core_pipeline.md`, `05_experiments.md` (branch `docs/explained-05`).
 - Same style and sections: (1) big picture in one paragraph; (2) what the data/method is; (3) what was done and why, told as a story in order; (4) problems found (table: problem / how found / reported elsewhere? / what I did); (5) the resulting pipeline or method; (6) what changed from Methodology v5; (7) still open; (8) likely viva questions with answers; (9) a draft thesis paragraph; (10) where the proof is (log, figures, code, tests, commits).
 - Simple language for Wasif's future self, short sentences, analogies where they help, figures embedded from `docs/figures/`. Numbers must match `docs/research_log.md`; the log stays the detailed record.
 
@@ -138,4 +138,10 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] `restrict.py` (plan 15, RQ3 pilot): **pilot FAIL accepted** (selective − shrinkage E_O +0.061 [−0.056, +0.160]); γ → ∞ limits = no adaptation; selective curve never below the exact shrinkage curve; merged 718d5a0
 - [x] `docs/explained/04_core_pipeline.md` and the 2026-12-20 update of `03_neural_analyses.md` (`docs/catch-up-2026-12-20`)
 - [x] Plan 17: **Gate B PASSED** (rule written after the development results; means harm 88.9% of fits, +0.395 V_S, 5/5 sessions); `FROZEN.md` frozen 2026-12-20, tag `gate-B` (this commit); final-session guard relaxed in the same commit
-- [ ] **Now:** final-session checks (FROZEN.md §13), then plans A and B on the final sessions (FROZEN.md §10), Chewie then Mihili
+- [x] Final-session checks (FROZEN.md §13): 16/16 pass, none excluded; §9: none flagged; merged c8dd7e2
+- [x] Study 1 Plan A (final sessions): drift findings largely replicate (Chewie PD shift not significant; Mihili rotation opposite sign); merged 31bd028
+- [x] Study 1 Plan B: **all 10 confirmatory tests reported, 2 PASS** (Chewie 2a R 0.765, R_MA 0.819); Mihili 2a, all 2b and both RQ3 FAIL; merged 00d60d2
+- [x] EXPLORATORY (after final results) E1–E3 (merged 46b934e) and audit, E4, E5 (E5 verdict NO; merged 765cfe3); geometry wording corrected (drift-estimate variance, "NOT decoder harm")
+- [x] Study 2 (Jango ISO 2015): audit and roles (merged ae2160e); pipeline, pilot, `FROZEN_v2.md` frozen 2026-12-21, tag `study2-frozen` (merged a181cc6); final run: **all 16 tests PASS** (H1 −0.367 [−0.403, −0.332], 12/12), also without 10-29 / 11-02; none flagged (merged 419cf16)
+- [ ] Mihili FA re-run with B = 32 (FROZEN.md §14; branch `fix/mihili-fa-b32`, descriptive only); `docs/explained/05_experiments.md` (branch `docs/explained-05`)
+- [ ] **Now:** thesis writing

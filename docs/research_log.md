@@ -2181,3 +2181,16 @@ Then stop: FROZEN_v2 is not drafted in this step.
 - The three negative-R² days (08-25 to 08-27).
 
 ![Jango final D_s](figures/final_jango_ds.png)
+
+## 2026-12-21 — Docs: status checklist and README (Study 1 final, exploratory, Study 2)
+**Step:** docs only (`docs/status-2026-12-21`). No rule, build order or frozen file changed.
+**What I did:**
+- **`CLAUDE.md`, "Current status":** ticked the final-session checks, Study 1 Plan A and Plan B (10 tests, 2 PASS), the exploratory analyses E1–E5 and Study 2 (16/16 PASS), each with its merge commit. Listed the two open docs/fix branches (`fix/mihili-fa-b32`, `docs/explained-05`). Set "Now:" to thesis writing. In the plain-language section, the "Written:" list now names 05 (on its branch).
+- **`README.md`:** status table (B5, B6 Study 1, Study 2, thesis writing), a short summary of each study, the Jango data, the final-run and Study 2 commands, links to explainers 04 and 05 and to FROZEN_v2.md, and the list of built modules.
+
+**Why:** the user asked for it; the checklist and README were out of date (README still said B5 / B6 "Not started").
+**What I found:** all numbers were copied from the research log.
+**Decision:** none.
+**Evidence:** this entry's commit; `CLAUDE.md`, `README.md`.
+**Thesis section affected:** none.
+**Open questions:** —
