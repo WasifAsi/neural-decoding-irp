@@ -9,11 +9,6 @@ Plan A", "Final runs, Plan B", the four "EXPLORATORY" entries) and 2026-12-21 (a
 
 *Every number below is copied from the research log. Nothing here is new.*
 
-> **Note on Mihili FA numbers.** On 2026-12-21 I found that Study 1's FA adapter used a stable set of
-> B = 23 channels for Mihili, while FROZEN.md says B = 32 (logged under FROZEN.md §14). The Mihili **FA** numbers
-> below are the B = 23 values as first logged. They are re-run with B = 32 on branch `fix/mihili-fa-b32`, which
-> states the differences. FA is in none of Study 1's 10 confirmatory tests, so no verdict depends on it.
-
 ---
 
 ## 1. The big picture in one paragraph
@@ -110,7 +105,10 @@ offset is ~90% of it). Two results differ. Chewie's PD rotation is no longer cle
 | offset | −0.043 | 37.8% | −0.200 | 20.1% |
 | means | **+0.374** | **82.0%** | **+0.260** | **72.5%** |
 | mmd | +0.125 | 61.7% | −0.025 | 47.4% |
-| fa | +0.005 | 49.5% | −0.116 | 35.5% |
+| fa | +0.005 | 49.5% | −0.142 | 31.9% |
+
+*Mihili FA uses the frozen stable set B = 32. A first run used B = 23 by mistake; it was fixed under FROZEN.md §14,
+and no confirmatory verdict changed (research log 2026-12-21).*
 
 What it means:
 
@@ -258,7 +256,7 @@ The checks came first: all 12 final sessions pass the exclusion checks, and **no
 | E3 overstated the geometry prediction | Read-only audit | — | Wording corrected: the prediction was about drift-estimate variance, "NOT decoder harm" |
 | Pooled harm is trial-weighted and the families omit different directions | Read-only audit | — | E4 direction-balanced version; Study 2 tests use direction-balanced D_s |
 | Jango audit excluded 08-20 for one off-grid trial | First audit run | — | Code fixed to match the written rule before roles were set |
-| Study 1 FA used B = 23 for Mihili, not the frozen 32 | While writing FROZEN_v2 | FROZEN.md §14 | Logged; re-run on `fix/mihili-fa-b32`; no confirmatory verdict affected |
+| Study 1 FA used B = 23 for Mihili, not the frozen 32 | While writing FROZEN_v2 | FROZEN.md §14 | Re-run with B = 32 (old outputs kept); Mihili FA mean harm −0.116 → −0.142; 10-test table byte-identical |
 | Jango rate re-check differs by ≤ 0.16 Hz | §13 check | — | Traced to spikes before the binned frame starts; not a loader error |
 
 ## 5. The resulting pipeline
@@ -329,7 +327,8 @@ The checks came first: all 12 final sessions pass the exclusion checks, and **no
 - Detailed log with numbers: `docs/research_log.md` (2026-12-20 "Final-session checks" to 2026-12-21 "Study 2
   final run")
 - Frozen rules: `FROZEN.md` (tag `gate-B`), `FROZEN_v2.md` (tag `study2-frozen`)
-- Exploratory report: `docs/reports/2026-12-20_batch_report.md`
+- Exploratory report: `docs/reports/2026-12-20_batch_report.md`; Mihili FA B = 32 comparison:
+  `scripts/compare_mihili_fa_b32.py` → `results/final/Mihili/fa_b32_compare.txt`
 - Figures: `docs/figures/final_{chewie,mihili}_*.png`, `exploratory_e1`–`e5_*.png`, `jango_audit_counts.png`,
   `jango_pilot_harm.png`, `development_jango_*.png`, `final_jango_*.png`
 - Code: `src/irp/sessions.py`, `jango.py`, `layout_test.py`; scripts `run_final_checks.py`,

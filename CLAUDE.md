@@ -88,7 +88,7 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - Copy the key figures for that entry from `results/...` into `docs/figures/` (results are git-ignored; `docs/figures/` is committed) and reference them from the log.
 
 ## Plain-language explanation (every phase)
-- At the end of each phase — **B3 data, neural analyses (phases 0–2), B4 simulation, B5 core pipeline, B6 experiments** — write `docs/explained/NN_<phase>.md` (`01_data_preprocessing.md` is the model to copy). Written: `01_data_preprocessing.md`, `02_simulation.md`, `03_neural_analyses.md` (updated 2026-12-20), `04_core_pipeline.md`, `05_experiments.md` (branch `docs/explained-05`).
+- At the end of each phase — **B3 data, neural analyses (phases 0–2), B4 simulation, B5 core pipeline, B6 experiments** — write `docs/explained/NN_<phase>.md` (`01_data_preprocessing.md` is the model to copy). Written: `01_data_preprocessing.md`, `02_simulation.md`, `03_neural_analyses.md` (updated 2026-12-20), `04_core_pipeline.md`, `05_experiments.md`.
 - Same style and sections: (1) big picture in one paragraph; (2) what the data/method is; (3) what was done and why, told as a story in order; (4) problems found (table: problem / how found / reported elsewhere? / what I did); (5) the resulting pipeline or method; (6) what changed from Methodology v5; (7) still open; (8) likely viva questions with answers; (9) a draft thesis paragraph; (10) where the proof is (log, figures, code, tests, commits).
 - Simple language for Wasif's future self, short sentences, analogies where they help, figures embedded from `docs/figures/`. Numbers must match `docs/research_log.md`; the log stays the detailed record.
 
@@ -143,5 +143,5 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] Study 1 Plan B: **all 10 confirmatory tests reported, 2 PASS** (Chewie 2a R 0.765, R_MA 0.819); Mihili 2a, all 2b and both RQ3 FAIL; merged 00d60d2
 - [x] EXPLORATORY (after final results) E1–E3 (merged 46b934e) and audit, E4, E5 (E5 verdict NO; merged 765cfe3); geometry wording corrected (drift-estimate variance, "NOT decoder harm")
 - [x] Study 2 (Jango ISO 2015): audit and roles (merged ae2160e); pipeline, pilot, `FROZEN_v2.md` frozen 2026-12-21, tag `study2-frozen` (merged a181cc6); final run: **all 16 tests PASS** (H1 −0.367 [−0.403, −0.332], 12/12), also without 10-29 / 11-02; none flagged (merged 419cf16)
-- [ ] Mihili FA re-run with B = 32 (FROZEN.md §14; branch `fix/mihili-fa-b32`, descriptive only); `docs/explained/05_experiments.md` (branch `docs/explained-05`)
+- [x] Mihili FA re-run with B = 32 (FROZEN.md §14, descriptive only; no confirmatory verdict changed; merged 9d374c6); `docs/explained/05_experiments.md` (merged b1478d6)
 - [ ] **Now:** thesis writing

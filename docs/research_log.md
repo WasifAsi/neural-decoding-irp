@@ -2256,3 +2256,16 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Evidence:** this entry's commit; `scripts/run_score_real.py` (`fa_options`), `scripts/compare_mihili_fa_b32.py`; `results/final/Mihili/fa_b32_compare.txt`, `results/*_v1_invalid/`, `results/mihili_fa_b32.log`.
 **Thesis section affected:** Study 1 Results (FA, Mihili; descriptive); Methods (bug-fix record under FROZEN.md §14).
 **Open questions:** update the Mihili FA numbers in `docs/explained/05_experiments.md` (`docs/explained-05`) after both branches are merged.
+
+## 2026-12-21 — Docs: branches merged; explainer 05 uses the Mihili FA B = 32 numbers
+**Step:** docs only, on `main`. Merged `fix/mihili-fa-b32` (9d374c6), `docs/explained-05` (b1478d6) and `docs/status-2026-12-21` (3fa3dd4), in that order. The research-log conflicts were resolved by keeping all entries; the three 2026-12-21 entries are in commit order (explainer 05, status, FA fix), and no line from any branch was lost (checked line by line).
+**What I did:**
+- `docs/explained/05_experiments.md`: Mihili FA now uses the B = 32 values (mean harm −0.142, 31.9% harmful; was −0.116, 35.5%). The pointer note was removed and replaced with a one-line mention of the §14 fix under the harm table. The problems-table row and the "where the proof is" list were updated.
+- The other FA statements in 05 still hold with B = 32 (spread4 < adjacent4 in 10/10 Mihili sessions).
+- `CLAUDE.md` checklist: the FA re-run and explainer 05 are ticked with their merge commits. `README.md` now links 05 directly.
+**Why:** open question of the FA-fix entry above.
+**What I found:** no new numbers; all values come from the FA-fix entry.
+**Decision:** none.
+**Evidence:** this entry's commit; `docs/explained/05_experiments.md`, `CLAUDE.md`, `README.md`.
+**Thesis section affected:** none (docs).
+**Open questions:** —

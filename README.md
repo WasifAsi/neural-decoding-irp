@@ -100,7 +100,7 @@ The check scripts use the same functions as the loader (`irp.data`), so they alw
   - [02_simulation.md](docs/explained/02_simulation.md) — the harm formula, simulator and Gate A (B4)
   - [03_neural_analyses.md](docs/explained/03_neural_analyses.md) — trajectories, tuning drift and coverage / Gate N (phases 0–2)
   - [04_core_pipeline.md](docs/explained/04_core_pipeline.md) — decoder, adapters, harm score and restriction (B5)
-  - `05_experiments.md` — Study 1 final results, exploratory analyses, Study 2 (B6; on branch `docs/explained-05`)
+  - [05_experiments.md](docs/explained/05_experiments.md) — Study 1 final results, exploratory analyses, Study 2 (B6)
 - `FROZEN.md` (Study 1) and `FROZEN_v2.md` (Study 2) — frozen settings and tests, with their dates
 - [docs/research_log.md](docs/research_log.md) — dated log: what was done, numbers found, decisions, evidence
 - `docs/figures/` — key figures referenced from the log and explanations
