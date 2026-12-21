@@ -1858,3 +1858,87 @@ A session passes only if all five checks pass. A failing session is listed with 
 **Evidence:** this commit.
 **Thesis section affected:** Methods (Study 2 data and session split).
 **Open questions:** none yet.
+
+## 2026-12-21 — Study 2, phase 1: Jango data audit and session roles (results)
+**Step:** Study 2, phase 1
+**What I did:**
+- Wrote `src/irp/jango.py`, a metadata and data-quality reader for Jango xds files. It does not bin spikes or decode. Tests are in `tests/test_jango.py`.
+- Wrote `scripts/run_jango_audit.py`, which takes 17 s and writes `results/jango_audit/`.
+- Applied the rule committed in 0bee8e0 (written before loading) and put the roles in `src/irp/sessions.py`. That is the only place they live.
+- Added the Jango final-session guard: `sessions.check_not_final` → `FROZEN_v2.md`. Tests are in `tests/test_sessions.py`.
+- No decoder, drift, harm or score was computed. Spike data were used only for spike count / duration per channel; `spike_counts` was never read.
+
+**Why:** Study 2 needs a clean, pre-registered session split and a list of what the isometric task changes.
+
+**What I found:**
+- **Files and fields:**
+  - All 20 files load, with the same xds layout as Chewie (MATLAB v7.3, h5py).
+  - Jango-only fields: `force` (2 × T), `EMG` (7 channels), `EMG_names`, `spike_waveforms`.
+  - The trial table has 11 rows: number, startTime, endTime, result, tgtOnTime, goCueTime, tgtCorners, tgtCtr, tgtDir, isCatch, adapt.
+  - There is **no tgtID** and no bump rows. `tgtDir` is in **degrees** (Chewie: radians). `tgtCtr` agrees with `tgtDir` exactly (max difference 0.000°).
+  - Rows are read by header name.
+- **Timing fields:**
+  - Available: trial start, tgtOnTime, goCueTime (median 1.0 ms after tgtOn), trial end. Go → end median 1.18–1.30 s.
+  - There is **no movement or force onset** field.
+  - 1 ms samples, no time gaps, 900–906 s per session.
+- **Trials and targets:**
+  - 163–227 rewarded (`R`) trials per session. Many sessions have no aborts or fails.
+  - 8 targets at −135…180° in 45° steps, radius 10.
+  - One rewarded trial in 08-20 has a target at −19.7° (tgtCtr (7.07, −2.54)). It is not an outer target; it is dropped and counted.
+  - The go cue is missing in 4 rewarded trials (07-30, 08-08, 08-27, 08-31).
+- **Behaviour:**
+  - The cursor is a linear read-out of force (x correlation 0.99999 in 08-20).
+  - Units are unknown (not in `meta`). Force is in JR3 units with a large per-session offset (session medians x −365…−197, y −190…−108). The cursor endpoint is 3.2–3.4 cursor units for targets at radius 10.
+  - Endpoint-vs-label check (hold-period mean, decision-3 method): 2×2 map R² 0.955–0.990, 4 trials > 33.75° off (08-01, 08-25, 08-28, 09-05).
+- **Channels:**
+  - 86–96 per session; 85 electrodes are common to the 17 passing sessions (matched by name).
+  - Median rate 2.1–13.9 Hz per session (09-08 highest; 11-02 lowest, also only 86 channels); 14–37 channels < 1 Hz.
+- **Rule outcome** (min successful trials per direction per half; needs ≥ 12):
+
+| Session | Passes | Min per dir/half | Role |
+|---|---|---|---|
+| 07-30 | no | 8 | excluded |
+| 07-31 | no | 11 | excluded |
+| 08-01 | yes | 12 | **source** |
+| 08-05, 08-06, 08-07, 08-08 | yes | 13–14 | **development** |
+| 08-09, 08-20, 08-24, 08-25, 08-26, 08-27, 08-28 | yes | 12–13 | **final** |
+| 08-31 | no | 10 | excluded |
+| 09-05, 09-06, 09-08, 10-29, 11-02 | yes | 12–13 | **final** |
+
+  17 of 20 pass: source 1, development 4, final 12.
+
+- **Implementation problem found and fixed (before roles were written down):**
+  - The first audit run excluded 08-20 for "labels not readable" because of the one −19.7° trial. My code was stricter than the written rule, which asks only that labels be readable. A readable but off-grid label is not an outer direction, so it should not be counted, not fail the session.
+  - Fix: labels readable = finite `tgtDir` for successful trials; off-grid trials are dropped and counted. 08-20 then passes (13 per direction per half), and the final list gains 08-20.
+  - The rule text is unchanged, and no outcome was seen.
+
+**Decision:**
+- Roles as in the table, in `sessions.py`.
+- Jango final sessions are locked until `FROZEN_v2.md` is frozen (`sessions.lock_file`). Tests check that all 12 are refused now and that Chewie / Mihili are unaffected.
+- `run_plan` is limited to Chewie / Mihili, so Study 1 scripts cannot run on Jango.
+
+**Evidence:**
+- Rule commit 0bee8e0 and this entry's commit.
+- `src/irp/jango.py`, `scripts/run_jango_audit.py`.
+- `results/jango_audit/` (audit.csv, direction_counts.csv, channel_rates.csv, field_diff.csv, session_roles.csv, summary.txt).
+- `docs/figures/jango_audit_counts.png`.
+
+**Thesis section affected:** Methods (Study 2 data, cleaning, session split).
+**Open questions (for Wasif, phase 2; none decided here):**
+1. **Decoder target:**
+   - force (centred how? the offset changes by day);
+   - its time derivative dF/dt (closest to Study 1's velocity);
+   - or `curs_v` (≈ scaled dF/dt, since the cursor is linear in force).
+2. **Window:** there is no onset field.
+   - Option (a): compute force onset with the Study 1 onset rule on force-rate (dF/dt) magnitude (20% of peak, peak ≥ 30% of the median, 100–700 ms after go).
+   - Option (b): align on go cue.
+   - Option (c): trial start → end, as in the eLife paper.
+   - Also: keep [onset − 300, onset + 700 ms]? Go → end is only ~1.2 s and includes the 0.8 s hold.
+3. **Label check:** drop the 4 trials whose endpoint is > 33.75° from the label (as decision 3)? Drop the 4 rewarded trials without a go cue?
+4. **Channels:** use the 85 electrodes common to all 17 passing sessions? (11-02 has only 86.) Keep the Study 1 1 Hz drop fitted on the source?
+5. **Firing-rate level** differs a lot between days (median 2.1–13.9 Hz). Accept it as drift, or check thresholds and recording settings first?
+6. **Budget grid and layouts:** reuse {1, 2, 4, 6} × {2, 4, 8} and the 23 direction sets? The calibration halves have ≥ 12 per direction, so all cells are feasible.
+7. **EMG:** ignore it (my assumption), or keep it for later?
+8. **Gaps in dates:** the final block spans 08-09 → 11-02 (up to 93 days after the source). Stratify by days since source?
+
+![Jango audit counts](figures/jango_audit_counts.png)

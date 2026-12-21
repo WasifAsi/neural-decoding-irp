@@ -20,6 +20,8 @@ def test_roles_are_chronological_and_disjoint():
     ("Chewie_20160927_001", "source"), ("Chewie_20161007_001", "development"),
     ("Chewie_20161011_001", "final"), ("Mihili_20140203_001", "source"),
     ("Mihili_20140307_001", "final"), ("Chewie_20990101_001", "unassigned"), ("Other_20160101_001", "unassigned"),
+    ("Jango_20150801_001", "source"), ("Jango_20150808_001", "development"), ("Jango_20150809_001", "final"),
+    ("Jango_20150730_001", "unassigned"), ("Jango_20150831_001", "unassigned"),
 ])
 def test_role(name, expected):
     assert sessions.role(name) == expected
@@ -68,3 +70,34 @@ def test_run_plan_defaults_and_final(tmp_path):
     assert sessions.figure_name("d.png", q) == "final_mihili_d.png"
     with pytest.raises(SystemExit):
         sessions.run_plan(["--monkey", "Mihili"])          # Mihili has no development sessions
+
+
+def test_jango_counts_match_the_audit_rule():
+    assert len(sessions.development("Jango")) == 4 and len(sessions.final("Jango")) == 12
+
+
+def test_jango_final_locked_until_frozen_v2(monkeypatch):
+    """Jango final sessions are locked by FROZEN_v2.md, independently of Study 1's FROZEN.md."""
+    assert sessions.lock_file("Jango_20151102_001") == sessions.FROZEN_V2_FILE
+    assert sessions.lock_file("Chewie_20161104_001") == sessions.FROZEN_FILE
+    monkeypatch.setattr(sessions, "frozen", lambda path=None: path == sessions.FROZEN_FILE)  # v1 frozen, v2 not
+    sessions.check_not_final("Chewie_20161104_001")                # Study 1 final: unlocked
+    sessions.check_not_final("Jango_20150801_001")                 # Jango source: fine
+    sessions.check_not_final("Jango_20150808_001")                 # Jango development: fine
+    with pytest.raises(ValueError, match="FROZEN_v2.md"):
+        sessions.check_not_final("Jango_20151102_001")
+    monkeypatch.setattr(sessions, "frozen", lambda path=None: True)
+    sessions.check_not_final("Jango_20151102_001")                 # allowed once FROZEN_v2.md is frozen
+
+
+def test_jango_final_locked_now():
+    """With the real repo files (FROZEN_v2.md not frozen), every Jango final session is refused."""
+    assert not sessions.frozen(sessions.FROZEN_V2_FILE)
+    for name in sessions.final("Jango"):
+        with pytest.raises(ValueError):
+            sessions.check_not_final(name)
+
+
+def test_run_plan_is_study1_only():
+    with pytest.raises(SystemExit):
+        sessions.run_plan(["--monkey", "Jango"])
