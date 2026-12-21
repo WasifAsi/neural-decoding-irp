@@ -2083,3 +2083,33 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Evidence:** this commit (FROZEN_v2.md draft updated in the same commit).
 **Thesis section affected:** Methods (Study 2 tests); Study 1 Results (FA, Mihili; descriptive).
 **Open questions:** the Mihili FA re-run is pending.
+
+## 2026-12-21 — Study 2: D_s code dry run on the 4 development sessions (code check, not a test)
+**Step:** Study 2, before freezing FROZEN_v2.md (§12 (5))
+**What I did:**
+- Wrote `src/irp/layout_test.py`: per-direction MSE rows, direction-balanced family harm H_F, D_s, and the H1–H3 verdict (10,000 session resamples, seed 2026). Tests are in `tests/test_layout_test.py`.
+- Wrote `scripts/run_jango_ds.py` (none, offset, means and fa on all 2- and 4-direction frozen subsets, with the Study 1 setup code). Committed in 0544490 **before** the run.
+- Ran it on the 4 development sessions: 104 s, 4 workers.
+
+**Why:** Check that the H1–H3 code works before freezing. This is not a test, and no rule depends on these numbers.
+
+**What I found:**
+- **Code check:** the trial-weighted omitted harm rebuilt from the per-direction rows equals the pilot's `fits.csv` on all 1,056 fits for offset, means and fa (max |difference| 4.4e-16). The code is correct, so nothing was changed.
+- **Dry-run numbers** (× V_S; n_min = 4 of 4 for 4 sessions):
+
+| Test | D_s 08-05 / 08-06 / 08-07 / 08-08 | Mean [bootstrap 95% CI] | Would pass? |
+|---|---|---|---|
+| H1 means, spread4 − adjacent4 | −0.353 / −0.343 / −0.361 / −0.309 | −0.341 [−0.357, −0.320] | yes |
+| H2 offset, spread4 − adjacent4 | −0.084 / −0.063 / −0.057 / −0.045 | −0.062 [−0.077, −0.050] | yes |
+| H2 fa, spread4 − adjacent4 | −0.050 / −0.048 / −0.049 / −0.043 | −0.047 [−0.049, −0.044] | yes |
+| H3 offset, opposite2 − adjacent2 | −0.096 / −0.058 / −0.052 / −0.043 | −0.062 [−0.085, −0.047] | yes |
+
+- With only 4 sessions, the bootstrap interval is narrow and of little meaning. These are development data, already used to form the hypotheses.
+
+**Decision:** none. No rule is changed; FROZEN_v2.md stays DRAFT and Jango final sessions stay locked.
+**Evidence:**
+- Commit 0544490 (code, before the run) and this commit.
+- `results/jango_ds/development/` (dirs.csv, ds.csv, verdicts.csv, check.txt, summary.txt, memory.json), `results/jango_ds_dev.log`.
+
+**Thesis section affected:** Methods (Study 2 tests).
+**Open questions:** none.
