@@ -72,7 +72,7 @@ def session_job(job):
     subsets = calib.load_subsets(paths["results_root"] / "calib_subsets")
     subsets = subsets[subsets.session == name]
     preds = {"none": sr_predict_none(dec, X, n_hist)}
-    opts = dict(offset={}, means={}, mmd=dict(lambda0=sr.LAMBDA0_MMD), fa=dict(source_fa=sfa))
+    opts = dict(offset={}, means={}, mmd=dict(lambda0=sr.LAMBDA0_MMD), fa=sr.fa_options(sfa, monkey))
     dir_rows, e5_rows = [], []
     dt, Vt = d[test], V[test]
     n_k = np.array([(dt == k).sum() for k in range(N_DIRS)])
