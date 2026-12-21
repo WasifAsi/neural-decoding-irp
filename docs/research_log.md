@@ -1942,3 +1942,30 @@ A session passes only if all five checks pass. A failing session is listed with 
 8. **Gaps in dates:** the final block spans 08-09 → 11-02 (up to 93 days after the source). Stratify by days since source?
 
 ![Jango audit counts](figures/jango_audit_counts.png)
+
+## 2026-12-21 — Study 2, phase 2: Jango pipeline decisions (Wasif, written before building)
+**Step:** Study 2, phase 2 (setup on source + 4 development sessions; final Jango sessions stay locked)
+**What I did:** Recorded Wasif's decisions for the Jango pipeline **before** any Jango neural data are binned or any decoder is fitted.
+
+**Decisions (Wasif, 2026-12-21):**
+1. **Decoder target:** 2-D force relative to each trial's centre-hold baseline. Baseline = the mean force in the hold before the go cue.
+2. **Window:** Study 1's onset rule applied to **cursor speed**; window = onset −300 to +700 ms. If a window does not fit inside the trial, report how many and drop them.
+3. **Trial rules:** drop the 4 trials whose endpoint is > 33.75° from their label, and the 4 rewarded trials with no go cue.
+4. **Channels:** the 85 electrodes common to all 17 passing sessions; 1 Hz drop fitted on the source day.
+5. **Decoder and adapter settings:** Study 1's frozen hyperparameters (FROZEN.md §4–6), no re-tuning. Rule-based constants are recomputed on Jango's source day, as for Mihili.
+6. **Calibration subsets:** the same grid and 23 layouts as Study 1, drawn for all Jango sessions from metadata only. Saved with a SHA-256 and never regenerated.
+7. **Firing-rate swings:** check the xds `meta` for recording settings (thresholds etc.) and report; no pipeline change.
+8. **EMG** is ignored.
+9. **Days since source:** results by days since source are descriptive only.
+
+**Pilot (development only, 4 sessions):**
+- no-adaptation R²;
+- harm per adapter;
+- spread4 vs adjacent4 (descriptive);
+- whether harm is measurable (like Gate B).
+
+Then stop: FROZEN_v2 is not drafted in this step.
+
+**Evidence:** this commit.
+**Thesis section affected:** Methods (Study 2 pipeline).
+**Open questions:** —
