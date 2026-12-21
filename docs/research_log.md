@@ -1715,3 +1715,117 @@ The means adapter helps the calibrated directions as much as offset (−0.15 V_S
 ![EXPLORATORY E1](figures/exploratory_e1_mihili_vs_chewie.png)
 ![EXPLORATORY E2](figures/exploratory_e2_warning_U.png)
 ![EXPLORATORY E3](figures/exploratory_e3_layout.png)
+
+## 2026-12-20 — EXPLORATORY (after final results): read-only audit of the spread-4 vs adjacent-4 comparison (Part 1)
+**Step:** `feat/exploratory-2`, Part 1. Nothing computed. This entry only reads code and logs.
+**What I found** (full evidence table in `docs/reports/2026-12-20_batch_report.md`):
+- **Scope:**
+  - The 19 Dec prediction (this log, line 693) covers the **variance of a drift estimate under M2, "NOT decoder harm"**.
+  - There was **no predeclared test of omitted-direction harm by layout**. Gate B (FROZEN.md lines 21–26) tests harm pooled over all layouts. RQ1 by layout is descriptive (FROZEN.md lines 147–149, 246–247).
+  - E3's "geometry prediction holds for harm" is therefore an exploratory reading, not a test.
+- **Layouts** (`src/irp/calib.py` lines 4–7, 40–46, 53–70; direction k = 45k°, counter-clockwise, CLAUDE.md decision 4):
+  - adjacent4 = {45r, 45r+45, 45r+90, 45r+135}°, 8 rotations.
+  - spread4 = {0, 90, 180, 270}° or {45, 135, 225, 315}°, 2 rotations.
+  - Every direction is omitted equally often within each family (adjacent4: 4 of 8 sets; spread4: 1 of 2).
+  - Each set has the same fits (4 r × 3 seeds). Families differ in number of sets (8 vs 2), which only matters when the two are pooled.
+  - Test trials are identical for the same session and omitted direction: fixed second chronological half (`run_score_real.py` lines 85, 102).
+  - Harm per fit, however, pools the omitted test trials (trial-weighted, line 122), so the two families pool **different sets of omitted directions**.
+- **Adapters** (`src/irp/adapters.py`):
+  - offset (lines 109–118): shift = equal-weight mean over the calibrated directions of (calibration mean − source mean of the same directions), sqrt-count space.
+  - means (lines 219–243): A0 = (C − S)(S + λ0′I)⁻¹ in the top 16 PCs, with **no offset term**.
+  - The opposite-pair cancellation argument therefore applies to offset, not directly to means.
+  - The 82% / 73% figures are the **means** adapter.
+- **Aggregation:**
+  - Harm = (trial-weighted omitted test MSE − none's) / V_S per fit. Only 2- and 4-direction fits enter the omitted rates (8-direction fits have no omitted directions; `n_dirs < 8`).
+  - E3's ordering used averages over all fits, not each session.
+  - There is **no same-day matched update control**: only the within-day drift check, and the same-day control table at line 889 has 9 of 40 empty cells.
+- **Saved outputs:**
+  - Per-fit pooled harm / represented change with session, layout, r, seed: `results/**/score_real/fits.csv`.
+  - Direction-averaged E_O / E_C (means = A0): `results/final/*/restrict/fits.csv`, `results/exploratory/exploratory_eo.csv`.
+  - **Per-direction errors are not saved anywhere.**
+- **U** uses only the fitted A, the decoder and the source day's omitted-direction examples (`run_score_real.py` lines 96–99, 126–127). It needs **no new-day omitted data or labels**, only which directions were calibrated.
+
+**Decision:** the comparison is balanced by direction at the set level, but pooled harm is trial-weighted and the families omit different direction sets. So E4 adds a direction-balanced version from per-direction errors, which must be computed.
+**Evidence:** this entry; report `docs/reports/2026-12-20_batch_report.md`.
+
+## 2026-12-20 — EXPLORATORY (after final results): E5 mechanism — rule (written BEFORE computing)
+**Question:** does calibration layout cause harm by biasing the estimate of the shared offset? Opposite and spread layouts cancel parts of the direction-dependent drift. Adapter: **offset only**; means has no offset term (audit above).
+**Sessions:** Chewie development (5), Chewie final (6), Mihili final (10), each against its own source day. Frozen decoder and offset adapter; all frozen 2- and 4-direction subsets.
+**Definitions:**
+- Drift per direction: Δ(θ_k) = calibration-half mean (all pool trials of direction k, window bins) − source mean of direction k, in the offset adapter's own space (sqrt counts of the decoder's kept channels).
+- Reference offset: b8 = mean over the 8 directions of Δ(θ_k), equal weight. This is what the offset adapter would estimate from every calibration-half trial of all 8 directions.
+- Static gain: G = Σ_lags readout_lagᵀ · components. A constant sqrt-count shift e moves every predicted velocity by G e.
+
+**Measures:**
+- **(a) Observed offset error per fit:** e = shift_fit − b8, where shift_fit is exactly the adapter's `shift_`.
+  - Primary: B_obs = ‖G e‖² / V_S (velocity-space bias power, same units as harm).
+  - Secondary: ‖e‖² (channel space).
+- **(b) Predicted bias per direction set S:**
+  - Fit Δ per channel with [1, cos θ, sin θ, cos 2θ, sin 2θ] (`irp.geometry.design(…, "M3")`) by least squares on the 8 directions.
+  - ê_S = mean over k ∈ S of the fitted first + second harmonic part (the shared term cancels).
+  - B_pred = ‖G ê_S‖² / V_S. No trial noise.
+- **(c) Does the prediction match?** Per group: Spearman between B_pred and the mean B_obs (over r and seed), units = (session, direction set) with the 20 two- and four-direction sets.
+  - **"Matches"** if ρ ≥ 0.5 and the session-bootstrap 95% CI lower end > 0 (2,000 resamples, seed 2026).
+  - Also reported: mean B_pred and B_obs by layout.
+- **(d) Does the error explain harm?** Per session: Spearman between B_obs and harm_offset over its 2- and 4-direction fits.
+  - **"Explains"** if ρ ≥ 0.5 in at least 80% of sessions (≥ 4 of 5, ≥ 5 of 6, ≥ 8 of 10).
+  - Descriptive: the same within each layout.
+- **Verdict:**
+  - **YES** if (c) matches and (d) explains in all three groups.
+  - **PARTIAL** if both hold in at least one group but not all.
+  - **NO** otherwise.
+  - Thresholds chosen now, before computing, mirroring the earlier rules (ρ cut-off 0.5 like the AUROC-style "clear" cut-offs; 80% session count as in FROZEN.md §12 (2)). They are exploratory and not confirmatory.
+- **Analytic cancellation table:** for each layout and every rotation, mean over the set of cos θ, sin θ (1st harmonic) and cos 2θ, sin 2θ (2nd). A harmonic "cancels" if every mean is < 1e-12 for every rotation.
+
+**Checks:**
+- The recomputed offset shift reproduces the saved harm_offset.
+- Per-direction MSEs, trial-weighted, reproduce the saved harm_k: tolerance 1e-9 for none / offset / means / fa, 1e-6 for mmd (optimiser).
+
+## 2026-12-20 — EXPLORATORY (after final results): E4 harm severity and E5 offset-bias mechanism — results
+**Step:** `feat/exploratory-2`, Parts 2–3. The E5 rule is the entry above (committed 9ecef6d before computing).
+**What I did:**
+- `scripts/run_exploratory2_compute.py`: frozen pipeline; 21 sessions × 276 subsets; 1,039 s, 5 workers, ≤ 293 MB per worker.
+  - Per-direction test MSE for none, offset, means, mmd and fa, plus the offset-shift error, for every frozen subset.
+  - Pooled like the frozen run, these reproduce every saved harm and represented change (max difference 7e-16).
+- `scripts/run_exploratory2.py` → `results/exploratory2/`; figures `exploratory_e4_severity.png`, `exploratory_e5_mechanism.png`.
+
+**What I found (details and tables: `docs/reports/2026-12-20_batch_report.md`):**
+- **E4, means:**
+  - Median harm with adjacent / opposite layouts is 0.18–0.54 V_S; the 90th percentile reaches 0.55–1.10 V_S.
+  - Spread4 median is −0.07 to 0.00.
+  - The **all-8-direction** error gets worse than none in 59–91% of adjacent / opposite fits, 32–49% with spread4, and 29–45% with all 8 directions.
+- **E4, offset:**
+  - Overall error worse in ≤ 33% (Chewie final) and ≤ 17% (Mihili) of fits, 0–5% with spread4 or opposite2.
+  - On development it is worse in 50–61% of adjacent fits.
+- **E4, mmd:** overall error worse in about half of all fits in every layout, including all8 on Chewie final (51%).
+- **E4, per session:** spread4 has lower mean harm than adjacent4 in 5/5, 6/6, 10/10 sessions (means, offset, fa) and 4/5, 6/6, 9/10 (mmd). The direction-balanced version keeps the same ordering. r helps slowly.
+- **E5, analytic cancellation:**
+
+| Layout | 1st harmonic | 2nd harmonic |
+|---|---|---|
+| opposite2 | cancels | does not |
+| adjacent4 | does not | cancels |
+| spread4 | cancels | cancels |
+| adjacent2 | does not | does not |
+
+- **E5 (c):** predicted vs observed offset bias, Spearman 0.961 / 0.977 / 0.897; all CIs above 0 → **matches** in all three groups.
+- **E5 (d):** offset error vs harm per session, ρ ≥ 0.5 in 3/5, 3/6, 4/10 (median 0.70 / 0.53 / 0.32) → **does not explain** in any group.
+- **E5 VERDICT (rule): NO.**
+  - Layout sets the offset bias almost exactly as predicted, and the layout ordering of bias matches the ordering of offset harm.
+  - But across single fits within a session, the bias does not explain harm well enough to pass the rule.
+  - This concerns offset only; means has no offset term.
+
+**Decision:** none. Exploratory; no confirmatory verdict changed. Decisions made without Wasif are listed in the batch report.
+**Evidence:**
+- Commits 9ecef6d (rule) and this entry's commit.
+- Scripts `scripts/run_exploratory2_compute.py`, `scripts/run_exploratory2.py`.
+- `results/exploratory2/` (summary, CSVs, checks, batches), `results/exploratory2_compute.log`.
+- Figures `docs/figures/exploratory_e4_severity.png`, `exploratory_e5_mechanism.png`; report `docs/reports/2026-12-20_batch_report.md`.
+
+**Thesis section affected:** Discussion (severity of harm; layout advice; offset-bias mechanism, exploratory). Correct the E3 wording ("geometry prediction holds for harm" was not a predeclared test).
+**Open questions:**
+- A same-day matched update control does not exist.
+- The means adapter's layout effect has no tested mechanism.
+
+![EXPLORATORY E4](figures/exploratory_e4_severity.png)
+![EXPLORATORY E5](figures/exploratory_e5_mechanism.png)
