@@ -1969,3 +1969,77 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Evidence:** this commit.
 **Thesis section affected:** Methods (Study 2 pipeline).
 **Open questions:** —
+
+## 2026-12-21 — Study 2, phase 2: Jango pipeline built and development pilot (results)
+**Step:** Study 2, phase 2 (source 08-01 + development 08-05, 08-06, 08-07, 08-08; final Jango sessions locked)
+**What I did:**
+- **Loader:** `jango.select_trials` (behaviour only) and `jango.load_session`.
+  - Target = 2-D force minus the trial's centre-hold baseline, where the baseline is the mean force in [go − 200 ms, go). 200 ms is the shortest centre hold in this task (README: 0.2–1.0 s), so the baseline always lies in the hold.
+  - Onset = Study 1 rule on cursor speed; window onset −300 → +700 ms plus 3 history bins.
+  - Channels: the 85 electrodes common to the 17 passing sessions.
+  - `model.load` sends Jango names to this loader after the final-session guard.
+- **Refactor:** the window and binning code in `data.py` was moved into shared helpers (`window_bounds`, `cut_and_bin`, `bin_layout`). Study 1 output is byte-identical: Chewie 09-28 X/V/trial-id hash 8b2ff7e7… before and after. The smoke test passes.
+- **Subsets:** `scripts/make_calib_subsets.py --monkey Jango` drew 4,416 subsets (16 sessions × 276), the same grid and 23 layouts. Stored in `results/jango_calib_subsets/`, SHA-256 **dfaa6dd03d213ed5…**, never regenerated. The code commit is recorded in its config.
+- **Pilot:** `scripts/run_jango_pilot.py` (committed b619669 before running).
+  - The development fits use `run_score_real.session_job` unchanged; it now accepts a subsets folder, and its default is unchanged.
+  - The "harm measurable" check copies the Gate B criteria (FROZEN.md §1) unchanged, with ⌈0.8 × 4⌉ = 4 of 4 sessions.
+  - 207 s, 4 workers.
+
+**Why:** Decisions of 051b655; check that Study 1's question can be asked on Jango before freezing anything.
+
+**What I found:**
+- **Trial selection** (all 17 sessions, behaviour only):
+  - 204–226 trials kept; ≥ 25 per direction.
+  - Dropped:
+    - 2 with no go cue (08-08, 08-27);
+    - 1 off-grid trial (08-20);
+    - 4 label mismatches (08-01, 08-25, 08-28, 09-05), the same 4 as the audit;
+    - 10 with no valid onset (0–2 per session);
+    - **2 windows outside the trial** (08-07, 08-27; 1 each).
+- **Source decoder** (frozen settings, no re-tuning):
+  - 85 → **67 channels** kept by the 1 Hz drop; k = 40.
+  - **Source CV R² 0.808 ± 0.005** (Chewie 0.715), as a check only.
+  - Constants recomputed on 08-01: V_S 220,514 (force units²), target SD 329.3, σ̂² 0.2941, **τ 0.01470**, **λ0′ 0.00480**. FA k = 4 stays fixed.
+- **Development pilot** (2- and 4-direction fits; harm in V_S):
+
+| Session | Days | No-adapt test R² | offset | **means** | mmd | fa |
+|---|---|---|---|---|---|---|
+| 08-05 | 4 | 0.643 | +0.055 (67%) | **+0.400 (95%)** | +0.031 (66%) | +0.026 (62%) |
+| 08-06 | 5 | 0.295 | −0.314 (4%) | **+0.038 (57%)** | −0.278 (0%) | −0.312 (1%) |
+| 08-07 | 6 | 0.344 | −0.305 (0%) | **+0.172 (73%)** | −0.166 (8%) | −0.331 (1%) |
+| 08-08 | 7 | 0.664 | −0.008 (40%) | **+0.373 (99%)** | +0.031 (72%) | +0.011 (50%) |
+| pooled | | | −0.143 (28%) | **+0.246 (81%)** | −0.095 (37%) | −0.151 (28%) |
+
+  Each cell is the mean harm (share of fits that are harmful).
+
+- **Harm measurable** (Gate B criteria, means):
+  1. 81.2% harmful > 50% ✓
+  2. 4/4 sessions > 0 ✓
+  3. session-level mean +0.246, bootstrap 95% CI [+0.105, +0.387] ✓
+
+  → **YES**.
+- **spread4 vs adjacent4** (descriptive): spread4 has lower mean harm in **4/4 sessions for every adapter**. For means: spread4 −0.125 vs adjacent4 +0.218.
+- **Scores** (descriptive, 4 sessions): R (means) AUROC 0.735 [0.692, 0.947]; R_MA 0.736 [0.682, 0.971].
+- **08-06 and 08-07** have low no-adaptation R² (0.30, 0.34). There, offset, mmd and fa *improve* the omitted directions (harm about −0.3). means does not, because it has no offset term, the same pattern as Study 1.
+- **Recording settings** (xds `meta`, all 20 files):
+  - There are no threshold or gain fields.
+  - `knownProblems` is identical in every file: encoder timestamps interpolated; no electrode map file.
+  - The raw file name changes from `IsoBoxCO` (07-30 … 09-08) to **`IsoCO` (10-29, 11-02)**, which may mean a changed setup. Both are final sessions.
+  - The firing-rate swings cannot be explained from `meta`. No pipeline change (decision 7).
+
+**Decision:** none beyond 051b655. FROZEN_v2 is not drafted. The open items are below.
+**Evidence:**
+- Commits 051b655 (decisions), loader commit, b619669 (pilot script, before running), and this commit.
+- `src/irp/jango.py`, `src/irp/data.py` (helpers), `src/irp/model.py` (dispatch).
+- `scripts/make_calib_subsets.py`, `scripts/run_jango_pilot.py`.
+- `results/jango_calib_subsets/`, `results/jango_pilot/` (selection.csv, source.json, fits.csv, per_session.csv, layout.csv, summary.txt, memory.json), `results/jango_pilot.log`.
+- `docs/figures/jango_pilot_harm.png`.
+
+**Thesis section affected:** Methods (Study 2 pipeline); Results (Study 2 pilot, descriptive).
+**Open questions (for Wasif):**
+1. Accept the baseline window [go − 200 ms, go)? This is my implementation of "the hold before the go cue".
+2. 10-29 and 11-02 come from an `IsoCO` file, not `IsoBoxCO`. Keep them as final (the rule is by date only), with a pre-registered sensitivity check without them?
+3. Which Study 1 claims does Study 2 test (RQ2 R/R_MA for means; RQ3 restriction with Study 1's frozen §8 values; layout)? With what pass rules and session thresholds (12 final → ⌈0.8 × 12⌉ = 10)?
+4. A 09-30-style sensitivity rule for 08-06 / 08-07 (low no-adaptation R²)? I suggest none, since these are development sessions only.
+
+![Jango pilot](figures/jango_pilot_harm.png)
