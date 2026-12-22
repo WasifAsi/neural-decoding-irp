@@ -2512,3 +2512,13 @@ Then stop: FROZEN_v2 is not drafted in this step.
 
 ![PILOT gate threshold](figures/gate_pilot_threshold.png)
 ![PILOT gate policies](figures/gate_pilot_policies.png)
+
+## 2026-12-22 — Results manifest: gate pilot added
+**Step:** Provenance (on `main`, after merging `feat/gate-pilot`)
+**What I did:** Merged `feat/gate-pilot` (PILOT, development data, NO-GO). Added `results/gate_pilot/` (18 files) to `results/MANIFEST.sha256` and to the backup with `python scripts/make_results_manifest.py --add gate_pilot --backup …`. The script's folder list has one new entry, `gate_pilot`.
+**Why:** The pilot's saved outputs are reported in this log, so they need the same fingerprint and backup as the other results.
+**What I found:** 608 earlier lines unchanged (byte-compared), now **626 files**. `sha256sum -c` passes on both `results/` and the backup `backups/results_2026-12-22/` (same disk as the originals). SHA-256 of the extended manifest: `8ab36c9a4cab4071c6e3bc43f05ade1151e77d28ef9dd625ddc54ed3fea8f77e`.
+**Decision:** None; no result, rule or verdict changed.
+**Evidence:** `results/MANIFEST.sha256`, `scripts/make_results_manifest.py`.
+**Thesis section affected:** Reproducibility / data availability.
+**Open questions:** The backup is still on the same disk.
