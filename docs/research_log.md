@@ -2844,3 +2844,45 @@ This replaces my earlier detail that an unjudgeable session does not count as "n
 **Evidence:** this commit (rule only).
 **Thesis section affected:** Methods (Study 3 tests).
 **Open questions:** —
+
+## 2026-12-22 — Study 3: matched trials on the final sessions (behaviour only), remaining code adapted, draft updated
+**Step:** Study 3, before freezing, branch `feat/spike-setup`. Rule: cb2d083 (before counting).
+**What I did:**
+- **Count** (`scripts/checks/count_spike_matches.py`, committed in b14352b before the final-session count): the drift script's own matching, using the trial table and cursor only. The script stops if any spike field is opened, including the lengths of the spike lists. On the development sessions it gives the drift script's saved pair counts.
+- **S5.2 rule** in `irp.study3` (judgeable sessions, "not testable").
+- **§13 checks and descriptive analyses adapted to Spike** (6cb2b5e, committed before running): `run_spike_final_checks.py`, `run_spike_descriptive.py` (harm, harm prediction, size / aim split), `run_restrict.py --monkey Spike` (frozen penalties, no tuning). In the final run every script uses only the sessions that pass §13.
+- **Dry run on the 4 development sessions** (code check; 4 min 10 s).
+
+**What I found:**
+- **7 of 8 final sessions are judgeable**, so S5.2 is testable and needs 6 of 7. Without 11-08: 6 judgeable, needs 5 of 6.
+
+| Final session | Pairs | Smallest direction | km | Judgeable |
+|---|---|---|---|---|
+| 10-18 | 111 | 9 | 4 | yes |
+| 10-23 | 95 | 8 | 4 | yes |
+| 10-25 | 103 | **3** (315°) | 1 | **no** |
+| 11-05 | 112 | 11 | 5 | yes |
+| 11-07 | 80 | 5 | 2 | yes |
+| 11-08 | 81 | 6 | 3 | yes |
+| 11-09 | 85 | 7 | 3 | yes |
+| 11-12 | 112 | 11 | 5 | yes |
+
+- My earlier guess was wrong: 11-08 and 11-09 have enough matched trials; 10-25 does not, although it has 210 kept trials.
+- **Development code check:**
+  - §13: 4/4 pass; maximum firing-rate difference 0.0017 Hz.
+  - All 1,104 fits equal the pilot's (maximum difference 0). The 8-test table is unchanged.
+  - Harm prediction: R_MA pooled AUROC 0.618 [0.439, 0.840]; U median per-session AUROC 0.897 (0.723–0.998). On 08-23 and 08-24 almost all fits fall in one class (4% and 99% harmful), so their AUROCs rest on few fits.
+  - Split of D_s: means −0.136 size and −0.231 direction; offset −0.018 and −0.043.
+  - Restriction: E_O none 1.270, A0 1.308, selective 1.020, shrinkage 1.262; Δ = −0.242 [−0.623, +0.007], criterion not met. 08-23 drives the mean.
+- **Frozen Jango outputs reproduced:** the changed Study 2 scripts were re-run into a scratch folder. All rewritten files are byte-identical, except the commit field of `restrict/config.json`.
+- **Slip, fixed:** b14352b was committed with 2 failing tests in `tests/test_spike.py`, because a pipe hid pytest's exit code. The tests' stand-in loader did not accept the new option; the code and the counts were not affected. Fixed in 6cb2b5e.
+- **Manifest and backup:** `results/development/Spike/` and `results/spike_match_counts/` added and verified (numbers in this commit's `results/MANIFEST.sha256`). `--add` now also takes a nested folder.
+
+**Decision:** S5.2 rule (Wasif, entry above). It was changed after the development dry run was seen, but the dry run gives the same result under both versions, and the rule was committed before the count. No other rule changed. **Still 8 tests** (1 primary + 7 secondary).
+**Evidence:** `results/spike_match_counts/`, `results/development/Spike/{final_checks,score_real,restrict,table}/`, logs `results/spike_{descriptive,restrict}_dev.log`; figure `docs/figures/development_spike_restrict.png`; commits cb2d083, b14352b, 6cb2b5e and this one.
+**Thesis section affected:** Methods (Study 3).
+**Open questions:** none open in the draft; it is ready for Wasif's review before freezing.
+
+Note on the figure: the title of panel B is left over from Study 1 ("5 sessions; open: without 09-30"); it shows the 4 Spike development sessions. To be corrected before the final run.
+
+![Spike development restriction](figures/development_spike_restrict.png)

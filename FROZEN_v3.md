@@ -3,9 +3,9 @@
 > **STATUS: DRAFT (2026-12-22), NOT FROZEN.** The 8 Spike final sessions stay locked
 > (`irp.sessions.check_not_final` allows them only when this line says FROZEN). No decoder output, harm, score
 > or drift value of a final session has been computed, and their binned spikes (`spike_counts`) have not been read.
-> What has been seen of them: trial metadata and behaviour (audit, choice of the window end, drawing subsets), and
+> What has been seen of them: trial metadata and behaviour (audit, choice of the window end, drawing subsets, counting behaviour-matched trials for S5.2), and
 > each channel's mean firing rate over the whole session (audit, data quality only; spike count / duration).
-> Decisions on the draft, and one point still open (S5.2), are in §12.
+> Decisions on the draft are in §12.
 
 Every value was fixed on the Spike source day (2012-08-22), on trial timing, or copied from Study 1 / Study 2
 (`FROZEN.md`, tag `gate-B`; `FROZEN_v2.md`, tag `study2-frozen`). Numbers are copied from `docs/research_log.md` and
@@ -110,7 +110,8 @@ R, R_MA and U (descriptive only) are defined as in FROZEN.md §6–7.
 ## 7. Tests for the final sessions
 
 All tests use the **8 final sessions**, each against the source day 2012-08-22. Development sessions are never pooled
-with final ones. Session counts are ⌈0.8 n⌉ of the sessions analysed: **≥ 7 of 8** (≥ 6 of 7 without one session).
+with final ones. Session counts are ⌈0.8 n⌉ of the sessions analysed: **≥ 7 of 8** (≥ 6 of 7 without one session); S5.2 counts
+judgeable sessions only.
 "Bootstrap" = 10,000 resamples of sessions with replacement, 95% percentile interval, seed 2026.
 
 ### PRIMARY
@@ -143,13 +144,24 @@ Study 1.
   > 1 in ≥ 7 of 8 sessions.
 - **S5.2:** behaviour does not explain the drift, population measure (a). A session is "explained" by Study 1's
   per-session condition: matched excess ≤ 50% of the unmatched excess, or the matched ratio interval includes 1.
-  PASS if the drift is **not explained in ≥ 7 of 8 sessions**. The count is always reported.
+  - **Judgeable sessions** have enough behaviour-matched trials: km ≥ 2, i.e. at least 4 matched pairs with the source
+    day in every direction (the drift script's existing minimum; matching rule 82c6145).
+  - **PASS** if the drift is **not explained in ≥ 80% of the judgeable sessions**, rounded up (8 → 7, 7 → 6, 6 → 5).
+  - **"Not testable"** if fewer than 6 of the 8 sessions are judgeable (⌈0.75 n⌉ for other set sizes, so 6 of 7 without
+    11-08). It is reported as such, not as a fail. The count is always reported.
+  - **Known from behaviour alone** (cb2d083 rule, b14352b count, no spike field opened): **7 of the 8 final sessions are
+    judgeable, so S5.2 needs 6 of 7.** Without 11-08: 6 of 7 judgeable, needs 5 of 6.
+
+    | Final session | 10-18 | 10-23 | 10-25 | 11-05 | 11-07 | 11-08 | 11-09 | 11-12 |
+    |---|---|---|---|---|---|---|---|---|
+    | Matched pairs, all directions | 111 | 95 | 103 | 112 | 80 | 81 | 85 | 112 |
+    | Smallest direction | 9 | 8 | **3** (315°) | 11 | 5 | 6 | 7 | 11 |
+    | Judgeable | yes | yes | **no** | yes | yes | yes | yes | yes |
+
   - **This differs from Study 1's rule.** Study 1 asked whether behaviour explains the drift in at least 80% of
     sessions and read "NO" as "not explained". With 8 sessions that would pass even if behaviour explained the drift in
-    6 of them. S5.2 asks for positive evidence instead, with the same count as every other test here. Only the count is
-    changed, not the per-session condition. Decided before any Spike drift value was computed.
-  - A session with too few behaviour-matched trials (fewer than 2 per direction and half) cannot be judged. It does not
-    count as "not explained", so it cannot help the test pass.
+    6 of them. S5.2 asks for positive evidence instead. The per-session condition is not changed. This was decided before
+    any Spike drift value was computed.
 - **S5.3:** M2 beats M1 and M0. PASS if the verdict is YES: in ≥ 7 of 8 sessions M2 has the lowest mean error of the
   three and both electrode-bootstrap CIs (M1 − M2, M0 − M2) are above 0.
 
@@ -163,7 +175,7 @@ Study 1.
 | 4 | S4-means, aim | secondary |
 | 5 | S4-offset, aim | secondary |
 | 6 | S5.1 drift exceeds noise (population) | secondary |
-| 7 | S5.2 behaviour does not explain drift (population; stricter than Study 1) | secondary |
+| 7 | S5.2 behaviour does not explain drift (population; judgeable sessions; stricter than Study 1) | secondary |
 | 8 | S5.3 M2 beats M1 and M0 | secondary |
 
 **1 primary + 7 secondary = 8 tests.** There is no multiplicity correction. All 8 are reported together in one table,
@@ -217,11 +229,13 @@ runner (spawn pool, 1 BLAS thread per worker, 4 workers).
 | D_s, H_spread4, aim and split per session | `scripts/run_spike_ds.py --role final` | written; dry run done on development (c065d76, 1cdbd26) |
 | 8 tests, one table, sensitivity (§9) | `src/irp/study3.py`, `scripts/run_spike_table.py` | written (5286609); dry run done on development |
 | Drift size and models (S5) | `run_drift_size.py`, `run_drift_models.py --monkey Spike` | enabled (5286609); dry run done on development |
-| Harm, scores, restriction (descriptive) | Study 2 scripts | **to adapt** (session list and constants only) |
-| §13 checks | Study 2 script | **to adapt** |
+| Harm, harm prediction, size / aim split (descriptive) | `scripts/run_spike_descriptive.py` | written (6cb2b5e); dry run done on development |
+| Restriction (descriptive) | `run_restrict.py --monkey Spike` | adapted (6cb2b5e); dry run done on development |
+| §13 checks | `scripts/run_spike_final_checks.py` | adapted (6cb2b5e); dry run done on development (4/4 pass) |
 
-The dry run on the 4 development sessions (code 5286609) is a code check, not a test; its results were seen before
-freezing. No rule was changed after it. What is still marked "to adapt" is needed for the final run.
+Every script takes `--role final`, refuses it until this file is frozen, and then uses only the sessions that pass §13.
+The dry runs on the 4 development sessions (code 5286609 and 6cb2b5e) are code checks, not tests; their results were seen
+before freezing. **One rule changed after them:** how S5.2 treats sessions without enough matched trials (§12 (6)).
 
 ## 9. Sensitivity analyses (pre-registered)
 
@@ -259,10 +273,10 @@ never replace them.
    code check. No rule changes afterwards unless the code is wrong.
 5. **Within-day staleness flag** (Study 2, §9): not part of Study 3.
 
-**Still open (before freezing): S5.2 when too few trials can be matched.** Behaviour matching kept only 8–9 pairs in the
-smallest direction on the development sessions. 11-08 and 11-09 have 13 and 12 trials there before matching. If neither
-can be judged, at most 6 of 8 sessions can count and S5.2 fails for lack of data. The number of matched trials depends on
-behaviour only, so it can be counted before freezing without reading spikes.
+6. **S5.2 and matched trials** (cb2d083): judged on judgeable sessions only; "not testable" below 6 of 8 (§7). Decided
+   **after** the development dry run was seen, but the dry run could not guide it: all 4 development sessions are
+   judgeable, so their result is the same under both versions. Decided **before** the final sessions' matched trials were
+   counted. It replaces "an unjudgeable session does not count towards the 7" (a615a64).
 
 ## 13. Session exclusion rule (copied from FROZEN_v2.md §13, adapted to Spike)
 
