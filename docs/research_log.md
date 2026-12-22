@@ -2939,3 +2939,38 @@ Note on the figure: the title of panel B is left over from Study 1 ("5 sessions;
 ![Spike final drift size](figures/final_spike_drift_size.png)
 ![Spike final drift models](figures/final_spike_drift_models.png)
 ![Spike final restriction](figures/final_spike_restrict.png)
+
+## 2026-12-23 — EXPLORATORY ROBUSTNESS: each monkey's own decoder settings — rule (written BEFORE computing)
+**Status:** EXPLORATORY ROBUSTNESS, requested by Wasif after all final results of Studies 1–3. It changes no frozen output, FROZEN file, test or verdict. The layout effect with the frozen settings is already known.
+**Question:** does the calibration-layout effect depend on using Chewie's decoder settings (center, k = 40, α = 100, lags 0–3) for every monkey?
+
+**Settings, chosen per monkey on that monkey's source day only** (Chewie 2016-09-27, Mihili 2014-02-03, Jango 2015-08-01, Spike 2012-08-22). Procedure and grids of 427db50, unchanged:
+- standardisation {center, zscore} × PCA k {5, 10, 15, 20, 30, 40, 60, all} × ridge α {0.01 … 10,000}; channels below 1.0 Hz dropped inside each training fold;
+- 5 chronological folds, held-out R² of the 2-D target; chosen = smallest PCA dimension within 1 SE of the best mean, ties by the highest mean; then one fit on the whole source day.
+- **Lags: a difference from 427db50, fixed now.** That rule did not tune the lags; it fixed them at 0–3. This request names lags as a setting to choose, so a lag dimension is added: past bins {0, 1, 2, 3} (lags 0–L). 3 is the maximum of CLAUDE.md decision 6 and of the stored history. The selection rule itself is unchanged (fewer lags get no preference; they are decided by the tie rule).
+
+**Two sets of own settings per monkey:**
+- **OWN (primary):** the grid with lags, 448 settings.
+- **OWN-FIXED-LAGS (secondary):** exactly the 427db50 grid, lags 0–3, 112 settings. For Chewie this must return the frozen settings. If OWN and OWN-FIXED-LAGS agree for a monkey, there is one run.
+Reported next to the frozen settings: chosen values, source CV R² ± SE, and whether a chosen value lies at an edge of its grid.
+
+**Recomputed on the final sessions** (Chewie 6, Mihili 10, Jango 12, Spike 8): every frozen 4-direction subset, adapters means and offset. Adapters, harm, V_S, λ0′ = 0.01 × mean signal power, test halves and direction balance by the frozen rules; constants that depend on the decoder are recomputed by their rule. One rule is needed for a case that never arose: the means adapter works in the top 16 PCs, so if a chosen k is below 16 it uses min(16, k).
+
+**Measures per monkey** (direction-balanced, `irp.layout_test`):
+1. D_s means = H_spread4 − H_adjacent4; 2. D_s offset; 3. H_spread4 of offset (against 0 = no update).
+For each: sessions below 0, mean, median, session-bootstrap 95% CI (10,000, seed 2026), next to the frozen values.
+
+**Reading rule, applied identically to the frozen and own numbers:**
+- measures 1 and 2 **hold** if below 0 in ≥ ⌈0.8 n⌉ sessions **and** the CI is below 0 (rule of H1/S1);
+- measure 3 **holds** if below 0 in ≥ ⌈0.8 n⌉ sessions (rule of S3);
+- the conclusion **changes** for a monkey and measure if "holds" differs between frozen and OWN.
+- Answer to the question: "does not depend on Chewie's settings" only if measures 1 and 2 hold with OWN in all 4 monkeys; otherwise the exceptions are named. Measure 3 is answered separately. OWN-FIXED-LAGS is reported the same way; a disagreement with OWN is stated.
+- The size of the effect may change even if the conclusion does not; the change of the mean is reported.
+
+**Checks, before any own-settings result on a final session is computed; stop if one fails:**
+1. The new CV code equals `irp.model.cv_grid`: Chewie's saved `results/model/cv_grid.csv` (all 560 rows) within 1e-9, and the frozen settings' CV R² equals the saved values of Mihili, Jango and Spike.
+2. With the frozen settings, the new code reproduces the saved per-session D_s (both adapters) and H_spread4 of every monkey within 1e-9 (`exploratory3`, `jango_ds/final`, `spike_ds/final`).
+
+**Limits known in advance:** the frozen settings were already chosen on Chewie's own source day, so for Chewie only the lags can change; the comparison is informative mainly for Mihili, Jango and Spike. Source CV R² measures same-day decoding, not decoding on later days. Final sessions have been used before, so this is a robustness check and not new confirmation.
+**Evidence:** this commit (rule only; no code or number of this check exists yet).
+**Thesis section affected:** Results / Discussion (robustness, exploratory).
