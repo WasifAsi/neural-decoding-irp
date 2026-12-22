@@ -2,6 +2,7 @@
 
     python scripts/make_results_manifest.py                  # write results/MANIFEST.sha256 (refuses to overwrite)
     python scripts/make_results_manifest.py --copy-to DIR    # copy the listed files to DIR (must not exist), then verify
+    python scripts/make_results_manifest.py --add FOLDER [--backup DIR]   # append results/FOLDER; existing lines are kept
     python scripts/make_results_manifest.py --verify DIR     # check DIR against the manifest (DIR may be results/)
 
 One line per file: "<sha256>  <path relative to results/>", the format `sha256sum -c` reads. Fits nothing.
@@ -42,13 +43,41 @@ def verify(folder, manifest) -> list:
     return bad + [f"different: {f}" for f, h in manifest.items() if f in have and sha256(folder / f) != h]
 
 
+def add_folder(root, name, backup=None):
+    """Append root/name to the manifest and copy it to `backup`. Stops if a listed file changed or name is listed."""
+    path, old = root / NAME, read_manifest(root / NAME)
+    if any(f.split("/")[0] == name for f in old):
+        sys.exit(f"{name} is already in the manifest")
+    if backup and (backup / name).exists():
+        sys.exit(f"{backup / name} already exists; it is not overwritten")
+    for folder in [root] + ([backup] if backup else []):
+        bad = verify(folder, old)
+        if bad:
+            sys.exit("\n".join(bad))
+    new = [f for f in listed_files(root) if f.split("/")[0] == name]
+    with open(path, "a", encoding="utf-8", newline="\n") as out:
+        out.writelines(f"{sha256(root / f)}  {f}\n" for f in new)
+    if backup:
+        shutil.copytree(root / name, backup / name)
+        shutil.copy2(path, backup / NAME)
+        bad = verify(backup, read_manifest(path))
+        if bad:
+            sys.exit("\n".join(bad))
+    print(f"added {len(new)} files; {len(old)} earlier entries unchanged; now {len(old) + len(new)}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--copy-to", type=Path)
     ap.add_argument("--verify", type=Path)
+    ap.add_argument("--add", help="new top-level results folder to append to the manifest")
+    ap.add_argument("--backup", type=Path, help="with --add: also copy the new files and the manifest there")
     opt = ap.parse_args()
     root = load_paths()["results_root"]
     path = root / NAME
+    if opt.add:
+        add_folder(root, opt.add, opt.backup)
+        return
     target = opt.verify
     if opt.copy_to:
         opt.copy_to.mkdir(parents=True)                       # fails if the backup already exists

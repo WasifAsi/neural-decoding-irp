@@ -2425,3 +2425,12 @@ Then stop: FROZEN_v2 is not drafted in this step.
 
 ![EXPLORATORY E6 split](figures/exploratory_e6_split.png)
 ![EXPLORATORY E6 spread harm](figures/exploratory_e6_spread_harm.png)
+
+## 2026-12-22 — Results manifest extended with `results/exploratory3/`
+**Step:** on `main`, after merging `chore/results-manifest` and `feat/exploratory-3` (all log entries of both kept).
+**What I did:** added a `--add` option to `scripts/make_results_manifest.py`. It first checks that every file already listed is unchanged, then appends the new folder. Used it to add `results/exploratory3/` (E6) to `results/MANIFEST.sha256` and to the backup `Neural_Movement_Decoding/backups/results_2026-12-22/`.
+**What I found:** 36 files added, the 572 earlier lines unchanged, now **608 files**. Results and backup both match the manifest (script and `sha256sum -c`). SHA-256 of the extended manifest: `f35d3cbced4757a9b998195f0b6c1772dee1c534279fd3da918728678e840b9d` (replaces the value in the manifest entry above).
+**Decision:** none.
+**Evidence:** this entry's commit; `tests/test_results_manifest.py`.
+**Thesis section affected:** Methods (reproducibility).
+**Open questions:** a second copy on another disk or cloud storage (still open).

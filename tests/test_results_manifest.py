@@ -18,3 +18,18 @@ def test_verify_finds_changed_and_missing(tmp_path):
     (tmp_path / "final" / "x.csv").write_text("changed")
     (tmp_path / "final" / "a" / "y.csv").unlink()
     assert mm.verify(tmp_path, manifest) == ["missing: final/a/y.csv", "different: final/x.csv"]
+
+
+def test_add_folder_keeps_old_lines(tmp_path):
+    root, backup = tmp_path / "results", tmp_path / "backup"
+    for d in (root, backup):
+        (d / "final").mkdir(parents=True)
+        (d / "final" / "x.csv").write_text("x")
+    old = f"{mm.sha256(root / 'final' / 'x.csv')}  final/x.csv\n"
+    (root / mm.NAME).write_text(old, newline="\n")
+    (root / "exploratory3").mkdir()
+    (root / "exploratory3" / "y.csv").write_text("y")
+    mm.add_folder(root, "exploratory3", backup)
+    text = (root / mm.NAME).read_text()
+    assert text.startswith(old) and text.count("\n") == 2
+    assert (backup / mm.NAME).read_text() == text and (backup / "exploratory3" / "y.csv").read_text() == "y"
