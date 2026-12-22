@@ -2634,3 +2634,38 @@ Nothing else needs a new choice if Jango's settings are kept: 73 common electrod
 **Evidence:** `results/MANIFEST.sha256`, `scripts/make_results_manifest.py`.
 **Thesis section affected:** Reproducibility / data availability.
 **Open questions:** The backup is still on the same disk.
+
+## 2026-12-22 — Study 3, phase 2: Spike pipeline decisions (Wasif, written before building)
+**Step:** Study 3, phase 2 (setup on the source + 4 development sessions; final Spike sessions stay locked), branch `feat/spike-setup`
+**What I did:** Recorded Wasif's decisions for the Spike pipeline **before** any Spike neural data are binned or any decoder is fitted.
+
+**Decisions (Wasif, 2026-12-22):**
+1. **Window:** movement onset −300 to **+600 ms** (Jango: +700). Changed from trial timing only (audit, eb6219e).
+2. **Decoder target:** 2-D **cursor position** minus its centre-hold baseline (200 ms before the go cue), in every session.
+3. **Trials:** drop rewarded trials with corrupted target entries, plus the Jango rules (endpoint far from the label, no go cue).
+4. **Target distance** 8 on the source day, 7 later: accepted; reported as a limitation.
+5. **`isCatch`** is ignored. A pre-registered sensitivity analysis leaves out the catch trials of 11-08.
+6. **Onset rule** unchanged (Study 1 / Jango).
+7. **Everything else** as FROZEN_v2.md §2–6: Study 1 hyperparameters, no re-tuning; rule-based constants recomputed on 08-22; the same 23 layouts and budget grid; FA B = round(0.6 × kept channels).
+8. **Session-count verdicts:** ≥ 7 of 8 final sessions.
+
+**Details filled in here, before building:**
+- *Corrupted target entry* = the target centre's distance from the origin differs by more than 0.5 from the session's median over rewarded trials (the audit's definition). These trials are removed before the endpoint check and before the onset rule's session median.
+- *Window:* 18 bins of 50 ms + 3 history bins. Jango's rule that the window must lie inside the trial stays. τ = σ̂² / T by its rule, so T = 18.
+- *Channels:* the 73 electrodes common to the 13 sessions with a role. The target is in cursor units.
+- *Subsets:* 12 target sessions × 276 = 3,312, drawn once from behaviour only, SHA-256 recorded, never regenerated.
+
+**Development pilot (08-23, 08-24, 10-15, 10-17), defined before running:**
+- *Harm measurable* = the Gate B criteria, copied (means, 2- and 4-direction fits, trial-weighted harm): (1) > 50% of fits harmful; (2) mean harm > 0 in ⌈0.8 × 4⌉ = 4 of 4 sessions; (3) session-bootstrap 95% CI of the mean above 0 (2,000 resamples, seed 2026).
+
+**Dry runs (code checks, not tests; the same 4 sessions; all direction-balanced as FROZEN_v2.md §7):**
+- *D_s* = H_spread4 − H_adjacent4 for means and for offset.
+- *Offset + spread4 vs 0:* H_spread4 of the offset adapter per session, compared with 0 (negative = the update helps the omitted directions).
+- Both report the count of sessions below 0 and the bootstrap 95% CI (10,000 resamples of sessions, seed 2026), with `layout_test.verdict` unchanged.
+- *Size / aim split* (E6 definitions, `change_split`): D_size + D_direction = D_s, and aim = r·c / (‖r‖‖c‖) per layout.
+- *Code checks:* trial-weighted harm rebuilt from the per-direction rows equals the pilot's; the split adds up to D_s.
+
+**Rule for this step:** the numbers are reported, and no rule changes afterwards unless the code is wrong. Then stop: FROZEN_v3 is not drafted.
+**Evidence:** this commit.
+**Thesis section affected:** Methods (Study 3 pipeline).
+**Open questions:** —
