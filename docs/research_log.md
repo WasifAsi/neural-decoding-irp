@@ -2826,3 +2826,21 @@ Scores (descriptive, 4 sessions): R AUROC 0.609 [0.411, 0.791], R_MA 0.618 [0.43
 
 ![Spike development drift size](figures/development_spike_drift_size.png)
 ![Spike development drift models](figures/development_spike_drift_models.png)
+
+## 2026-12-22 — Study 3: S5.2 rule when trials cannot be matched (Wasif; written BEFORE counting any matched trial on a final session)
+**Step:** Study 3, before freezing, branch `feat/spike-setup`.
+**Decision (Wasif, 2026-12-22):** S5.2 is judged on the sessions that have enough behaviour-matched pairs (the existing minimum).
+- **PASS** if behaviour does not explain the drift in ≥ 80% of the judgeable sessions (rounded up).
+- If fewer than 6 of the 8 sessions are judgeable, S5.2 is **"not testable"**: reported as such, not as a fail.
+
+This replaces my earlier detail that an unjudgeable session does not count as "not explained" (a615a64).
+
+**How it is applied (fixed now, before counting):**
+- **Existing minimum** = the drift script's own condition, km ≥ 2, where km = ⌊smallest number of matched pairs in any direction / 2⌋. That is **at least 4 matched pairs in every direction**. Matching itself is unchanged (rule 82c6145: peak speed and duration, caliper 0.5 source SD).
+- **Counts needed:** 8 judgeable → 7; 7 → 6; 6 → 5.
+- **Other set sizes** (my detail, not in the decision): "6 of 8" is applied as ⌈0.75 n⌉ judgeable sessions, so 6 of 7 without 11-08.
+- The count uses behaviour only (trial table and cursor). No spike data and no outcome of a final session is read. The rule does not change after the count.
+
+**Evidence:** this commit (rule only).
+**Thesis section affected:** Methods (Study 3 tests).
+**Open questions:** —
