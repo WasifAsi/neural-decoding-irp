@@ -2287,3 +2287,12 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Evidence:** this entry's commit; `FROZEN_v2.md` §7; `results/final/Jango/table/tests.csv`.
 **Thesis section affected:** Methods and Results (Study 2: number of tests).
 **Open questions:** `scripts/run_jango_table.py` (docstring and printed title) and its saved `summary.txt` still say 16. They are code and output, not documents, so they were not changed. Earlier commit messages also say 16.
+
+## 2026-12-22 — Correction: test count in `scripts/run_jango_table.py`
+**Step:** wording only, on `main`. `docs/fix-test-count` merged first.
+**What I did:** changed "16 tests" to "15 tests" in the script's description and printed title. Nothing was re-run and no computation changed.
+**Note:** the saved `results/final/Jango/table/summary.txt` keeps its old title ("all 16 tests"). It is the original output and is left as written; its rows list the correct 15 tests.
+**Decision (Wasif, 2026-12-22):** correct the script, do not re-run it. This closes the open question of the entry above.
+**Evidence:** this entry's commit.
+**Thesis section affected:** none.
+**Open questions:** —

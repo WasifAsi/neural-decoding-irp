@@ -1,4 +1,4 @@
-"""Study 2: one table with all 16 tests (FROZEN_v2.md §7; H1 primary first), plus the pre-registered sensitivity results
+"""Study 2: one table with all 15 tests (FROZEN_v2.md §7; H1 primary first), plus the pre-registered sensitivity results
 (§9: without 10-29 and 11-02; without flagged sessions). Reads saved outputs only; fits nothing.
 
 Inputs (results/final/Jango/): final_checks/checks.csv (§13), within_day_drift/drift.csv (§9 flag),
@@ -149,7 +149,7 @@ def main():
         ci = f" [{r.ci_low:+.3f}, {r.ci_high:+.3f}]" if isinstance(r.ci_low, float) and np.isfinite(r.ci_low) else ""
         return f"  {r.test:10s} {r.role:9s} {est}{ci}  -> {r.verdict}   ({r.note})"
 
-    L = ["Study 2 (Jango ISO 2015): all 16 tests, FROZEN_v2.md §7 (H1 primary first); whatever the outcome",
+    L = ["Study 2 (Jango ISO 2015): all 15 tests, FROZEN_v2.md §7 (H1 primary first); whatever the outcome",
          f"sessions analysed: {len(analysed)} of 12 (§13); flagged (§9): {', '.join(flagged) or 'none'}",
          f"H5 recomputation reproduces the Plan A verdict files: {cons_ok}", ""]
     for label in sets:
