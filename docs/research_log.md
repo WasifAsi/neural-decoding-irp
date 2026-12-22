@@ -2940,6 +2940,16 @@ Note on the figure: the title of panel B is left over from Study 1 ("5 sessions;
 ![Spike final drift models](figures/final_spike_drift_models.png)
 ![Spike final restriction](figures/final_spike_restrict.png)
 
+## 2026-12-22 — CLAUDE.md facts: Studies 2 and 3 added
+**Step:** documentation (after the Study 3 final run)
+**What I did:** Five fact updates in `CLAUDE.md`, approved by Wasif: (1) Data: Jango ISO 2015 (17 sessions used) and Spike ISO 2012 (13 used); (2) Data: which freeze file belongs to which study; (3) repo layout: `FROZEN_v2.md`, `FROZEN_v3.md`; (4) wrong heading name in the plan-update status line; (5) status line for Study 3.
+**Why:** `CLAUDE.md` still described only Study 1 in its Data section and did not mention Study 3. The Opus 5.6 prompting guide was also checked: Wasif has seen none of the behaviours it describes, so no working rule was changed.
+**What I found:** session counts match `src/irp/sessions.py` (Jango 1 + 4 + 12, Spike 1 + 4 + 8).
+**Decision:** facts only; no rule, frozen file, code or result changed. The Study 3 status line says "not merged yet" and needs the merge hash once `feat/spike-final` is merged.
+**Evidence:** `CLAUDE.md`; this commit (branch `docs/claude-md-studies-2-3`, made from `feat/spike-final` 43600ee).
+**Thesis section affected:** none
+**Open questions:** none
+
 ## 2026-12-23 — EXPLORATORY ROBUSTNESS: each monkey's own decoder settings — rule (written BEFORE computing)
 **Status:** EXPLORATORY ROBUSTNESS, requested by Wasif after all final results of Studies 1–3. It changes no frozen output, FROZEN file, test or verdict. The layout effect with the frozen settings is already known.
 **Question:** does the calibration-layout effect depend on using Chewie's decoder settings (center, k = 40, α = 100, lags 0–3) for every monkey?
