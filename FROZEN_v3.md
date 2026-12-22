@@ -5,7 +5,7 @@
 > or drift value of a final session has been computed, and their binned spikes (`spike_counts`) have not been read.
 > What has been seen of them: trial metadata and behaviour (audit, choice of the window end, drawing subsets), and
 > each channel's mean firing rate over the whole session (audit, data quality only; spike count / duration).
-> The answers to the draft's open points are in §12.
+> Decisions on the draft, and one point still open (S5.2), are in §12.
 
 Every value was fixed on the Spike source day (2012-08-22), on trial timing, or copied from Study 1 / Study 2
 (`FROZEN.md`, tag `gate-B`; `FROZEN_v2.md`, tag `study2-frozen`). Numbers are copied from `docs/research_log.md` and
@@ -200,9 +200,9 @@ whose neural data have been used only for the audit's mean firing rates.
 | S2 | exploratory E4, same counts | confirmed (H2-offset): −0.147, 12/12 | dry run: −0.061, 4/4 |
 | S3 | exploratory E6: below 0 in 6/6 and 10/10 final sessions | exploratory E6: 12/12 | dry run: 4/4 (median −0.151, mean −0.585) |
 | S4 | exploratory E6: 6/6 and 10/10, both adapters | exploratory E6: 12/12, both adapters | dry run: 4/4, both adapters |
-| S5.1 | YES in development (5/5) and final sessions (6/6, 10/10) | confirmed (H5.1): 12/12 | not computed |
-| S5.2 | behaviour explains it in 0/5, 0/6, 0/10 | confirmed (H5.4): 0/12 | not computed |
-| S5.3 | YES: 5/5, 6/6, 10/10 | confirmed (H5.7): 12/12 | not computed |
+| S5.1 | YES in development (5/5) and final sessions (6/6, 10/10) | confirmed (H5.1): 12/12 | dry run: 4/4 |
+| S5.2 | behaviour explains it in 0/5, 0/6, 0/10 | confirmed (H5.4): 0/12 | dry run: not explained in 4/4 |
+| S5.3 | YES: 5/5, 6/6, 10/10 | confirmed (H5.7): 12/12 | dry run: 4/4 |
 
 S3 and S4 have never been tested as confirmatory claims before. Not carried over from Study 2: H2-fa, H3, H4a, H4b and
 the other H5 items.
@@ -215,12 +215,13 @@ runner (spawn pool, 1 BLAS thread per worker, 4 workers).
 | Part | Code | State on 2026-12-22 |
 |---|---|---|
 | D_s, H_spread4, aim and split per session | `scripts/run_spike_ds.py --role final` | written; dry run done on development (c065d76, 1cdbd26) |
-| S3 and S4 verdicts, 8-test table, sensitivity | – | **to write** |
-| Drift size and models | `run_drift_size.py`, `run_drift_models.py` | `sessions.run_plan` still refuses Spike; **to enable** |
+| 8 tests, one table, sensitivity (§9) | `src/irp/study3.py`, `scripts/run_spike_table.py` | written (5286609); dry run done on development |
+| Drift size and models (S5) | `run_drift_size.py`, `run_drift_models.py --monkey Spike` | enabled (5286609); dry run done on development |
 | Harm, scores, restriction (descriptive) | Study 2 scripts | **to adapt** (session list and constants only) |
 | §13 checks | Study 2 script | **to adapt** |
 
-Everything marked "to" is written and dry-run on development sessions **before** freezing (§12 (4)).
+The dry run on the 4 development sessions (code 5286609) is a code check, not a test; its results were seen before
+freezing. No rule was changed after it. What is still marked "to adapt" is needed for the final run.
 
 ## 9. Sensitivity analyses (pre-registered)
 
@@ -254,9 +255,14 @@ never replace them.
    count alone (sign test p ≈ 0.035). Mean and median with CIs are descriptive.
 2. **S3 harm** is direction-balanced, as in S1.
 3. **S5.2** is made symmetric and stricter than Study 1's rule (§7).
-4. **The missing code** (§8) is written and committed, then all 8 tests are dry-run on the 4 development sessions as a
+4. **The missing code** for the 8 tests is written and committed first, then all 8 tests are dry-run on the 4 development sessions as a
    code check. No rule changes afterwards unless the code is wrong.
 5. **Within-day staleness flag** (Study 2, §9): not part of Study 3.
+
+**Still open (before freezing): S5.2 when too few trials can be matched.** Behaviour matching kept only 8–9 pairs in the
+smallest direction on the development sessions. 11-08 and 11-09 have 13 and 12 trials there before matching. If neither
+can be judged, at most 6 of 8 sessions can count and S5.2 fails for lack of data. The number of matched trials depends on
+behaviour only, so it can be counted before freezing without reading spikes.
 
 ## 13. Session exclusion rule (copied from FROZEN_v2.md §13, adapted to Spike)
 

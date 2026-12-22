@@ -2790,3 +2790,39 @@ Scores (descriptive, 4 sessions): R AUROC 0.609 [0.411, 0.791], R_MA 0.618 [0.43
 **Evidence:** `FROZEN_v3.md` §7, §9, §12; this commit.
 **Thesis section affected:** Methods (Study 3 tests).
 **Open questions:** —
+
+## 2026-12-22 — Study 3: code for the 8 tests, and dry run on the 4 development sessions (code check, NOT a test)
+**Step:** Study 3, before freezing, branch `feat/spike-setup`. Rules: a615a64 (before the code). Code: 5286609 (committed before running).
+**What I did:**
+- `src/irp/study3.py`: the 8 tests from saved per-session tables. `scripts/run_spike_table.py`: one table, with the §9 set without 11-08 on the final sessions. `layout_test.boot_ci` can now also use the median (default unchanged).
+- Drift scripts accept `--monkey Spike`. `run_plan` still refuses Spike for every other script, so none can fall back to Study 1 settings by accident. The electrode count in one axis label is now read from the data (it said 92 for every monkey).
+- `tests/test_study3.py`: 7 of 8 passes and 6 of 8 fails for every count test; S1 and S2 need the CI but S3 does not; a session without enough matched trials does not help S5.2; a missing session is an error.
+- Dry run of both drift scripts (26 s in parallel) and the table. S1–S4 use the saved layout dry run (1cdbd26).
+
+**What I found** (4 development sessions, so 4 of 4 are needed; sign test p = 0.0625):
+
+| Test | Sessions | Mean | Median | Result |
+|---|---|---|---|---|
+| S1 (primary), means D_s | 4/4 | −0.367 [−0.417, −0.326] | −0.349 | would pass |
+| S2, offset D_s | 4/4 | −0.061 [−0.103, −0.018] | −0.060 | would pass |
+| S3, offset + spread4 harm | 4/4 | −0.585 [−1.518, −0.063] | −0.151 [−1.996, −0.043] | would pass |
+| S4-means, aim difference | 4/4 | +0.242 | +0.262 | would pass |
+| S4-offset, aim difference | 4/4 | +0.114 | +0.103 | would pass |
+| S5.1, drift / noise ratio | 4/4 | 6.33 | 6.70 | would pass |
+| S5.2, not explained by behaviour (matched / unmatched excess) | 4/4 | 0.996 | 0.996 | would pass |
+| S5.3, M2 best (M1 − M2 error) | 4/4 | +0.0153 | +0.0169 | would pass |
+
+- Per session (08-23, 08-24, 10-15, 10-17): drift / noise ratio 7.29, 4.64, 6.61, 6.78; matched / unmatched excess 0.995, 1.006, 0.997, 0.985; aim difference for offset only +0.006 on 08-23 and +0.026 on 08-24, against +0.180 and +0.242 on the two October days.
+- **Code checks:** the S5 counts equal the drift scripts' own counts; S1–S3 equal the saved layout dry run; `--role final` is refused by the table and both drift scripts.
+- **Descriptive drift output:** M3 adds little (better in 0/4); mostly gain (4/4); pure-gain slope 1.118 [0.817, 1.444], consistent with pure gain; PD rotation timing-sensitive.
+- **Behaviour matching keeps few trials:** 96–110 pairs per session, at least 8–9 per direction, so 4 per half. On the final sessions 11-08 and 11-09 have only 13 and 12 trials in their smallest direction, so matching could leave too few to judge S5.2 there. Two unjudged sessions would make S5.2 fail for lack of data (at most 6 of 8).
+
+**Decision:** none; no rule changed. FROZEN_v3.md stays DRAFT and the final sessions stay locked.
+**Evidence:** `results/development/Spike/{drift_size,drift_models,table}/` (not in the manifest yet), logs `results/spike_drift_{size,models}_dev.log`; figures `docs/figures/development_spike_{drift_size,drift_models}.png`; this commit.
+**Thesis section affected:** Methods (Study 3); not Results.
+**Open questions:**
+- How should S5.2 treat a session with too few matched trials? This must be settled before freezing. The number of matched trials can be counted from behaviour alone.
+- Still to adapt before the final run: the §13 checks and the descriptive analyses (harm prediction, restriction).
+
+![Spike development drift size](figures/development_spike_drift_size.png)
+![Spike development drift models](figures/development_spike_drift_models.png)
