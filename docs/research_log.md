@@ -2461,3 +2461,54 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **What was already known when writing this:** the development results of the means adapter (Chewie: 88.9% of fits harmful, mean harm +0.395; the Jango pilot), and U's AUROC on the final sessions of Study 1 and 2. U on the development sessions has not been computed. The development sessions were used to build the pipeline, so this is a pilot, not a test.
 **Evidence:** this commit (rule only; no pilot code or number exists yet).
 **Thesis section affected:** Discussion / future work (O3).
+
+## 2026-12-22 — PILOT (development data): O3 safety gate, results: **NO-GO for Spike**
+**Status:** PILOT on development sessions only (Chewie 5, Jango 4). No final session or Spike file was opened; the 608 files in the results manifest are unchanged.
+**Step:** `feat/gate-pilot`. Rule: the entry above (033d62a, before any code). Code: bca4a73, committed before running.
+**What I did:** recomputed the full and half-size means updates and U for all 2,376 fits (39 s, 4 workers, ≤ 261 MB each), then applied the gate U < t with t chosen on the other animal.
+**Check:** recomputed omitted harm, represented change and R equal the saved development values in all 2,376 fits (maximum difference 6.7e-16, none missing).
+
+**What I found.** Both animals choose **t = 0.2**, so the threshold itself transfers. Changes vs no update, / V_S; negative = better; refused updates count as 0:
+
+| Evaluated on (t from) | Policy | Accepted | Harmful accepted | Helpful rejected | Omitted harm | Calibrated change | All-target change [95% session bootstrap] | 90th pct. omitted harm |
+|---|---|---|---|---|---|---|---|---|
+| Jango (Chewie) | never | 0% | 0 / 857 | 199 / 199 | 0 | 0 | 0 | 0 |
+| | always | 100% | 857 / 857 | 0 / 199 | +0.246 | −0.179 | +0.103 [−0.043, +0.249] | +0.595 |
+| | **gate** | 26.3% | 171 / 857 (20%) | 92 / 199 (46%) | **+0.009** | −0.052 | **−0.018** [−0.055, +0.019] | +0.082 |
+| | half-size | 100% | 857 / 857 | 0 / 199 | +0.037 | −0.137 | −0.022 [−0.106, +0.056] | +0.193 |
+| Chewie (Jango) | never | 0% | 0 / 1172 | 148 / 148 | 0 | 0 | 0 | 0 |
+| | always | 100% | 1172 / 1172 | 0 / 148 | +0.395 | −0.152 | +0.205 [+0.059, +0.320] | +0.830 |
+| | **gate** | 7.6% | 56 / 1172 (5%) | 104 / 148 (70%) | **+0.004** | −0.005 | **−0.00004** [−0.019, +0.015] | 0 |
+| | half-size | 100% | 1172 / 1172 | 0 / 148 | +0.087 | −0.150 | +0.004 [−0.088, +0.078] | +0.275 |
+
+("Harmful" and "helpful" are defined by the full-size update.)
+
+| GO criterion | Chewie → Jango | Jango → Chewie |
+|---|---|---|
+| (a) all-target change below always and never | yes | yes, but only by 0.00004; +0.0001 with equal direction weights |
+| (b) mean omitted harm ≤ 0 | **no** (+0.009) | **no** (+0.004) |
+| (c) ≥ 20% accepted | yes (26.3%) | **no** (7.6%) |
+
+**Verdict by the rule: NO-GO.** O3 stays exploratory and is not tested on Spike.
+
+**Plain language:** U measures how far an update moves the decoder's predictions. The gate refuses updates that move them a lot. It is good at stopping disasters: average omitted harm falls from +0.25 to +0.01 (Jango) and from +0.40 to +0.004 (Chewie). But it manages this mostly by refusing nearly everything, and more than half of the updates it lets through are still harmful. A small update is a *less* harmful one, not a *helpful* one. The gate ends up close to "never update", which is safe without needing a gate.
+
+**The half-size update is a strong simple baseline.** On all 8 directions it is about as good as the gate (Jango −0.022 vs −0.018; Chewie +0.004 vs 0.000) and keeps most of the calibrated-direction benefit (77% and 98% of the full update's, against 29% and 3% for the gate). It leaves more omitted harm (+0.037 and +0.087). The intervals overlap widely, so neither is shown to be better.
+
+**POST HOC diagnostic (added after the verdict; cannot change it), `results/gate_pilot/posthoc.txt`:**
+- U does rank updates: pooled AUROC 0.789 (Chewie) and 0.739 (Jango). Ranking is not enough, because 89% and 81% of all updates are harmful. Among accepted updates 56% and 62% are still harmful (refused: 92% and 88%).
+- The failure is not caused by the grid or by the transfer: **no** threshold meets a, b and c even when chosen on the same animal it is evaluated on.
+- The gate accepts mostly by layout: 92% (Jango) and 28% (Chewie) of spread4 updates, against 0.4–6% of the 2-direction updates. Spread4 is also the only layout whose mean omitted harm is below 0 (−0.125 and −0.016). This agrees with H1: choosing a spread layout helps more than filtering updates afterwards.
+
+**Limits:** 9 development sessions, already used to build the pipeline, so nothing is confirmed. The means depend on the layout mix (only 9% spread4). NO-GO applies to this gate (U, means adapter, one fixed threshold), not to every possible gate.
+**Decision:** NO-GO, by the rule fixed beforehand (Wasif, 2026-12-22). Spike is not opened.
+**Evidence:**
+- This entry's commit; `src/irp/gate.py`, `tests/test_gate.py`, `scripts/run_gate_pilot_compute.py`, `scripts/run_gate_pilot.py`.
+- `results/gate_pilot/` (batches, check_saved.csv, policies.csv, grid.csv, per_session.csv, go.csv, summary.txt, posthoc.txt). New files, not in the manifest or the backup.
+- Figures `docs/figures/gate_pilot_threshold.png`, `gate_pilot_policies.png`.
+
+**Thesis section affected:** Discussion / future work (O3): U ranks harm but does not make a usable stop rule here.
+**Open questions:** none needed for the thesis. A gate combined with a smaller update is an idea only, not tested.
+
+![PILOT gate threshold](figures/gate_pilot_threshold.png)
+![PILOT gate policies](figures/gate_pilot_policies.png)

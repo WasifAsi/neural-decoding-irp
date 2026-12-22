@@ -4,7 +4,7 @@ Rule: research log 2026-12-22, "PILOT (development data): O3 safety gate" (writt
     python scripts/run_gate_pilot.py
 
 Input: results/gate_pilot/batches (run_gate_pilot_compute.py). Outputs: results/gate_pilot/{policies,grid,per_session,
-go}.csv, summary.txt; docs/figures/gate_pilot_{threshold,policies}.png.
+go}.csv, summary.txt, posthoc.txt (diagnostic added AFTER the results; not part of the verdict); docs/figures/gate_pilot_{threshold,policies}.png.
 """
 import matplotlib
 
@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from irp import gate, layout_test as lt, sessions
+from irp import gate, layout_test as lt, sessions, simulate as sim
 from irp.paths import REPO_ROOT, load_paths
 
 MONKEYS = ("Chewie", "Jango")
@@ -75,6 +75,37 @@ def main():
     (out / "summary.txt").write_text("\n".join(L) + "\n", encoding="utf-8")
     print("\n".join(L))
     figures(data, grid, pol, per, chosen, verdict)
+    text = posthoc(data, chosen)
+    (out / "posthoc.txt").write_text(text + "\n", encoding="utf-8")
+    print("\n" + text)
+
+
+def posthoc(data, chosen) -> str:
+    """POST HOC (written after the verdict was known): why the gate fails. Cannot change the verdict."""
+    L = ["POST HOC diagnostic (added after the results; does not change the verdict)"]
+    for m, d in data.items():
+        t = chosen[MONKEYS[1 - MONKEYS.index(m)]]
+        d = d.assign(accepted=d.U_means < t, harmful=d.harm_means > 0)
+        auc = [sim.auroc(g.U_means, g.harmful) for _, g in d.groupby("session")]
+        L += ["", f"{m}: AUROC of U for harmful updates, pooled {sim.auroc(d.U_means, d.harmful):.3f}, per session "
+              + ", ".join(f"{a:.2f}" for a in auc)]
+        for name, g in (("accepted", d[d.accepted]), ("refused", d[~d.accepted])):
+            L.append(f"  {name} at t = {t:g}: {len(g)} updates, harmful {g.harmful.mean():.1%}, mean omitted harm "
+                     f"{g.harm_means.mean():+.3f}, mean all-target change {g.all_means.mean():+.3f}")
+        # every possible threshold on this same animal (best case for the gate): accept the k updates with smallest U
+        s = d.sort_values("U_means")
+        share = np.arange(1, len(s) + 1) / len(s)
+        harm, al = s.harm_means.cumsum().to_numpy() / len(s), s.all_means.cumsum().to_numpy() / len(s)
+        ok = (share >= gate.MIN_ACCEPT) & (harm <= 0) & (al < min(0, d.all_means.mean()))
+        big = share >= gate.MIN_ACCEPT
+        L += [f"  any threshold (not only the grid) meeting a, b and c on this animal itself: {'yes' if ok.any() else 'no'}; "
+              f"largest share accepted with mean omitted harm <= 0: {share[harm <= 0].max() if (harm <= 0).any() else 0:.1%}; "
+              f"lowest omitted harm with >= 20% accepted: {harm[big].min():+.4f}",
+              d.groupby("arrangement").agg(updates=("harmful", "size"), harmful=("harmful", "mean"), median_U=("U_means", "median"),
+                                           accepted=("accepted", "mean"), harm_full=("harm_means", "mean"),
+                                           all_full=("all_means", "mean"), harm_half=("harm_half", "mean"),
+                                           all_half=("all_half", "mean")).round(3).to_string()]
+    return "\n".join(L)
 
 
 def figures(data, grid, pol, per, chosen, verdict):
