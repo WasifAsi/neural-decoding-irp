@@ -142,6 +142,6 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] Study 1 Plan A (final sessions): drift findings largely replicate (Chewie PD shift not significant; Mihili rotation opposite sign); merged 31bd028
 - [x] Study 1 Plan B: **all 10 confirmatory tests reported, 2 PASS** (Chewie 2a R 0.765, R_MA 0.819); Mihili 2a, all 2b and both RQ3 FAIL; merged 00d60d2
 - [x] EXPLORATORY (after final results) E1–E3 (merged 46b934e) and audit, E4, E5 (E5 verdict NO; merged 765cfe3); geometry wording corrected (drift-estimate variance, "NOT decoder harm")
-- [x] Study 2 (Jango ISO 2015): audit and roles (merged ae2160e); pipeline, pilot, `FROZEN_v2.md` frozen 2026-12-21, tag `study2-frozen` (merged a181cc6); final run: **all 16 tests PASS** (H1 −0.367 [−0.403, −0.332], 12/12), also without 10-29 / 11-02; none flagged (merged 419cf16)
+- [x] Study 2 (Jango ISO 2015): audit and roles (merged ae2160e); pipeline, pilot, `FROZEN_v2.md` frozen 2026-12-21, tag `study2-frozen` (merged a181cc6); final run: **all 15 tests PASS** (H1 −0.367 [−0.403, −0.332], 12/12), also without 10-29 / 11-02; none flagged (merged 419cf16)
 - [x] Mihili FA re-run with B = 32 (FROZEN.md §14, descriptive only; no confirmatory verdict changed; merged 9d374c6); `docs/explained/05_experiments.md` (merged b1478d6)
 - [ ] **Now:** thesis writing

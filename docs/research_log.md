@@ -2269,3 +2269,21 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Evidence:** this entry's commit; `docs/explained/05_experiments.md`, `CLAUDE.md`, `README.md`.
 **Thesis section affected:** none (docs).
 **Open questions:** —
+
+## 2026-12-22 — Correction: Study 2 has 15 tests, not 16
+**Step:** docs only (`docs/fix-test-count`), after a read-only audit of the frozen protocol and the saved outputs. No analysis was run.
+**What I did:** matched every test ID in FROZEN_v2.md §7 (tag `study2-frozen`, 06241c9) to its row in `results/final/Jango/table/tests.csv` (output commit 71446fb).
+**What I found:**
+- **15 tests:** H1 (1), H2-offset and H2-fa (2), H3 (1), H4a and H4b (2), H5.1–H5.9 (9). `tests.csv` has exactly 15 rows for the 12-session set and 15 for the set without 10-29 / 11-02. No row is missing or extra.
+- **Cause:** an addition error in FROZEN_v2.md §7 ("15 secondary tests and 16 tests in total"). The IDs listed there are 14 secondary tests plus H1. The wrong total was then copied into other documents.
+- **All 15 pass.** No test, rule, estimate or verdict changes.
+
+**Corrects these earlier log entries (their text is left as written; read "16" as "15"):**
+- 2026-12-21 "Study 2 final run": the title, `run_jango_table.py` "(16-test table)", "All 16 tests", and "all 16 pass" (sensitivity).
+- 2026-12-21 "Docs: explainer 05": "all 16 tests".
+- 2026-12-21 "Docs: status checklist and README": "Study 2 (16/16 PASS)" → 15/15.
+
+**Decision (Wasif, 2026-12-22):** correct the count in `docs/explained/05_experiments.md`, `README.md` and `CLAUDE.md`; FROZEN_v2.md only gets a dated note at the end.
+**Evidence:** this entry's commit; `FROZEN_v2.md` §7; `results/final/Jango/table/tests.csv`.
+**Thesis section affected:** Methods and Results (Study 2: number of tests).
+**Open questions:** `scripts/run_jango_table.py` (docstring and printed title) and its saved `summary.txt` still say 16. They are code and output, not documents, so they were not changed. Earlier commit messages also say 16.

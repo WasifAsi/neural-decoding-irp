@@ -283,3 +283,12 @@ rule in this file says.
 - **No rule, threshold, grid, setting, session list or adapter may change.** A wanted change is a new, dated,
   non-confirmatory analysis, reported next to the frozen one.
 - The corrected run's results are the ones reported, with the difference from the earlier run stated.
+
+---
+
+## Dated note, 2026-12-22 (added after the freeze; the frozen text above is not edited)
+
+§7 "Multiple tests" says "15 secondary tests and 16 tests in total". This is an addition error. The IDs listed there
+are 1 primary test (H1) and **14 secondary tests**: H2-offset, H2-fa, H3, H4a, H4b and H5.1–H5.9. That makes
+**15 tests in total**. No test was added, dropped or changed; no rule, threshold, estimate or verdict changes. The
+version as frozen is at tag `study2-frozen` (06241c9). See the research log, 2026-12-22.

@@ -19,7 +19,7 @@ A velocity decoder trained on one day's motor-cortex recording loses accuracy on
 | **B4 Simulation (Gate A)** | **Done** — harm-formula derivation (`docs/maths_note.md`), `simulate.py`; Gate A failed v1 on rule wording (A2, A3), **passed v2** (tag `gate-A`); see [docs/explained/02_simulation.md](docs/explained/02_simulation.md) |
 | **B5 Core pipeline** (calibration subsets, decoder, adapters, harm score, drift, restriction) | **Done** — see [docs/explained/04_core_pipeline.md](docs/explained/04_core_pipeline.md); Gate B passed, `FROZEN.md` frozen 2026-12-20 (tag `gate-B`) |
 | **B6 Experiments, Study 1** (Chewie 6 + Mihili 10 final sessions) | **Done** — 10 confirmatory tests reported, **2 PASS** (harm score on Chewie); exploratory E1–E5 after the results |
-| **Study 2** (Jango, isometric wrist, 12 final sessions) | **Done** — `FROZEN_v2.md` frozen 2026-12-21 (tag `study2-frozen`); **all 16 tests PASS**, including the primary layout test H1 (spread-4 less harmful than adjacent-4, 12/12 sessions); same verdicts without 10-29 / 11-02 |
+| **Study 2** (Jango, isometric wrist, 12 final sessions) | **Done** — `FROZEN_v2.md` frozen 2026-12-21 (tag `study2-frozen`); **all 15 tests PASS**, including the primary layout test H1 (spread-4 less harmful than adjacent-4, 12/12 sessions); same verdicts without 10-29 / 11-02 |
 | Thesis writing | **Now** |
 
 **Study 1 in brief.** Drift on the final sessions is far above noise, not explained by behaviour and mostly a gain change. The mean-matching adapter harms omitted directions in 82% (Chewie) and 73% (Mihili) of 2- and 4-direction calibrations. The harm score predicts harmful calibrations on Chewie (AUROC 0.77; method-agnostic 0.82) but not on Mihili (0.58 / 0.62); it does not beat a plain prediction-change measure U, and the selective restriction does not beat uniform shrinkage (RQ3). Exploratory analyses suggested that the **layout** of calibrated directions matters.
@@ -82,7 +82,7 @@ python scripts/run_jango_audit.py             # Study 2: Jango audit and roles -
 python scripts/run_jango_final_checks.py      # Study 2: FROZEN_v2 §13 checks -> results/final/Jango/final_checks/
 python scripts/run_jango_final_b.py --workers 4   # Study 2 Plan B: harm, H4a, H4b
 python scripts/run_jango_ds.py --role final --workers 4   # Study 2 H1-H3 (direction-balanced D_s)
-python scripts/run_jango_table.py             # Study 2: all 16 tests + sensitivity -> results/final/Jango/table/
+python scripts/run_jango_table.py             # Study 2: all 15 tests + sensitivity -> results/final/Jango/table/
 python scripts/checks/inspect_mat.py [file]   # what is inside one .mat file
 python scripts/checks/plot_reaches.py         # reach plots, frame map, label-shift test -> results/reach_check/
 python scripts/checks/check_trials_channels.py  # direction units, electrodes, block-of-8 -> results/trial_channel_check/
