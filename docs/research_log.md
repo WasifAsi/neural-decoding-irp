@@ -2775,3 +2775,18 @@ Scores (descriptive, 4 sessions): R AUROC 0.609 [0.411, 0.791], R_MA 0.618 [0.43
 **Evidence:** `FROZEN_v3.md`, `results/MANIFEST.sha256`, `scripts/make_results_manifest.py`, this entry's commit.
 **Thesis section affected:** Methods (Study 3 settings and tests); Reproducibility.
 **Open questions:** the 5 points in `FROZEN_v3.md` §12: the S3 condition; the S3 harm definition; S5.2; dry runs of the missing code before freezing; no staleness flag.
+
+## 2026-12-22 — Study 3: Wasif's answers on the FROZEN_v3 draft (written before the missing code and the dry run)
+**Step:** Study 3, before freezing, branch `feat/spike-setup`. No Spike drift value exists yet.
+**Decisions (Wasif, 2026-12-22):**
+1. **S3** = direction-balanced harm of offset + spread4 below 0 in ≥ 7 of 8 sessions. The median-CI condition is removed, because it could not fail once the count held. 7 of 8 corresponds to a one-sided sign test p = 9/256 ≈ 0.035. Mean and median with bootstrap CIs are descriptive only.
+2. **S3 harm** is direction-balanced, as in S1: confirmed.
+3. **S5.2** is symmetric and stricter: PASS if behaviour does **not** explain the drift in ≥ 7 of 8 sessions. This differs from Study 1's rule, which asked for "explains" in ≥ 80% of sessions and read NO as "not explained"; with 8 sessions that passes even with 6 explained. The per-session condition is unchanged. The count is always reported.
+4. Write the missing code (S3 / S4 verdicts, 8-test table, Spike in the drift scripts), commit it, then dry-run all 8 tests on the 4 development sessions as a code check. No rule changes afterwards unless the code is wrong.
+5. The staleness check stays out.
+
+**Detail I added (not in the answers), before computing:** a session with too few behaviour-matched trials to judge (km < 2) does not count as "not explained", so it cannot help S5.2 pass.
+**Still 8 tests** (1 primary + 7 secondary).
+**Evidence:** `FROZEN_v3.md` §7, §9, §12; this commit.
+**Thesis section affected:** Methods (Study 3 tests).
+**Open questions:** —

@@ -5,11 +5,11 @@
 > or drift value of a final session has been computed, and their binned spikes (`spike_counts`) have not been read.
 > What has been seen of them: trial metadata and behaviour (audit, choice of the window end, drawing subsets), and
 > each channel's mean firing rate over the whole session (audit, data quality only; spike count / duration).
-> Points that still need Wasif's answer are in §12.
+> The answers to the draft's open points are in §12.
 
 Every value was fixed on the Spike source day (2012-08-22), on trial timing, or copied from Study 1 / Study 2
 (`FROZEN.md`, tag `gate-B`; `FROZEN_v2.md`, tag `study2-frozen`). Numbers are copied from `docs/research_log.md` and
-the saved outputs. Decisions on the tests: 7e9b309.
+the saved outputs. Decisions on the tests: 7e9b309 and Wasif's answers of 2026-12-22 (§12).
 
 ---
 
@@ -124,15 +124,11 @@ spread4 2 rotations × 4 r × 3 seeds = 24; adjacent4 8 × 4 × 3 = 96. **PASS**
 
 **S2 — offset, spread4 vs adjacent4.** S1's test, unchanged, for the offset adapter.
 
-**S3 — offset + spread4 beats no update.** H_spread4 of the offset adapter per session (direction-balanced, §6; no
-update = 0). **PASS** if both hold:
-1. H_spread4 < 0 in ≥ 7 of 8 sessions;
-2. the bootstrap 95% CI of the **median** of H_spread4 over sessions is entirely below 0. The mean and its CI are
-   reported next to it.
-
-   *Property of this test, stated now:* with 8 sessions, condition 2 always holds when condition 1 holds. If 7 of 8
-   values are below 0, a resample has a median ≥ 0 with probability of at most 1.1%, less than the 2.5% that the
-   interval's upper end allows. S3 is therefore in effect a session-count test (§12 (1)).
+**S3 — offset + spread4 beats no update.** H_spread4 of the offset adapter per session (direction-balanced as in S1, §6;
+no update = 0). **PASS** if H_spread4 < 0 in ≥ 7 of 8 sessions. This is a session-count test: if each session were
+equally likely to fall on either side of 0, ≥ 7 of 8 would happen with probability 9/256, i.e. a one-sided sign test
+with **p ≈ 0.035**. The mean and the median of H_spread4 over sessions are reported with bootstrap 95% CIs,
+**descriptive only**.
 
 **S4 — aim is better for spread4** (measure of EXPLORATORY E6, rule 8d13176; `irp.change_split`, 60702ba). With
 r = y − p (error without update) and c = q − p (change made by the update), direction-balanced per session and layout:
@@ -141,12 +137,19 @@ aim = mean(r·c) / √(mean‖r‖² · mean‖c‖²). It does not depend on th
 - **S4-offset:** the same, offset adapter.
 
 **S5 — drift replication.** Study 1's rules and code: 82c6145 (drift size) and b4a58dc (drift models). The 73 channels;
-main window onset → + 500 ms; behaviour from the cursor. The rules' "4 of 5" becomes ≥ 7 of 8.
+main window onset → + 500 ms; behaviour from the cursor. The rules' "4 of 5" becomes ≥ 7 of 8; S5.2 is stricter than
+Study 1.
 - **S5.1:** drift exceeds noise, population measure (a). PASS if the verdict is YES: the ratio interval's lower bound is
   > 1 in ≥ 7 of 8 sessions.
-- **S5.2:** behaviour does not explain the drift, population measure (a). PASS if the verdict "behaviour explains drift"
-  is NO, i.e. the rule's "explained" condition is met in fewer than 7 of 8 sessions. The number of sessions is
-  reported with it, because the verdict alone is lenient (§12 (3)).
+- **S5.2:** behaviour does not explain the drift, population measure (a). A session is "explained" by Study 1's
+  per-session condition: matched excess ≤ 50% of the unmatched excess, or the matched ratio interval includes 1.
+  PASS if the drift is **not explained in ≥ 7 of 8 sessions**. The count is always reported.
+  - **This differs from Study 1's rule.** Study 1 asked whether behaviour explains the drift in at least 80% of
+    sessions and read "NO" as "not explained". With 8 sessions that would pass even if behaviour explained the drift in
+    6 of them. S5.2 asks for positive evidence instead, with the same count as every other test here. Only the count is
+    changed, not the per-session condition. Decided before any Spike drift value was computed.
+  - A session with too few behaviour-matched trials (fewer than 2 per direction and half) cannot be judged. It does not
+    count as "not explained", so it cannot help the test pass.
 - **S5.3:** M2 beats M1 and M0. PASS if the verdict is YES: in ≥ 7 of 8 sessions M2 has the lowest mean error of the
   three and both electrode-bootstrap CIs (M1 − M2, M0 − M2) are above 0.
 
@@ -156,11 +159,11 @@ main window onset → + 500 ms; behaviour from the cursor. The rules' "4 of 5" b
 |---|---|---|
 | 1 | S1 means, D_s | **primary** |
 | 2 | S2 offset, D_s | secondary |
-| 3 | S3 offset + spread4 vs no update | secondary |
+| 3 | S3 offset + spread4 vs no update (session count) | secondary |
 | 4 | S4-means, aim | secondary |
 | 5 | S4-offset, aim | secondary |
 | 6 | S5.1 drift exceeds noise (population) | secondary |
-| 7 | S5.2 behaviour does not explain drift (population) | secondary |
+| 7 | S5.2 behaviour does not explain drift (population; stricter than Study 1) | secondary |
 | 8 | S5.3 M2 beats M1 and M0 | secondary |
 
 **1 primary + 7 secondary = 8 tests.** There is no multiplicity correction. All 8 are reported together in one table,
@@ -212,7 +215,7 @@ runner (spawn pool, 1 BLAS thread per worker, 4 workers).
 | Part | Code | State on 2026-12-22 |
 |---|---|---|
 | D_s, H_spread4, aim and split per session | `scripts/run_spike_ds.py --role final` | written; dry run done on development (c065d76, 1cdbd26) |
-| Median CI (S3), S4 verdict, 8-test table, sensitivity | – | **to write** |
+| S3 and S4 verdicts, 8-test table, sensitivity | – | **to write** |
 | Drift size and models | `run_drift_size.py`, `run_drift_models.py` | `sessions.run_plan` still refuses Spike; **to enable** |
 | Harm, scores, restriction (descriptive) | Study 2 scripts | **to adapt** (session list and constants only) |
 | §13 checks | Study 2 script | **to adapt** |
@@ -223,7 +226,7 @@ Everything marked "to" is written and dry-run on development sessions **before**
 
 1. **Without 11-08.** `isCatch` is set in 123 of its 233 trials, mixed through the session, with undocumented meaning.
    Only 16 of its 276 frozen subsets contain no such trial, so the whole session is left out. Every test is repeated on
-   the other 7 sessions (counts ≥ 6 of 7). This replaces "without 11-08's catch trials" of 2f61ebb (decision 4, 7e9b309).
+   the other 7 sessions (counts ≥ 6 of 7; for S3 the sign-test p is then 8/128 ≈ 0.063). This replaces "without 11-08's catch trials" of 2f61ebb (decision 4, 7e9b309).
 2. **Medians next to means for every test:** S1–S3: median and mean with bootstrap CIs; S4: median and mean of the aim
    difference; S5: median and mean over sessions of the tested quantity (drift / noise ratio; matched / unmatched excess;
    M1 − M2 and M0 − M2). They show whether one unusual day, like 08-23, drives a result.
@@ -245,20 +248,15 @@ never replace them.
 - The O3 safety gate (pilot: NO-GO), Cycle-GAN, the RQ4 planner, EMG.
 - How effects grow with time: all final sessions are 57–82 days after the source.
 
-## 12. Open points for Wasif (before freezing)
+## 12. Decisions on the draft's open points (Wasif, 2026-12-22)
 
-1. **S3, condition 2** cannot fail once condition 1 holds (§7). Keep it as written and call S3 a session-count test
-   (my suggestion), or also require the CI of the **mean** to be below 0? The second is stricter, but one unusual day can
-   decide it.
-2. **S3 harm** is taken as direction-balanced H_spread4, as in S1 and the dry run. The decision text says only "harm".
-   Confirm?
-3. **S5.2** passes even if behaviour explains the drift in up to 6 of 8 sessions. That is Study 1's rule, unchanged.
-   Keep it and report the count (my suggestion)?
-4. **Dry runs before freezing:** write the missing code (§8) and run it on the 4 development sessions, including the drift
-   scripts, which have not been run on Spike yet. These results would be seen before freezing; no rule would change
-   because of them. Agreed?
-5. **Within-day staleness flag** (sensitivity analysis 2 of Study 2, §9) is not in the decisions, so it is not in this
-   draft. Leave it out (my suggestion)?
+1. **S3** has no median-CI condition: that condition could not fail once 7 of 8 sessions were below 0. S3 is the session
+   count alone (sign test p ≈ 0.035). Mean and median with CIs are descriptive.
+2. **S3 harm** is direction-balanced, as in S1.
+3. **S5.2** is made symmetric and stricter than Study 1's rule (§7).
+4. **The missing code** (§8) is written and committed, then all 8 tests are dry-run on the 4 development sessions as a
+   code check. No rule changes afterwards unless the code is wrong.
+5. **Within-day staleness flag** (Study 2, §9): not part of Study 3.
 
 ## 13. Session exclusion rule (copied from FROZEN_v2.md §13, adapted to Spike)
 
