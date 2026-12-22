@@ -9,7 +9,6 @@ Writes results/spike_pilot/posthoc_shift.csv.    Usage: python scripts/checks/ch
 import json
 from concurrent.futures import ProcessPoolExecutor
 
-import numpy as np
 import pandas as pd
 
 from irp import data, model, sessions
