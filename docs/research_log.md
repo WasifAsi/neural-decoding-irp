@@ -2758,3 +2758,20 @@ Scores (descriptive, 4 sessions): R AUROC 0.609 [0.411, 0.791], R_MA 0.618 [0.43
 **Evidence:** this commit.
 **Thesis section affected:** Methods (Study 3 tests).
 **Open questions:** listed in the draft.
+
+## 2026-12-22 — Study 3: pilot results in the manifest, and FROZEN_v3.md drafted (status DRAFT)
+**Step:** Study 3, before freezing, branch `feat/spike-setup`. No final Spike session was opened and no analysis was run in this step.
+**What I did:**
+- **Manifest and backup:** added `results/spike_pilot/` (13 files), `results/spike_ds/` (18) and `results/spike_calib_subsets/` (2) with `make_results_manifest.py --add … --backup …`.
+- **Draft:** wrote `FROZEN_v3.md` from the decisions of 7e9b309: every Spike setting with its commit, the tests, sensitivity analyses, exclusion rule, bug-fix policy, and where each hypothesis came from.
+
+**What I found:**
+- Manifest: 635 earlier lines unchanged, now **668 files**; `sha256sum -c` passes on `results/` and on the backup (same disk). SHA-256 of the manifest: `7573bca27e1ffffa0b7398c872b71a3b01d859ee9f17f8801a34ce38606d03c4`.
+- **8 tests:** 1 primary (S1) + 7 secondary (S2, S3, S4-means, S4-offset, S5.1, S5.2, S5.3).
+- **S3's median condition adds nothing to its count condition.** If 7 of 8 sessions are below 0, a session resample has a median ≥ 0 with probability of at most 1.1% (exact binomial), so the upper end of the 95% interval is always below 0. Also confirmed on 400 random cases with seed 2026. This follows from the test's form, not from any Spike result. It is stated in the draft and left for Wasif to decide.
+- **S5.2** passes unless behaviour explains the drift in ≥ 7 of 8 sessions. That is Study 1's rule, unchanged, and it is lenient; the draft reports the count with the verdict.
+
+**Decision:** none here. The status stays DRAFT and the final sessions stay locked.
+**Evidence:** `FROZEN_v3.md`, `results/MANIFEST.sha256`, `scripts/make_results_manifest.py`, this entry's commit.
+**Thesis section affected:** Methods (Study 3 settings and tests); Reproducibility.
+**Open questions:** the 5 points in `FROZEN_v3.md` §12: the S3 condition; the S3 harm definition; S5.2; dry runs of the missing code before freezing; no staleness flag.
