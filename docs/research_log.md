@@ -2296,3 +2296,21 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Evidence:** this entry's commit.
 **Thesis section affected:** none.
 **Open questions:** —
+
+## 2026-12-22 — Results provenance: SHA-256 manifest and backup
+**Step:** `chore/results-manifest`. No analysis was run and no result was changed.
+**What I did:**
+- `scripts/make_results_manifest.py` wrote `results/MANIFEST.sha256`: one SHA-256 per file under `results/final`, `results/jango_ds`, `results/exploratory*` (including the `*_v1_invalid` folders and two run logs), `results/calib_subsets` and `results/jango_calib_subsets`.
+- Only the manifest is committed (one exception line in `.gitignore`); the results stay git-ignored.
+- Copied those files to `Neural_Movement_Decoding/backups/results_2026-12-22/`, together with the manifest. The script refuses to overwrite an existing manifest or backup.
+
+**Why:** results are git-ignored, so commit hashes in this log prove the code but not the output files. The manifest fixes what the outputs were on 2026-12-22.
+**What I found:**
+- **572 files, 295.9 MB.** The copy matches the manifest for all 572 files, checked by the script and independently with `sha256sum -c`.
+- SHA-256 of the manifest itself: `6a7d8cbed531e8b9daf36b95a4831b8297747c8740459c93d628d4f1ef51311f`.
+
+**Limits:** the manifest shows that files have not changed **since 2026-12-22**. It does not prove which code commit made them, or that they were unchanged between the run (e.g. 2026-12-21 for Jango) and that date. The backup is on the same disk as the originals, so it does not protect against a disk failure.
+**Decision:** none.
+**Evidence:** this entry's commit; `results/MANIFEST.sha256`, `scripts/make_results_manifest.py`, `tests/test_results_manifest.py`.
+**Thesis section affected:** Methods (reproducibility).
+**Open questions:** a second copy on another disk or cloud storage.

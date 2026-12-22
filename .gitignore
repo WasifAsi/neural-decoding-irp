@@ -10,6 +10,7 @@ data/
 # Experiment outputs (one folder per run, kept locally)
 results/*
 !results/.gitkeep
+!results/MANIFEST.sha256
 
 # Local machine settings (paths to your data)
 configs/paths.local.yaml
