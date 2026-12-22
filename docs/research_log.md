@@ -2624,3 +2624,13 @@ Nothing else needs a new choice if Jango's settings are kept: 73 common electrod
 
 ![Spike audit counts](figures/spike_audit_counts.png)
 ![Spike audit quality](figures/spike_audit_quality.png)
+
+## 2026-12-22 — Results manifest: Spike audit added
+**Step:** Provenance (on `main`, after merging `feat/spike-audit`)
+**What I did:** Added `results/spike_audit/` (9 files) to `results/MANIFEST.sha256` and to the backup with `make_results_manifest.py --add spike_audit --backup …` (one new entry in the script's folder list).
+**Why:** The session roles and the trial-timing evidence for the Spike settings come from these files.
+**What I found:** 626 earlier lines unchanged (byte-compared), now **635 files**. `sha256sum -c` passes on `results/` and on the backup (same disk). SHA-256 of the extended manifest: `4ede134b24bfcdddb6f086a6e2453a297c3133ee2cba9d9abb2fe12d29625d2a`.
+**Decision:** None.
+**Evidence:** `results/MANIFEST.sha256`, `scripts/make_results_manifest.py`.
+**Thesis section affected:** Reproducibility / data availability.
+**Open questions:** The backup is still on the same disk.

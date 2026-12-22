@@ -15,7 +15,7 @@ from pathlib import Path
 
 from irp.paths import load_paths
 
-PATTERNS = ("final", "jango_ds", "exploratory*", "gate_pilot", "calib_subsets", "jango_calib_subsets")
+PATTERNS = ("final", "jango_ds", "exploratory*", "gate_pilot", "spike_audit", "calib_subsets", "jango_calib_subsets")
 NAME = "MANIFEST.sha256"
 
 
