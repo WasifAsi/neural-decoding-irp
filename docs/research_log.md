@@ -2522,3 +2522,37 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Evidence:** `results/MANIFEST.sha256`, `scripts/make_results_manifest.py`.
 **Thesis section affected:** Reproducibility / data availability.
 **Open questions:** The backup is still on the same disk.
+
+## 2026-12-22 — Study 3, phase 1: Spike session-role rule (written before any Spike file is loaded)
+**Step:** Study 3, phase 1 (Spike ISO 2012 data audit), branch `feat/spike-audit`
+**What I did:** Wrote down the data checks and the session-role rule for Spike **before** opening any Spike file. Only the folder listing (file names and sizes) has been seen. Data: `Neural_Movement_Decoding/dataset/Spike_ISO_2012_test/Spike_ISO_2012/` (18 sessions, xds `.mat`, isometric wrist task like Jango). No decoder, drift, harm, score or anything outcome-like is computed on Spike in this phase.
+**Why:** Same discipline as Studies 1 and 2: roles are fixed by a rule set in advance, never by looking at results. The rule is Jango's (0bee8e0), copied.
+
+**Data checks per session:**
+1. The file loads.
+2. Trials and target labels are readable.
+3. All 8 outer target directions are present (target angle rounded to the nearest 45°; the centre target is not a direction).
+4. Channels are present (at least one neural channel).
+5. Successful trials = trials with the reward result code `R`. Each session's successful trials are split chronologically into halves (first ⌊n/2⌋ = calibration half, rest = test half). **Every one of the 8 directions has at least 12 successful trials in each half.**
+
+A session passes only if all five checks pass. A failing session is listed with the check it failed and is not used.
+
+**Two details, taken from the Jango code (518c108) so that they are not decided after loading:** "labels readable" means a finite target angle for every successful trial. A successful trial whose readable target is more than 1° off the 45° grid is dropped before the halves are made, and counted; it does not fail the session.
+
+**Roles, among the passing sessions, by recording date only:**
+- **source** = the earliest passing session;
+- **development** = the next 4 passing sessions in date order;
+- **final** = all remaining passing sessions.
+- The date is the one in the file name. If the file's own `meta` gives another date, this is reported to Wasif, not acted on.
+- If two files share a date, only the **lower file number** is used; the other is listed as "same date" and gets no role. (From the listing, all 18 file names have different dates, so this should not be needed.)
+- If fewer than 6 sessions pass (source + 4 development + at least 1 final), no roles are assigned and this is reported to Wasif.
+
+**Lock:** Spike final sessions stay locked (`sessions.check_not_final`) until a `FROZEN_v3.md` is frozen (status line `> **STATUS: FROZEN`). Metadata and data-quality reads for this audit (trial table, labels, cursor / force, channel names, spike count per channel) are the only use of final sessions before then.
+
+**Not part of the rule, reported only:** mean firing rates, trials whose endpoint is > 33.75° from the label, rewarded trials without a go cue, recording settings in `meta`. None of them changes a session's pass/fail or role.
+
+**What I found:** — (rule only)
+**Decision:** The rule above, fixed before loading.
+**Evidence:** this commit.
+**Thesis section affected:** Methods (Study 3 data and session split).
+**Open questions:** none yet.
