@@ -21,7 +21,7 @@ def test_spike_settings(monkeypatch):
     monkeypatch.setattr(jango, "load_session", lambda path, ch, **k: got.update(load=k))
     spike.select_trials("x")
     spike.load_session("x", ["elec1"])
-    assert got["sel"] == dict(post_ms=600, drop_corrupted=True)
+    assert got["sel"] == dict(post_ms=600, drop_corrupted=True, count_spikes=True)
     assert got["load"] == dict(post_ms=600, drop_corrupted=True, target="pos")
 
 
@@ -41,7 +41,7 @@ def fake(monkeypatch):
     ctr[[4, 9]] = 0
     b = dict(t=t, dt=dt, pos=pos, vel=np.gradient(pos, dt, axis=1), force=None, result=np.array(["R"] * n),
              start=start, go=go, end=start + 1.9, tgt_dir_deg=d * 45.0, tgt_ctr=ctr, unit_names=["elec1", "elec2"])
-    monkeypatch.setattr(jango, "read_behaviour", lambda path: b)
+    monkeypatch.setattr(jango, "read_behaviour", lambda path, count_spikes=True: b)
     return b
 
 

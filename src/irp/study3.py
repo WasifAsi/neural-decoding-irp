@@ -7,8 +7,8 @@ scripts/run_drift_size.py, errors and diffs from scripts/run_drift_models.py.
     S3          H_spread4(offset) < 0 in >= n_min sessions; mean / median with CIs are descriptive
     S4          aim(spread4) > aim(adjacent4) in >= n_min sessions
     S5.1        drift / noise ratio, lower bound > 1 in >= n_min sessions
-    S5.2        "behaviour explains the drift" NOT met in >= n_min sessions (stricter than Study 1); a session
-                without enough matched trials does not count
+    S5.2        "behaviour explains the drift" NOT met in >= 80% (rounded up) of the judgeable sessions (enough
+                matched trials, km >= 2); "not testable" if fewer than 6 of 8 (= 75%, rounded up) are judgeable
     S5.3        M2 has the lowest error and both electrode-bootstrap CIs are > 0 in >= n_min sessions
 """
 import numpy as np
@@ -24,6 +24,29 @@ def sign_test_p(k, n) -> float:
     """One-sided sign test: P(at least k of n) with probability 1/2 per session."""
     from math import comb
     return sum(comb(n, i) for i in range(k, n + 1)) / 2 ** n
+
+
+def analysed(role, results_root) -> list:
+    """Development sessions, or the final sessions that passed §13 (scripts/run_spike_final_checks.py, run first)."""
+    if role == "development":
+        return sessions.development("Spike")
+    names = sessions.final("Spike")
+    for s in names:
+        sessions.check_not_final(s)                                   # refuse before any work while v3 is a draft
+    f = results_root / "final" / "Spike" / "final_checks" / "checks.csv"
+    if not f.exists():
+        raise FileNotFoundError("run scripts/run_spike_final_checks.py --role final first (FROZEN_v3.md §13)")
+    chk = pd.read_csv(f)
+    return [s for s in names if s in set(chk.session[chk.passes.eq(True)])]
+
+
+def limit_plan(plan, results_root) -> dict:
+    """A run_plan for Spike restricted to the analysed sessions; any other monkey's plan is returned unchanged."""
+    if plan["monkey"] != "Spike":
+        return plan
+    names = analysed(plan["role"], results_root)
+    return dict(plan, targets=names, n_min=sessions.min_sessions(len(names)),
+                label=f"Spike, {len(names)} {plan['role']} days")
 
 
 def m2_wins(errors, diffs) -> pd.Series:
@@ -76,6 +99,13 @@ def tests(per) -> pd.DataFrame:
             col = {"S5.1": "ratio", "S5.2": "excess_share", "S5.3": "M1−M2"}[t]
             r.update(count=int(per[f"ok_{t}"].sum()), quantity=col, mean=per[col].mean(), median=per[col].median())
             passes = r["count"] >= n_min
+            if t == "S5.2":
+                judged = int(per.judged.sum())
+                r.update(n=judged, need=sessions.min_sessions(judged))
+                passes = r["count"] >= r["need"]
+                if judged < -(-3 * n // 4):
+                    rows.append(dict(r, verdict="not testable"))
+                    continue
         else:
             v = per[t]
             r.update(count=int((v > 0).sum() if t.startswith("S4") else (v < 0).sum()),

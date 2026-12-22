@@ -39,6 +39,37 @@ def test_seven_pass_six_fail(col, test, good, bad):
     assert v[test] == "FAIL" and (v.drop(test) == "PASS").all()
 
 
+@pytest.mark.parametrize("judged,ok,verdict", [(7, 6, "PASS"), (7, 5, "FAIL"), (6, 5, "PASS"), (6, 4, "FAIL"),
+                                                (5, 5, "not testable"), (0, 0, "not testable")])
+def test_s52_counts_judgeable_sessions_only(judged, ok, verdict):
+    t = table(**{"judged": [True] * judged + [False] * (8 - judged), "ok_S5.2": [True] * ok + [False] * (8 - ok)})
+    v = verdicts(t)
+    assert v["S5.2"] == verdict and (v.drop("S5.2") == "PASS").all()
+
+
+def test_s52_without_one_session():
+    t = table(**{"judged": [True] * 6 + [False, True], "ok_S5.2": [True] * 5 + [False] * 3}).iloc[:7]
+    r = s3.tests(t).set_index("test").loc["S5.2"]                  # 7 sessions, 6 judgeable: need 5
+    assert (r["n"], r.need, r["count"], r.verdict) == (6, 5, 5, "PASS")
+    t["judged"] = [True] * 5 + [False] * 2
+    assert verdicts(t)["S5.2"] == "not testable"
+
+
+def test_analysed_needs_the_checks(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="FROZEN_v3"):
+        s3.analysed("final", tmp_path)
+    monkeypatch.setattr(sessions, "check_not_final", lambda s: None)
+    with pytest.raises(FileNotFoundError):
+        s3.analysed("final", tmp_path)
+    d = tmp_path / "final" / "Spike" / "final_checks"
+    d.mkdir(parents=True)
+    pd.DataFrame(dict(session=NAMES, passes=[True] * 7 + [False])).to_csv(d / "checks.csv", index=False)
+    assert s3.analysed("final", tmp_path) == NAMES[:7]
+    plan = dict(monkey="Jango", targets=["x"])
+    assert s3.limit_plan(plan, tmp_path) is plan
+    assert s3.limit_plan(dict(monkey="Spike", role="final"), tmp_path)["n_min"] == 6
+
+
 def test_s1_needs_the_ci_but_s3_does_not():
     x = [-0.01] * 7 + [5.0]                                       # 7 of 8 below 0, mean CI not
     v = verdicts(table(S1=x, S2=x, S3=x))

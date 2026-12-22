@@ -24,7 +24,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from irp import drift_models as dm, model, sessions, tuning
+from irp import drift_models as dm, model, sessions, study3, tuning
 from irp.drift_size import window_mean
 from irp.paths import REPO_ROOT, load_paths
 from irp.pd_audit import bootstrap_mean_ci
@@ -90,6 +90,7 @@ def ratio_ci(num, den, n_boot=10_000, seed=0):
 def main(argv=None):
     global MONKEY, SOURCE, TARGETS, PLAN
     PLAN = sessions.run_plan(argv, __doc__, extra=("Spike",))
+    PLAN = study3.limit_plan(PLAN, load_paths()["results_root"])        # Spike final: only sessions that pass §13
     MONKEY, SOURCE, TARGETS = PLAN["monkey"], PLAN["source"], PLAN["targets"]
     n, n_min = len(TARGETS), PLAN["n_min"]
     paths = load_paths()

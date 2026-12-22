@@ -31,7 +31,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).parent))
 import run_mmd_recheck as rc  # noqa: E402  (memory helpers)
 
-from irp import adapters as ad, calib, model, restrict as rs, score, sessions  # noqa: E402
+from irp import adapters as ad, calib, model, restrict as rs, score, sessions, study3  # noqa: E402
 from irp.model import N_LAGS  # noqa: E402
 from irp.paths import REPO_ROOT, load_paths  # noqa: E402
 from irp.trajectories import chronological_halves  # noqa: E402
@@ -55,6 +55,9 @@ def make_grids(lam0):
 GRIDS = make_grids(LAM0)
 FROZEN_IDX = dict(none=0, A0=0, lam=12, rho=5, R=12, supp=12, sens=12)     # FROZEN.md §8 (grid points)
 FROZEN_CHEWIE = dict(lam=1800, rho=0.0178, R=189.7, supp=39.26, sens=6.201)  # the §8 numbers, checked below
+PILOT = dict(Jango="jango_pilot", Spike="spike_pilot")
+FROZEN_V2_V3 = dict(Jango=dict(lam=4800.8, R=506.05, supp=104.70, sens=16.538, rho=0.0178),     # v2 §7, v3 §7
+                    Spike=dict(lam=3093.2, R=326.05, supp=67.458, sens=10.655, rho=0.0178))
 METHODS = ("none", "A0", "lam", "rho", "R", "supp", "sens")
 NAMES = dict(none="none", A0="A0", lam="fixed λ0", rho="shrinkage ρA0", R="selective A_γ", supp="support-only",
              sens="sensitivity-only")
@@ -199,8 +202,8 @@ def plan_constants(paths):
     """λ0′ (for the grids) and τ of the plan's monkey: the rule values for Chewie, else results/final_checks/constants.csv."""
     if PLAN["monkey"] == "Chewie":
         return LAM0, TAU
-    if PLAN["monkey"] == "Jango":                          # Study 2: Jango source day (FROZEN_v2 §6)
-        c = json.loads((paths["results_root"] / "jango_pilot" / "source.json").read_text(encoding="utf-8"))
+    if PLAN["monkey"] in PILOT:                            # Studies 2 and 3: own source day (FROZEN_v2 / v3 §6)
+        c = json.loads((paths["results_root"] / PILOT[PLAN["monkey"]] / "source.json").read_text(encoding="utf-8"))
         return float(c["lambda0_means"]), float(c["tau"])
     c = pd.read_csv(paths["results_root"] / "final_checks" / "constants.csv").set_index("monkey").loc[PLAN["monkey"]]
     return float(c.lambda0_prime), float(c.tau)
@@ -208,9 +211,10 @@ def plan_constants(paths):
 
 def main(argv=None):
     global MONKEY, DEVELOPMENT, PLAN, GRIDS
-    PLAN = sessions.run_plan(argv, __doc__)
+    PLAN = sessions.run_plan(argv, __doc__, extra=("Spike",))
+    PLAN = study3.limit_plan(PLAN, load_paths()["results_root"])        # Spike final: only sessions that pass §13
     MONKEY, DEVELOPMENT = PLAN["monkey"], PLAN["targets"]
-    final = PLAN["role"] == "final"
+    final = PLAN["role"] == "final" or MONKEY == "Spike"    # frozen penalties, no tuning (Spike: development too)
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=1)
     opt = ap.parse_args(PLAN["rest"])
@@ -220,10 +224,10 @@ def main(argv=None):
     if final and MONKEY == "Chewie":                       # the frozen points are the §8 numbers
         for m, v in FROZEN_CHEWIE.items():
             assert abs(GRIDS[m][FROZEN_IDX[m]] / v - 1) < 2e-3, (m, GRIDS[m][FROZEN_IDX[m]], v)
-    if final and MONKEY == "Jango":                        # FROZEN_v2 §7 RQ3 table (descriptive)
-        for m, v in dict(lam=4800.8, R=506.05, supp=104.70, sens=16.538, rho=0.0178).items():
+    if final and MONKEY in FROZEN_V2_V3:                   # the frozen descriptive RQ3 tables
+        for m, v in FROZEN_V2_V3[MONKEY].items():
             assert abs(GRIDS[m][FROZEN_IDX[m]] / v - 1) < 2e-3, (m, GRIDS[m][FROZEN_IDX[m]], v)
-    subsets_dir = "jango_calib_subsets" if MONKEY == "Jango" else "calib_subsets"
+    subsets_dir = f"{MONKEY.lower()}_calib_subsets" if MONKEY in PILOT else "calib_subsets"
     out = sessions.out_dir(paths["results_root"], "restrict", PLAN)
     (out / "batches").mkdir(parents=True, exist_ok=True)
     for v in rc.THREAD_VARS:
@@ -288,8 +292,9 @@ def main(argv=None):
                                                                        values="E_C")[list(METHODS)].loc[list(LAYOUTS)].round(4).to_string(),
                   "By r (E_O):", r["layout"][r["layout"].split == "r"].pivot_table(index="r", columns="method",
                                                                                   values="E_O")[list(METHODS)].round(4).to_string(), ""]
-    if final and MONKEY == "Jango":
-        lines += [f"RQ3 criterion as computed (DESCRIPTIVE ONLY in Study 2, FROZEN_v2 §7; not a test): "
+    if final and MONKEY in PILOT:
+        study = dict(Jango="Study 2, FROZEN_v2 §7", Spike="Study 3, FROZEN_v3 §7")[MONKEY]
+        lines += [f"RQ3 criterion as computed (DESCRIPTIVE ONLY in {study}; not a test): "
                   f"{'met' if res[all_label()]['crit']['PASS'] else 'not met'}"]
     elif final:
         lines += [f"VERDICT (RQ3, {all_label()}): {'PASS' if res[all_label()]['crit']['PASS'] else 'FAIL'} (no session flagged)"]
@@ -333,7 +338,7 @@ def figure(res, path):
     for j, m in enumerate(METHODS):
         ax.plot(range(n), per[m], marker="o", ms=4, lw=2 if m in ("R", "rho") else 1, color=COL[m], label=NAMES[m])
     ax.set_xticks(range(n), labels)
-    ax.set_ylabel("E_O (omitted RMSE / vel SD), " + ("frozen penalties" if PLAN["role"] == "final" else "LOSO-tuned"), color=TEXT)
+    ax.set_ylabel("E_O (omitted RMSE / vel SD), " + ("frozen penalties" if PLAN["role"] == "final" or MONKEY == "Spike" else "LOSO-tuned"), color=TEXT)
     ax.set_title("A  omitted-direction error per held-out session", fontsize=9, loc="left", color=TEXT)
     ax.legend(frameon=False, fontsize=7)
     style(ax)

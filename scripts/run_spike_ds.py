@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import run_mmd_recheck as rc  # noqa: E402  (memory helpers)
 import run_score_real as sr  # noqa: E402  (frozen setup)
 
-from irp import adapters as ad, calib, change_split as cs, layout_test as lt, model, sessions  # noqa: E402
+from irp import adapters as ad, calib, change_split as cs, layout_test as lt, model, sessions, study3  # noqa: E402
 from irp.paths import load_paths  # noqa: E402
 from irp.trajectories import chronological_halves  # noqa: E402
 
@@ -90,10 +90,8 @@ def main():
     ap.add_argument("--role", default="development", choices=("development", "final"))
     opt = ap.parse_args()
     dev = opt.role == "development"
-    names = sessions.development(MONKEY) if dev else sessions.final(MONKEY)
-    for n in names:
-        sessions.check_not_final(n)                                   # refuse final before any work
     paths = load_paths()
+    names = study3.analysed(opt.role, paths["results_root"])          # refuses final before any work
     out = paths["results_root"] / "spike_ds" / opt.role
     (out / "batches").mkdir(parents=True, exist_ok=True)
     for v in rc.THREAD_VARS:
