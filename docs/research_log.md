@@ -2740,3 +2740,21 @@ Scores (descriptive, 4 sessions): R AUROC 0.609 [0.411, 0.791], R_MA 0.618 [0.43
 3. **11-08 catch-trial sensitivity:** catch trials are mixed through the session: 45 of 83 kept calibration trials and 49 of 83 test trials. Only 16 of its 276 frozen subsets contain none, and without them some directions have only 2 calibration trials. So the analysis can drop catch trials from the test half only, or leave the whole session out, but not remove them from calibration with the frozen subsets. Which one?
 
 ![Spike pilot](figures/spike_pilot_harm.png)
+
+## 2026-12-22 — Study 3: decisions after the development pilot, and the tests for FROZEN_v3 (Wasif)
+**Step:** Study 3, before drafting `FROZEN_v3.md` (no final Spike neural data read)
+**Decisions (Wasif, 2026-12-22):**
+1. **Gate B on Spike development: NOT met** (08-23, likely a recording change). Recorded as it is. Study 3 tests only **layout comparisons**, which do not require average harm, plus the drift replication.
+2. **Tests** on the 8 final sessions; session counts ≥ 7 of 8; session bootstrap with 10,000 resamples, seed 2026:
+   - **S1 (primary):** means, D_s = spread4 − adjacent4, direction-balanced exactly as Study 2 H1. PASS if D_s < 0 in ≥ 7 of 8 and the 95% CI of mean D_s is below 0.
+   - **S2:** the same for offset.
+   - **S3:** offset + spread4 beats no update: harm < 0 in ≥ 7 of 8 and the 95% CI of the **median** harm over sessions is below 0 (mean reported alongside).
+   - **S4:** the scale-free aim measure (EXPLORATORY E6, rule 8d13176) is higher for spread4 than adjacent4 in ≥ 7 of 8 sessions, for means and for offset (two tests).
+   - **S5:** drift replication with Study 1's rules: drift exceeds noise (population); behaviour does not explain it (population); M2 beats M1 and M0 (three tests).
+3. **Descriptive only:** harm prediction (R_MA and U AUROCs), harm frequency, restriction, size / aim split.
+4. **Sensitivity:** without 11-08 (this settles the catch-trial question: the whole session is left out); medians next to means for every test.
+5. `FROZEN_v3.md` is drafted with status DRAFT. Final sessions stay locked.
+
+**Evidence:** this commit.
+**Thesis section affected:** Methods (Study 3 tests).
+**Open questions:** listed in the draft.
