@@ -1,11 +1,13 @@
 # FROZEN_v3.md — Study 3 (Spike ISO 2012): settings and tests for the final sessions
 
-> **STATUS: DRAFT (2026-12-22), NOT FROZEN.** The 8 Spike final sessions stay locked
-> (`irp.sessions.check_not_final` allows them only when this line says FROZEN). No decoder output, harm, score
-> or drift value of a final session has been computed, and their binned spikes (`spike_counts`) have not been read.
-> What has been seen of them: trial metadata and behaviour (audit, choice of the window end, drawing subsets, counting behaviour-matched trials for S5.2), and
-> each channel's mean firing rate over the whole session (audit, data quality only; spike count / duration).
-> Decisions on the draft are in §12.
+> **STATUS: FROZEN (2026-12-22)**
+> Approved by Wasif on 2026-12-22 ("Approved: freeze FROZEN_v3.md now"). Tag `study3-frozen`. This line unlocks the 8
+> Spike final sessions (`irp.sessions.check_not_final`). Nothing below changes after this commit; corrections only under
+> §14, and any addition is a dated note at the end.
+> When this file was frozen, no decoder output, harm, score or drift value of a final session had been computed, and
+> their binned spikes (`spike_counts`) had not been read. What had been seen of them: trial metadata and behaviour
+> (audit, choice of the window end, drawing subsets, counting behaviour-matched trials for S5.2), and each channel's mean
+> firing rate over the whole session (audit, data quality only; spike count / duration).
 
 Every value was fixed on the Spike source day (2012-08-22), on trial timing, or copied from Study 1 / Study 2
 (`FROZEN.md`, tag `gate-B`; `FROZEN_v2.md`, tag `study2-frozen`). Numbers are copied from `docs/research_log.md` and

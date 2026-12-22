@@ -56,6 +56,7 @@ def test_s52_without_one_session():
 
 
 def test_analysed_needs_the_checks(tmp_path, monkeypatch):
+    monkeypatch.setattr(sessions, "frozen", lambda path=None: False)
     with pytest.raises(ValueError, match="FROZEN_v3"):
         s3.analysed("final", tmp_path)
     monkeypatch.setattr(sessions, "check_not_final", lambda s: None)

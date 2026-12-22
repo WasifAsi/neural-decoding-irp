@@ -2886,3 +2886,12 @@ This replaces my earlier detail that an unjudgeable session does not count as "n
 Note on the figure: the title of panel B is left over from Study 1 ("5 sessions; open: without 09-30"); it shows the 4 Spike development sessions. To be corrected before the final run.
 
 ![Spike development restriction](figures/development_spike_restrict.png)
+
+## 2026-12-22 — FROZEN_v3.md frozen (approved by Wasif); Spike final sessions unlocked
+**Step:** Study 3 freeze, branch `feat/spike-setup`, tag `study3-frozen` on this commit, then merged into `main`.
+**What I did:** set the status line to `> **STATUS: FROZEN (2026-12-22)**` with Wasif's approval. No setting, test or threshold changed in this commit. The lock tests now simulate the locked state, and a new test checks that the final sessions are allowed. The commit before this one corrects the title of panel B in the Spike restriction figure (`docs/figures/development_spike_restrict.png`); it was redrawn from the saved fits and every number is identical. The copy in `results/development/Spike/restrict/` keeps the old title, because that file is in the manifest.
+**What I found:** no final Spike outcome exists at this commit.
+**Decision (Wasif, 2026-12-22):** freeze and run `FROZEN_v3.md` §8 exactly as frozen on `feat/spike-final`.
+**Evidence:** this commit; tag `study3-frozen`.
+**Thesis section affected:** Methods (pre-registration of Study 3).
+**Open questions:** —
