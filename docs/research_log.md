@@ -2296,3 +2296,32 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Evidence:** this entry's commit.
 **Thesis section affected:** none.
 **Open questions:** —
+
+## 2026-12-22 — EXPLORATORY E6 "why spread works": rule (written BEFORE computing)
+**Status:** EXPLORATORY, after all final results. The layout effect (D_s < 0) is already known; E6 only describes how it arises. No frozen output, rule or verdict changes.
+**Question:** does spread4 harm less than adjacent4 because it makes smaller changes to the predictions, better-aimed changes, or both?
+**Data:** all frozen 4-direction fits (24 spread4 + 96 adjacent4 per session) of the **means** and **offset** adapters. Groups: Jango final (12), Chewie final (6), Mihili final (10). Frozen pipeline, no tuning.
+
+**Definitions** (test half, window bins; y = measured output, p = prediction without update, q = updated prediction):
+- r = y − p (error to be corrected), c = q − p (change made by the update).
+- Exact split of the error change: ‖y−q‖² − ‖y−p‖² = ‖c‖² − 2 r·c.
+- Per fit and omitted direction k, averaged over test trials and bins and divided by V_S:
+  - **size_k** = mean ‖c‖² (always ≥ 0: the cost of changing anything);
+  - **direction_k** = −2 mean(r·c) (negative when the change points towards the true correction);
+  - size_k + direction_k = h_k, the per-direction harm of H1.
+- Direction-balanced per layout as in H1: mean over the fits that omit k, then equal weight over the 8 directions. Then D_s = D_size + D_direction (spread4 − adjacent4).
+
+**Checks, in this order:**
+1. **First, before any split is computed or saved:** the recomputed trial-weighted omitted harm equals `harm_means` / `harm_offset` in `results/final/<monkey>/score_real/fits.csv` for every fit, tolerance 1e-9. If any session fails: stop and report.
+2. size_k + direction_k equals the directly computed error change (1e-9).
+3. D_size + D_direction equals the saved D_s (1e-9). Jango: `results/jango_ds/final/ds.csv` (H1, H2-offset). Chewie and Mihili have no saved D_s table, so D_s is built from the saved per-direction errors in `results/exploratory2/batches/*_dir.csv`.
+
+**Reading rule, per monkey and adapter** (a part "contributes" if its difference is < 0 in ≥ ⌈0.8 n⌉ sessions **and** its session-bootstrap 95% CI is below 0; 10,000 resamples, seed 2026):
+- only D_size contributes → "smaller changes"; only D_direction → "better-aimed changes"; both → "both"; none → "unclear".
+- The share of D_s from each part is reported from the session means.
+- **Caveat fixed now:** the direction part also grows with the size of the change, so a more negative direction part can mean a larger useful push instead of a better aim. A scale-free **aim** measure is therefore reported next to it: aim = mean(r·c) / √(mean‖r‖² · mean‖c‖²), from direction-balanced means per session and layout (1 = perfect aim, 0 = unrelated, < 0 = wrong way). If D_direction contributes but aim is not higher for spread4 by the same criterion, the text says "larger useful push", not "better aimed".
+
+**Also reported, from saved outputs only:** per session, whether spread4's direction-balanced harm H_spread4 is below 0 (better than no update), with the number of sessions per monkey and adapter. The trial-weighted mean harm is given next to it.
+**Limits known in advance:** descriptive; the thresholds are mine and exploratory; the split says how errors change, not what causes the layout effect in the brain.
+**Evidence:** this commit (rule only; no E6 code or number exists yet).
+**Thesis section affected:** Discussion (exploratory).
