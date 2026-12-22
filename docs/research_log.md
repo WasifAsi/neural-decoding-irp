@@ -2314,3 +2314,114 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Evidence:** this entry's commit; `results/MANIFEST.sha256`, `scripts/make_results_manifest.py`, `tests/test_results_manifest.py`.
 **Thesis section affected:** Methods (reproducibility).
 **Open questions:** a second copy on another disk or cloud storage.
+
+## 2026-12-22 — EXPLORATORY E6 "why spread works": rule (written BEFORE computing)
+**Status:** EXPLORATORY, after all final results. The layout effect (D_s < 0) is already known; E6 only describes how it arises. No frozen output, rule or verdict changes.
+**Question:** does spread4 harm less than adjacent4 because it makes smaller changes to the predictions, better-aimed changes, or both?
+**Data:** all frozen 4-direction fits (24 spread4 + 96 adjacent4 per session) of the **means** and **offset** adapters. Groups: Jango final (12), Chewie final (6), Mihili final (10). Frozen pipeline, no tuning.
+
+**Definitions** (test half, window bins; y = measured output, p = prediction without update, q = updated prediction):
+- r = y − p (error to be corrected), c = q − p (change made by the update).
+- Exact split of the error change: ‖y−q‖² − ‖y−p‖² = ‖c‖² − 2 r·c.
+- Per fit and omitted direction k, averaged over test trials and bins and divided by V_S:
+  - **size_k** = mean ‖c‖² (always ≥ 0: the cost of changing anything);
+  - **direction_k** = −2 mean(r·c) (negative when the change points towards the true correction);
+  - size_k + direction_k = h_k, the per-direction harm of H1.
+- Direction-balanced per layout as in H1: mean over the fits that omit k, then equal weight over the 8 directions. Then D_s = D_size + D_direction (spread4 − adjacent4).
+
+**Checks, in this order:**
+1. **First, before any split is computed or saved:** the recomputed trial-weighted omitted harm equals `harm_means` / `harm_offset` in `results/final/<monkey>/score_real/fits.csv` for every fit, tolerance 1e-9. If any session fails: stop and report.
+2. size_k + direction_k equals the directly computed error change (1e-9).
+3. D_size + D_direction equals the saved D_s (1e-9). Jango: `results/jango_ds/final/ds.csv` (H1, H2-offset). Chewie and Mihili have no saved D_s table, so D_s is built from the saved per-direction errors in `results/exploratory2/batches/*_dir.csv`.
+
+**Reading rule, per monkey and adapter** (a part "contributes" if its difference is < 0 in ≥ ⌈0.8 n⌉ sessions **and** its session-bootstrap 95% CI is below 0; 10,000 resamples, seed 2026):
+- only D_size contributes → "smaller changes"; only D_direction → "better-aimed changes"; both → "both"; none → "unclear".
+- The share of D_s from each part is reported from the session means.
+- **Caveat fixed now:** the direction part also grows with the size of the change, so a more negative direction part can mean a larger useful push instead of a better aim. A scale-free **aim** measure is therefore reported next to it: aim = mean(r·c) / √(mean‖r‖² · mean‖c‖²), from direction-balanced means per session and layout (1 = perfect aim, 0 = unrelated, < 0 = wrong way). If D_direction contributes but aim is not higher for spread4 by the same criterion, the text says "larger useful push", not "better aimed".
+
+**Also reported, from saved outputs only:** per session, whether spread4's direction-balanced harm H_spread4 is below 0 (better than no update), with the number of sessions per monkey and adapter. The trial-weighted mean harm is given next to it.
+**Limits known in advance:** descriptive; the thresholds are mine and exploratory; the split says how errors change, not what causes the layout effect in the brain.
+**Evidence:** this commit (rule only; no E6 code or number exists yet).
+**Thesis section affected:** Discussion (exploratory).
+
+## 2026-12-22 — EXPLORATORY E6 "why spread works": results
+**Status:** EXPLORATORY, after all final results. No frozen output, rule or verdict changed: all 572 files of the 2026-12-22 manifest still have the same SHA-256 after the run.
+**Step:** `feat/exploratory-3`. Rule: the entry above (8d13176, before any E6 code). Code: 60702ba, committed before running.
+**What I did:** recomputed p and q with the frozen pipeline for all 4-direction means and offset fits (28 sessions × 120 fits × 2 adapters = 6,720; 88 s, 4 workers, ≤ 297 MB each) and split the error change into size and direction parts.
+
+**Checks (all passed):**
+1. Recomputed vs saved harm: maximum difference 0 (1e-9 allowed) in every session, checked before any split.
+   - Gap found in my own check: it used Python's `max()`, which ignores NaN, so a missing saved value would have passed. I fixed the code and repeated the check independently from the saved split rows: 6,720 of 6,720 fits compared, 0 missing, maximum difference 6.7e-16. The compute step was not re-run.
+2. size + direction = error change: 1.6e-15.
+3. The parts add up to the saved D_s: 3.9e-16.
+
+**What I found** (spread4 − adjacent4, × V_S; mean [95% session bootstrap], sessions with the expected sign):
+
+| Monkey | Adapter | D_s | Size part | Direction part | Share of D_s, size / direction | Aim, spread4 vs adjacent4 | Aim difference |
+|---|---|---|---|---|---|---|---|
+| Jango | means | −0.367 | −0.135 [−0.151, −0.116], 12/12 | −0.232 [−0.278, −0.190], 12/12 | 37% / 63% | 0.54 vs 0.24 | +0.301 [+0.248, +0.366], 12/12 |
+| Jango | offset | −0.147 | −0.042 [−0.051, −0.033], 12/12 | −0.105 [−0.127, −0.085], 12/12 | 28% / 72% | 0.54 vs 0.37 | +0.170 [+0.121, +0.231], 12/12 |
+| Chewie | means | −0.447 | −0.121 [−0.176, −0.065], 5/6 | −0.327 [−0.382, −0.274], 6/6 | 27% / 73% | 0.40 vs 0.15 | +0.258 [+0.240, +0.279], 6/6 |
+| Chewie | offset | −0.194 | −0.057 [−0.072, −0.043], 6/6 | −0.137 [−0.171, −0.105], 6/6 | 29% / 71% | 0.42 vs 0.24 | +0.185 [+0.122, +0.252], 6/6 |
+| Mihili | means | −0.347 | −0.233 [−0.277, −0.191], 10/10 | −0.114 [−0.149, −0.082], 10/10 | 67% / 33% | 0.49 vs 0.33 | +0.163 [+0.129, +0.207], 10/10 |
+| Mihili | offset | −0.049 | −0.013 [−0.016, −0.009], 10/10 | −0.036 [−0.046, −0.028], 10/10 | 26% / 74% | 0.50 vs 0.42 | +0.088 [+0.041, +0.154], 10/10 |
+
+- **Reading by the rule: "both" in all 6 cases.** Spread4 makes smaller changes **and** better-aimed changes. The aim measure, which does not depend on the size of the change, is higher for spread4 in every session.
+- **The direction part is the larger one** in 5 of 6 cases (63–74% of D_s). The exception is the means adapter on Mihili, where smaller changes give 67%.
+- One session goes against the size part (Chewie means: 5/6).
+
+**Plain language:** an update is like a push on the decoder's output. Pushing costs something, and it pays off only if the push goes towards the true correction. After calibrating every other direction, the push in the uncalibrated directions is a bit smaller and points more towards the right place. After calibrating four neighbours, the push is bigger and points less well. So spread wins **both** ways, mostly by better aim.
+
+**Is spread4 better than no update?** Direction-balanced H_spread4 from saved outputs ("yes" = below 0):
+
+| Monkey | Session | means | offset |
+|---|---|---|---|
+| Jango | 20150809 | −0.044 yes | −0.095 yes |
+| Jango | 20150820 | −0.033 yes | −0.038 yes |
+| Jango | 20150824 | −0.055 yes | −0.161 yes |
+| Jango | 20150825 | −0.504 yes | −0.596 yes |
+| Jango | 20150826 | −0.564 yes | −0.707 yes |
+| Jango | 20150827 | −0.596 yes | −0.645 yes |
+| Jango | 20150828 | −0.090 yes | −0.122 yes |
+| Jango | 20150905 | −0.379 yes | −0.391 yes |
+| Jango | 20150906 | −0.122 yes | −0.164 yes |
+| Jango | 20150908 | −0.010 yes | −0.101 yes |
+| Jango | 20151029 | −0.160 yes | −0.125 yes |
+| Jango | 20151102 | −0.066 yes | −0.001 yes |
+| Chewie | 20161011 | +0.076 **no** | −0.174 yes |
+| Chewie | 20161012 | −0.565 yes | −0.484 yes |
+| Chewie | 20161013 | −0.096 yes | −0.201 yes |
+| Chewie | 20161102 | +0.273 **no** | −0.007 yes |
+| Chewie | 20161103 | −0.015 yes | −0.135 yes |
+| Chewie | 20161104 | −0.139 yes | −0.168 yes |
+| Mihili | 20140211 | −0.452 yes | −0.464 yes |
+| Mihili | 20140217 | −0.242 yes | −0.298 yes |
+| Mihili | 20140218 | −0.330 yes | −0.448 yes |
+| Mihili | 20140225 | −0.309 yes | −0.507 yes |
+| Mihili | 20140227 | +0.149 **no** | −0.148 yes |
+| Mihili | 20140228 | +0.120 **no** | −0.035 yes |
+| Mihili | 20140303 | +0.105 **no** | −0.089 yes |
+| Mihili | 20140304 | −0.204 yes | −0.399 yes |
+| Mihili | 20140306 | +0.152 **no** | −0.035 yes |
+| Mihili | 20140307 | +0.042 **no** | −0.006 yes |
+
+- **offset: below 0 in 28/28 sessions** (Jango 12/12, Chewie 6/6, Mihili 10/10), but close to 0 in some (e.g. Jango 11-02 −0.001).
+- **means: below 0 in 21/28** (Jango 12/12, Chewie 4/6, **Mihili 5/10**). So for means, spread4 is safer than adjacent4 everywhere, but it is **not always safe**: in 7 sessions it is still worse than no update.
+- The trial-weighted version gives the same counts. For comparison, adjacent4 is below 0 in 5/28 (means) and 14/28 (offset) sessions.
+
+**Limits:**
+- Descriptive, on sessions whose layout effect was already known. The thresholds are my own and exploratory.
+- The split shows **how** the errors change, not **why** the aim is better. It agrees with E5 for offset (spread4 cancels more of the direction-dependent drift), but does not test that mechanism.
+- "Below 0" is the sign of a session mean, with no within-session uncertainty.
+
+**Decision:** none.
+**Evidence:**
+- This entry's commit; `src/irp/change_split.py`, `tests/test_change_split.py`, `scripts/run_exploratory3_compute.py`, `scripts/run_exploratory3.py`.
+- `results/exploratory3/` (batches, check_harm.csv, exploratory_e6_*.csv, exploratory3_summary.txt, config.json). These are new files, not in the 2026-12-22 manifest or backup.
+- Figures `docs/figures/exploratory_e6_split.png`, `exploratory_e6_spread_harm.png`.
+
+**Thesis section affected:** Discussion (why spread calibration is safer; exploratory).
+**Open questions:** why the means adapter's gain on Mihili comes mostly from size; why spread4 still harms with means in 7 sessions.
+
+![EXPLORATORY E6 split](figures/exploratory_e6_split.png)
+![EXPLORATORY E6 spread harm](figures/exploratory_e6_spread_harm.png)
