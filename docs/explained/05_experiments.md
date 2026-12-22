@@ -22,7 +22,7 @@ prediction change" measure U) **failed everywhere**. The selective penalty **fai
 **2 of 10** confirmatory tests passed. Exploratory analyses afterwards showed that the **layout** of the calibrated
 directions matters a lot: "every other direction" (spread4) is much safer than four neighbours (adjacent4). That
 was not a test in Study 1, so I made it the primary test of a second, pre-registered study on a **new monkey and
-task** (Jango, isometric wrist). There, **all 16 tests passed**, including the layout test (H1), the harm scores
+task** (Jango, isometric wrist). There, **all 15 tests passed**, including the layout test (H1), the harm scores
 (H4a, H4b) and the drift replication (H5).
 
 ## 2. What the data and methods are
@@ -198,7 +198,7 @@ the key one is ≥ 12 successful trials per direction in each chronological half
 
 ![Jango pilot](../figures/jango_pilot_harm.png)
 
-### Step 8 — FROZEN_v2 and the 16 tests
+### Step 8 — FROZEN_v2 and the 15 tests
 
 `FROZEN_v2.md` was frozen on 2026-12-21 (tag `study2-frozen`) before any final Jango data was read.
 
@@ -214,7 +214,7 @@ the key one is ≥ 12 successful trials per direction in each chronological half
 **RQ3 is descriptive only** in Study 2. **Sensitivity analyses:** without 10-29 and 11-02 (these come from an
 `IsoCO` file, maybe a changed setup), and without sessions flagged as stale.
 
-### Step 9 — Study 2 final run: all 16 tests
+### Step 9 — Study 2 final run: all 15 tests
 
 The checks came first: all 12 final sessions pass the exclusion checks, and **none is flagged** as stale.
 
@@ -232,7 +232,7 @@ The checks came first: all 12 final sessions pass the exclusion checks, and **no
 | H5.8 M3 adds little | YES | PASS |
 | H5.9 gain vs rotation | mostly gain | PASS |
 
-- **Sensitivity, without 10-29 and 11-02** (need 8 of 10): all 16 still pass. H1 −0.358 [−0.399, −0.320], 10/10;
+- **Sensitivity, without 10-29 and 11-02** (need 8 of 10): all 15 still pass. H1 −0.358 [−0.399, −0.320], 10/10;
   H4a 0.723; H4b 0.899.
 - **Descriptive:**
   - Pooled harm: means **+0.170 (68.5% harmful)**; offset −0.150 (32.8%); mmd −0.142 (29.0%); fa −0.208 (25.6%).
@@ -266,7 +266,7 @@ The checks came first: all 12 final sessions pass the exclusion checks, and **no
 3. Plan A scripts with `--monkey` and `--role`; data loaded only through `model.load`
 4. Plan B: `run_score_real.session_job` (all adapters and scores); `run_restrict.py`
 5. Study 2 layout test: `layout_test.py` (`d_s`, `boot_ci`, `verdict`) and `scripts/run_jango_ds.py`
-6. Tables: `scripts/run_confirmatory_table.py` (10 tests) and `scripts/run_jango_table.py` (16 tests + sensitivity)
+6. Tables: `scripts/run_confirmatory_table.py` (10 tests) and `scripts/run_jango_table.py` (15 tests + sensitivity)
 
 ## 6. What changed compared with my submitted methodology (v5)
 
@@ -304,7 +304,7 @@ The checks came first: all 12 final sessions pass the exclusion checks, and **no
   while ranking within single sessions was fair (E1, exploratory). I report both and do not claim that the score
   works everywhere; this is an open question for the Discussion.
 - **"What about 10-29 and 11-02?"** — They may come from a changed setup. The pre-registered sensitivity analysis
-  without them gives the same 16 verdicts.
+  without them gives the same 15 verdicts.
 
 ## 9. Draft thesis paragraph (edit into your own words)
 
@@ -319,7 +319,7 @@ The checks came first: all 12 final sessions pass the exclusion checks, and **no
 > confirmed this: with four calibrated directions, spreading them reduced direction-balanced omitted-direction
 > harm in all 12 sessions (difference −0.37 V_S, 95% CI −0.40 to −0.33). In the same study the harm score (AUROC
 > 0.75) and the unweighted measure (median per-session AUROC 0.88) both predicted harm, and all drift findings
-> replicated. All 16 verdicts were unchanged without the two sessions recorded with a different setup.
+> replicated. All 15 verdicts were unchanged without the two sessions recorded with a different setup.
 
 ## 10. Where the proof is
 
