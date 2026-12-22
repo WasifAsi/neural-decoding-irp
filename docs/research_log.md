@@ -2634,3 +2634,264 @@ Nothing else needs a new choice if Jango's settings are kept: 73 common electrod
 **Evidence:** `results/MANIFEST.sha256`, `scripts/make_results_manifest.py`.
 **Thesis section affected:** Reproducibility / data availability.
 **Open questions:** The backup is still on the same disk.
+
+## 2026-12-22 — Study 3, phase 2: Spike pipeline decisions (Wasif, written before building)
+**Step:** Study 3, phase 2 (setup on the source + 4 development sessions; final Spike sessions stay locked), branch `feat/spike-setup`
+**What I did:** Recorded Wasif's decisions for the Spike pipeline **before** any Spike neural data are binned or any decoder is fitted.
+
+**Decisions (Wasif, 2026-12-22):**
+1. **Window:** movement onset −300 to **+600 ms** (Jango: +700). Changed from trial timing only (audit, eb6219e).
+2. **Decoder target:** 2-D **cursor position** minus its centre-hold baseline (200 ms before the go cue), in every session.
+3. **Trials:** drop rewarded trials with corrupted target entries, plus the Jango rules (endpoint far from the label, no go cue).
+4. **Target distance** 8 on the source day, 7 later: accepted; reported as a limitation.
+5. **`isCatch`** is ignored. A pre-registered sensitivity analysis leaves out the catch trials of 11-08.
+6. **Onset rule** unchanged (Study 1 / Jango).
+7. **Everything else** as FROZEN_v2.md §2–6: Study 1 hyperparameters, no re-tuning; rule-based constants recomputed on 08-22; the same 23 layouts and budget grid; FA B = round(0.6 × kept channels).
+8. **Session-count verdicts:** ≥ 7 of 8 final sessions.
+
+**Details filled in here, before building:**
+- *Corrupted target entry* = the target centre's distance from the origin differs by more than 0.5 from the session's median over rewarded trials (the audit's definition). These trials are removed before the endpoint check and before the onset rule's session median.
+- *Window:* 18 bins of 50 ms + 3 history bins. Jango's rule that the window must lie inside the trial stays. τ = σ̂² / T by its rule, so T = 18.
+- *Channels:* the 73 electrodes common to the 13 sessions with a role. The target is in cursor units.
+- *Subsets:* 12 target sessions × 276 = 3,312, drawn once from behaviour only, SHA-256 recorded, never regenerated.
+
+**Development pilot (08-23, 08-24, 10-15, 10-17), defined before running:**
+- *Harm measurable* = the Gate B criteria, copied (means, 2- and 4-direction fits, trial-weighted harm): (1) > 50% of fits harmful; (2) mean harm > 0 in ⌈0.8 × 4⌉ = 4 of 4 sessions; (3) session-bootstrap 95% CI of the mean above 0 (2,000 resamples, seed 2026).
+
+**Dry runs (code checks, not tests; the same 4 sessions; all direction-balanced as FROZEN_v2.md §7):**
+- *D_s* = H_spread4 − H_adjacent4 for means and for offset.
+- *Offset + spread4 vs 0:* H_spread4 of the offset adapter per session, compared with 0 (negative = the update helps the omitted directions).
+- Both report the count of sessions below 0 and the bootstrap 95% CI (10,000 resamples of sessions, seed 2026), with `layout_test.verdict` unchanged.
+- *Size / aim split* (E6 definitions, `change_split`): D_size + D_direction = D_s, and aim = r·c / (‖r‖‖c‖) per layout.
+- *Code checks:* trial-weighted harm rebuilt from the per-direction rows equals the pilot's; the split adds up to D_s.
+
+**Rule for this step:** the numbers are reported, and no rule changes afterwards unless the code is wrong. Then stop: FROZEN_v3 is not drafted.
+**Evidence:** this commit.
+**Thesis section affected:** Methods (Study 3 pipeline).
+**Open questions:** —
+
+## 2026-12-22 — Study 3, phase 2: Spike pipeline built and development pilot (results)
+**Step:** Study 3, phase 2 (source 08-22 + development 08-23, 08-24, 10-15, 10-17; final sessions locked), branch `feat/spike-setup`
+**What I did:**
+- **Loader:** `src/irp/spike.py` = Jango's loader with Spike's settings (+600 ms, cursor-position target, corrupted targets dropped). `model.load` sends Spike names to it after the final-session guard. The Jango loader gives the same arrays as on `main` (checked on 08-05), and the Spike audit reproduces byte for byte.
+- **Subsets:** `scripts/make_calib_subsets.py --monkey Spike` at code commit 168170d: 3,312 rows (12 sessions × 276), `results/spike_calib_subsets/subsets.csv`, **SHA-256 `9fd7d3e1bf44b3c58e3b47a9c444ed87e19d729e22ea4d9381ea4e061abbb317`**. Never regenerated.
+- **Pilot and dry runs:** `scripts/run_spike_pilot.py` (the Jango pilot code, which now takes a study setting; its saved Jango tables are reproduced exactly) and `scripts/run_spike_ds.py`. Both committed (c065d76) **before** running, with definitions fixed in 2f61ebb.
+
+**Why:** Check that the pipeline works on Spike before anything is frozen.
+
+**What I found**
+
+*Trials:* 166–227 kept per session; at least 7 calibration and 5 test trials per direction in every target session (lowest: 11-08, 11-09).
+
+*Source decoder (08-22, 221 trials):* 73 → **59 channels** kept, k = 40, **source CV R² 0.736 ± 0.014** (check only; Jango 0.808, Chewie 0.715). Constants by their rules: V_S **4.1960** (cursor units²), target SD 1.4482, σ̂² 0.36895, τ = σ̂² / 18 = **0.020497**, λ0′ **0.0030932**, FA k 4 and B = round(0.6 × 59) = **35**.
+
+*Pilot* (2- and 4-direction fits; mean harm × V_S, share harmful):
+
+| Session | Days | No-adapt test R² | offset | **means** | mmd | fa |
+|---|---|---|---|---|---|---|
+| 08-23 | 1 | **−1.989** | −1.951 (0%) | **−1.013 (4%)** | −1.399 (0%) | −1.888 (0%) |
+| 08-24 | 2 | 0.595 | −0.025 (34%) | **+0.455 (99%)** | +0.004 (47%) | +0.049 (67%) |
+| 10-15 | 54 | 0.190 | −0.126 (6%) | **+0.130 (72%)** | −0.125 (11%) | −0.125 (11%) |
+| 10-17 | 56 | 0.492 | −0.008 (42%) | **+0.331 (92%)** | −0.031 (36%) | −0.069 (15%) |
+| pooled | | | −0.528 (20%) | **−0.024 (67%)** | −0.388 (24%) | −0.508 (23%) |
+
+***Harm measurable: NO*** (Gate B criteria, means): (1) 66.7% harmful ✓; (2) mean harm > 0 in 3 of 4 sessions, 4 needed ✗; (3) mean −0.024, 95% CI [−0.677, +0.393] ✗. Session 08-23 decides both failures. The criteria are not changed.
+
+Scores (descriptive, 4 sessions): R AUROC 0.609 [0.411, 0.791], R_MA 0.618 [0.439, 0.840] for means.
+
+*Dry runs* (code checks, not tests; direction-balanced; × V_S):
+
+| Measure | 08-23 | 08-24 | 10-15 | 10-17 | Mean [95% CI] | Below 0 |
+|---|---|---|---|---|---|---|
+| D_s means | −0.446 | −0.369 | −0.322 | −0.329 | −0.367 [−0.417, −0.326] | 4 / 4 |
+| D_s offset | −0.024 | −0.012 | −0.111 | −0.095 | −0.061 [−0.103, −0.018] | 4 / 4 |
+| Offset + spread4 harm vs 0 | −1.996 | −0.043 | −0.220 | −0.083 | −0.585 [−1.518, −0.063] | 4 / 4 |
+
+  With 4 sessions the intervals mean little.
+
+| Size / aim split | D_size (range) | D_direction (range) | Direction share of D_s | Aim, spread4 vs adjacent4 |
+|---|---|---|---|---|
+| means | −0.066 to −0.207 | −0.161 to −0.293 | 44–80% | higher for spread4 in 4 / 4 |
+| offset | −0.003 to −0.040 | −0.009 to −0.073 | 64–77% | higher for spread4 in 4 / 4 |
+
+*Code checks:* harm equals the pilot's in all 480 fits per adapter (max difference 4.4e-16, none missing); the split adds up to D_s (2.2e-16). The code is correct, so no rule or setting was changed.
+
+*POST HOC, why 08-23 is so different* (`scripts/checks/check_spike_dev_shift.py`, written after the result; changes nothing):
+
+| | 08-22 (source) | 08-23 | 08-24 | 10-15 | 10-17 |
+|---|---|---|---|---|---|
+| Mean rate, kept channels (Hz) | 18.9 | **31.9** | 16.9 | 9.4 | 13.1 |
+| Channels above 2× / below ½ the source rate (of 59) | – | **32 / 5** | 7 / 9 | 4 / 32 | 5 / 28 |
+| Share of the frozen decoder's error that is a constant offset | 1% | **86%** | 14% | 43% | 19% |
+| Test R² after removing that offset | 0.758 | 0.576 | 0.651 | 0.539 | 0.590 |
+| CV R² of a decoder fitted within the session | 0.736 | 0.727 | 0.753 | 0.677 | 0.752 |
+
+  The 08-23 recording is usable, and its labels and target line up. Over half its channels fire more than twice as often as the day before, which pushes the frozen decoder's output to one side. Any update removes part of that, so even the means adapter "helps" there. Why the rates jumped cannot be told from the files. On the other three days the means adapter harms as in Studies 1 and 2 (session mean +0.305, 88% of fits; post hoc).
+
+**Decision:** none beyond 2f61ebb. FROZEN_v3 is not drafted; final sessions stay locked.
+
+**Evidence:** commits 2f61ebb (decisions), 168170d (loader), c065d76 (scripts, before running) and this one; `results/spike_calib_subsets/`, `results/spike_pilot/` (incl. `posthoc_shift.csv`), `results/spike_ds/development/`, `results/spike_pilot.log`, `results/spike_ds_dev.log` (none in the manifest or backup yet); `tests/test_spike.py`.
+
+**Thesis section affected:** Methods (Study 3 pipeline); Results (Study 3 pilot, descriptive).
+
+**Open questions (for Wasif, before FROZEN_v3):**
+1. **Harm measurable = NO.** Which claims can Study 3 still test? D_s and offset + spread4 compare layouts or compare with 0 and do not need means to be harmful on average. Claims about predicting harm do need enough harmful and harmless fits in each session.
+2. **Large rate jumps like 08-23** can also occur in the final sessions. Report a mean over sessions only, or also a median, fixed in advance? One such day dominates a mean of harm vs 0 (−1.996 against −0.04 to −0.22). D_s is much less affected.
+3. **11-08 catch-trial sensitivity:** catch trials are mixed through the session: 45 of 83 kept calibration trials and 49 of 83 test trials. Only 16 of its 276 frozen subsets contain none, and without them some directions have only 2 calibration trials. So the analysis can drop catch trials from the test half only, or leave the whole session out, but not remove them from calibration with the frozen subsets. Which one?
+
+![Spike pilot](figures/spike_pilot_harm.png)
+
+## 2026-12-22 — Study 3: decisions after the development pilot, and the tests for FROZEN_v3 (Wasif)
+**Step:** Study 3, before drafting `FROZEN_v3.md` (no final Spike neural data read)
+**Decisions (Wasif, 2026-12-22):**
+1. **Gate B on Spike development: NOT met** (08-23, likely a recording change). Recorded as it is. Study 3 tests only **layout comparisons**, which do not require average harm, plus the drift replication.
+2. **Tests** on the 8 final sessions; session counts ≥ 7 of 8; session bootstrap with 10,000 resamples, seed 2026:
+   - **S1 (primary):** means, D_s = spread4 − adjacent4, direction-balanced exactly as Study 2 H1. PASS if D_s < 0 in ≥ 7 of 8 and the 95% CI of mean D_s is below 0.
+   - **S2:** the same for offset.
+   - **S3:** offset + spread4 beats no update: harm < 0 in ≥ 7 of 8 and the 95% CI of the **median** harm over sessions is below 0 (mean reported alongside).
+   - **S4:** the scale-free aim measure (EXPLORATORY E6, rule 8d13176) is higher for spread4 than adjacent4 in ≥ 7 of 8 sessions, for means and for offset (two tests).
+   - **S5:** drift replication with Study 1's rules: drift exceeds noise (population); behaviour does not explain it (population); M2 beats M1 and M0 (three tests).
+3. **Descriptive only:** harm prediction (R_MA and U AUROCs), harm frequency, restriction, size / aim split.
+4. **Sensitivity:** without 11-08 (this settles the catch-trial question: the whole session is left out); medians next to means for every test.
+5. `FROZEN_v3.md` is drafted with status DRAFT. Final sessions stay locked.
+
+**Evidence:** this commit.
+**Thesis section affected:** Methods (Study 3 tests).
+**Open questions:** listed in the draft.
+
+## 2026-12-22 — Study 3: pilot results in the manifest, and FROZEN_v3.md drafted (status DRAFT)
+**Step:** Study 3, before freezing, branch `feat/spike-setup`. No final Spike session was opened and no analysis was run in this step.
+**What I did:**
+- **Manifest and backup:** added `results/spike_pilot/` (13 files), `results/spike_ds/` (18) and `results/spike_calib_subsets/` (2) with `make_results_manifest.py --add … --backup …`.
+- **Draft:** wrote `FROZEN_v3.md` from the decisions of 7e9b309: every Spike setting with its commit, the tests, sensitivity analyses, exclusion rule, bug-fix policy, and where each hypothesis came from.
+
+**What I found:**
+- Manifest: 635 earlier lines unchanged, now **668 files**; `sha256sum -c` passes on `results/` and on the backup (same disk). SHA-256 of the manifest: `7573bca27e1ffffa0b7398c872b71a3b01d859ee9f17f8801a34ce38606d03c4`.
+- **8 tests:** 1 primary (S1) + 7 secondary (S2, S3, S4-means, S4-offset, S5.1, S5.2, S5.3).
+- **S3's median condition adds nothing to its count condition.** If 7 of 8 sessions are below 0, a session resample has a median ≥ 0 with probability of at most 1.1% (exact binomial), so the upper end of the 95% interval is always below 0. Also confirmed on 400 random cases with seed 2026. This follows from the test's form, not from any Spike result. It is stated in the draft and left for Wasif to decide.
+- **S5.2** passes unless behaviour explains the drift in ≥ 7 of 8 sessions. That is Study 1's rule, unchanged, and it is lenient; the draft reports the count with the verdict.
+
+**Decision:** none here. The status stays DRAFT and the final sessions stay locked.
+**Evidence:** `FROZEN_v3.md`, `results/MANIFEST.sha256`, `scripts/make_results_manifest.py`, this entry's commit.
+**Thesis section affected:** Methods (Study 3 settings and tests); Reproducibility.
+**Open questions:** the 5 points in `FROZEN_v3.md` §12: the S3 condition; the S3 harm definition; S5.2; dry runs of the missing code before freezing; no staleness flag.
+
+## 2026-12-22 — Study 3: Wasif's answers on the FROZEN_v3 draft (written before the missing code and the dry run)
+**Step:** Study 3, before freezing, branch `feat/spike-setup`. No Spike drift value exists yet.
+**Decisions (Wasif, 2026-12-22):**
+1. **S3** = direction-balanced harm of offset + spread4 below 0 in ≥ 7 of 8 sessions. The median-CI condition is removed, because it could not fail once the count held. 7 of 8 corresponds to a one-sided sign test p = 9/256 ≈ 0.035. Mean and median with bootstrap CIs are descriptive only.
+2. **S3 harm** is direction-balanced, as in S1: confirmed.
+3. **S5.2** is symmetric and stricter: PASS if behaviour does **not** explain the drift in ≥ 7 of 8 sessions. This differs from Study 1's rule, which asked for "explains" in ≥ 80% of sessions and read NO as "not explained"; with 8 sessions that passes even with 6 explained. The per-session condition is unchanged. The count is always reported.
+4. Write the missing code (S3 / S4 verdicts, 8-test table, Spike in the drift scripts), commit it, then dry-run all 8 tests on the 4 development sessions as a code check. No rule changes afterwards unless the code is wrong.
+5. The staleness check stays out.
+
+**Detail I added (not in the answers), before computing:** a session with too few behaviour-matched trials to judge (km < 2) does not count as "not explained", so it cannot help S5.2 pass.
+**Still 8 tests** (1 primary + 7 secondary).
+**Evidence:** `FROZEN_v3.md` §7, §9, §12; this commit.
+**Thesis section affected:** Methods (Study 3 tests).
+**Open questions:** —
+
+## 2026-12-22 — Study 3: code for the 8 tests, and dry run on the 4 development sessions (code check, NOT a test)
+**Step:** Study 3, before freezing, branch `feat/spike-setup`. Rules: a615a64 (before the code). Code: 5286609 (committed before running).
+**What I did:**
+- `src/irp/study3.py`: the 8 tests from saved per-session tables. `scripts/run_spike_table.py`: one table, with the §9 set without 11-08 on the final sessions. `layout_test.boot_ci` can now also use the median (default unchanged).
+- Drift scripts accept `--monkey Spike`. `run_plan` still refuses Spike for every other script, so none can fall back to Study 1 settings by accident. The electrode count in one axis label is now read from the data (it said 92 for every monkey).
+- `tests/test_study3.py`: 7 of 8 passes and 6 of 8 fails for every count test; S1 and S2 need the CI but S3 does not; a session without enough matched trials does not help S5.2; a missing session is an error.
+- Dry run of both drift scripts (26 s in parallel) and the table. S1–S4 use the saved layout dry run (1cdbd26).
+
+**What I found** (4 development sessions, so 4 of 4 are needed; sign test p = 0.0625):
+
+| Test | Sessions | Mean | Median | Result |
+|---|---|---|---|---|
+| S1 (primary), means D_s | 4/4 | −0.367 [−0.417, −0.326] | −0.349 | would pass |
+| S2, offset D_s | 4/4 | −0.061 [−0.103, −0.018] | −0.060 | would pass |
+| S3, offset + spread4 harm | 4/4 | −0.585 [−1.518, −0.063] | −0.151 [−1.996, −0.043] | would pass |
+| S4-means, aim difference | 4/4 | +0.242 | +0.262 | would pass |
+| S4-offset, aim difference | 4/4 | +0.114 | +0.103 | would pass |
+| S5.1, drift / noise ratio | 4/4 | 6.33 | 6.70 | would pass |
+| S5.2, not explained by behaviour (matched / unmatched excess) | 4/4 | 0.996 | 0.996 | would pass |
+| S5.3, M2 best (M1 − M2 error) | 4/4 | +0.0153 | +0.0169 | would pass |
+
+- Per session (08-23, 08-24, 10-15, 10-17): drift / noise ratio 7.29, 4.64, 6.61, 6.78; matched / unmatched excess 0.995, 1.006, 0.997, 0.985; aim difference for offset only +0.006 on 08-23 and +0.026 on 08-24, against +0.180 and +0.242 on the two October days.
+- **Code checks:** the S5 counts equal the drift scripts' own counts; S1–S3 equal the saved layout dry run; `--role final` is refused by the table and both drift scripts.
+- **Descriptive drift output:** M3 adds little (better in 0/4); mostly gain (4/4); pure-gain slope 1.118 [0.817, 1.444], consistent with pure gain; PD rotation timing-sensitive.
+- **Behaviour matching keeps few trials:** 96–110 pairs per session, at least 8–9 per direction, so 4 per half. On the final sessions 11-08 and 11-09 have only 13 and 12 trials in their smallest direction, so matching could leave too few to judge S5.2 there. Two unjudged sessions would make S5.2 fail for lack of data (at most 6 of 8).
+
+**Decision:** none; no rule changed. FROZEN_v3.md stays DRAFT and the final sessions stay locked.
+**Evidence:** `results/development/Spike/{drift_size,drift_models,table}/` (not in the manifest yet), logs `results/spike_drift_{size,models}_dev.log`; figures `docs/figures/development_spike_{drift_size,drift_models}.png`; this commit.
+**Thesis section affected:** Methods (Study 3); not Results.
+**Open questions:**
+- How should S5.2 treat a session with too few matched trials? This must be settled before freezing. The number of matched trials can be counted from behaviour alone.
+- Still to adapt before the final run: the §13 checks and the descriptive analyses (harm prediction, restriction).
+
+![Spike development drift size](figures/development_spike_drift_size.png)
+![Spike development drift models](figures/development_spike_drift_models.png)
+
+## 2026-12-22 — Study 3: S5.2 rule when trials cannot be matched (Wasif; written BEFORE counting any matched trial on a final session)
+**Step:** Study 3, before freezing, branch `feat/spike-setup`.
+**Decision (Wasif, 2026-12-22):** S5.2 is judged on the sessions that have enough behaviour-matched pairs (the existing minimum).
+- **PASS** if behaviour does not explain the drift in ≥ 80% of the judgeable sessions (rounded up).
+- If fewer than 6 of the 8 sessions are judgeable, S5.2 is **"not testable"**: reported as such, not as a fail.
+
+This replaces my earlier detail that an unjudgeable session does not count as "not explained" (a615a64).
+
+**How it is applied (fixed now, before counting):**
+- **Existing minimum** = the drift script's own condition, km ≥ 2, where km = ⌊smallest number of matched pairs in any direction / 2⌋. That is **at least 4 matched pairs in every direction**. Matching itself is unchanged (rule 82c6145: peak speed and duration, caliper 0.5 source SD).
+- **Counts needed:** 8 judgeable → 7; 7 → 6; 6 → 5.
+- **Other set sizes** (my detail, not in the decision): "6 of 8" is applied as ⌈0.75 n⌉ judgeable sessions, so 6 of 7 without 11-08.
+- The count uses behaviour only (trial table and cursor). No spike data and no outcome of a final session is read. The rule does not change after the count.
+
+**Evidence:** this commit (rule only).
+**Thesis section affected:** Methods (Study 3 tests).
+**Open questions:** —
+
+## 2026-12-22 — Study 3: matched trials on the final sessions (behaviour only), remaining code adapted, draft updated
+**Step:** Study 3, before freezing, branch `feat/spike-setup`. Rule: cb2d083 (before counting).
+**What I did:**
+- **Count** (`scripts/checks/count_spike_matches.py`, committed in b14352b before the final-session count): the drift script's own matching, using the trial table and cursor only. The script stops if any spike field is opened, including the lengths of the spike lists. On the development sessions it gives the drift script's saved pair counts.
+- **S5.2 rule** in `irp.study3` (judgeable sessions, "not testable").
+- **§13 checks and descriptive analyses adapted to Spike** (6cb2b5e, committed before running): `run_spike_final_checks.py`, `run_spike_descriptive.py` (harm, harm prediction, size / aim split), `run_restrict.py --monkey Spike` (frozen penalties, no tuning). In the final run every script uses only the sessions that pass §13.
+- **Dry run on the 4 development sessions** (code check; 4 min 10 s).
+
+**What I found:**
+- **7 of 8 final sessions are judgeable**, so S5.2 is testable and needs 6 of 7. Without 11-08: 6 judgeable, needs 5 of 6.
+
+| Final session | Pairs | Smallest direction | km | Judgeable |
+|---|---|---|---|---|
+| 10-18 | 111 | 9 | 4 | yes |
+| 10-23 | 95 | 8 | 4 | yes |
+| 10-25 | 103 | **3** (315°) | 1 | **no** |
+| 11-05 | 112 | 11 | 5 | yes |
+| 11-07 | 80 | 5 | 2 | yes |
+| 11-08 | 81 | 6 | 3 | yes |
+| 11-09 | 85 | 7 | 3 | yes |
+| 11-12 | 112 | 11 | 5 | yes |
+
+- My earlier guess was wrong: 11-08 and 11-09 have enough matched trials; 10-25 does not, although it has 210 kept trials.
+- **Development code check:**
+  - §13: 4/4 pass; maximum firing-rate difference 0.0017 Hz.
+  - All 1,104 fits equal the pilot's (maximum difference 0). The 8-test table is unchanged.
+  - Harm prediction: R_MA pooled AUROC 0.618 [0.439, 0.840]; U median per-session AUROC 0.897 (0.723–0.998). On 08-23 and 08-24 almost all fits fall in one class (4% and 99% harmful), so their AUROCs rest on few fits.
+  - Split of D_s: means −0.136 size and −0.231 direction; offset −0.018 and −0.043.
+  - Restriction: E_O none 1.270, A0 1.308, selective 1.020, shrinkage 1.262; Δ = −0.242 [−0.623, +0.007], criterion not met. 08-23 drives the mean.
+- **Frozen Jango outputs reproduced:** the changed Study 2 scripts were re-run into a scratch folder. All rewritten files are byte-identical, except the commit field of `restrict/config.json`.
+- **Slip, fixed:** b14352b was committed with 2 failing tests in `tests/test_spike.py`, because a pipe hid pytest's exit code. The tests' stand-in loader did not accept the new option; the code and the counts were not affected. Fixed in 6cb2b5e.
+- **Manifest and backup:** `results/development/Spike/` and `results/spike_match_counts/` added and verified (numbers in this commit's `results/MANIFEST.sha256`). `--add` now also takes a nested folder.
+
+**Decision:** S5.2 rule (Wasif, entry above). It was changed after the development dry run was seen, but the dry run gives the same result under both versions, and the rule was committed before the count. No other rule changed. **Still 8 tests** (1 primary + 7 secondary).
+**Evidence:** `results/spike_match_counts/`, `results/development/Spike/{final_checks,score_real,restrict,table}/`, logs `results/spike_{descriptive,restrict}_dev.log`; figure `docs/figures/development_spike_restrict.png`; commits cb2d083, b14352b, 6cb2b5e and this one.
+**Thesis section affected:** Methods (Study 3).
+**Open questions:** none open in the draft; it is ready for Wasif's review before freezing.
+
+Note on the figure: the title of panel B is left over from Study 1 ("5 sessions; open: without 09-30"); it shows the 4 Spike development sessions. To be corrected before the final run.
+
+![Spike development restriction](figures/development_spike_restrict.png)
+
+## 2026-12-22 — FROZEN_v3.md frozen (approved by Wasif); Spike final sessions unlocked
+**Step:** Study 3 freeze, branch `feat/spike-setup`, tag `study3-frozen` on this commit, then merged into `main`.
+**What I did:** set the status line to `> **STATUS: FROZEN (2026-12-22)**` with Wasif's approval. No setting, test or threshold changed in this commit. The lock tests now simulate the locked state, and a new test checks that the final sessions are allowed. The commit before this one corrects the title of panel B in the Spike restriction figure (`docs/figures/development_spike_restrict.png`); it was redrawn from the saved fits and every number is identical. The copy in `results/development/Spike/restrict/` keeps the old title, because that file is in the manifest.
+**What I found:** no final Spike outcome exists at this commit.
+**Decision (Wasif, 2026-12-22):** freeze and run `FROZEN_v3.md` §8 exactly as frozen on `feat/spike-final`.
+**Evidence:** this commit; tag `study3-frozen`.
+**Thesis section affected:** Methods (pre-registration of Study 3).
+**Open questions:** —

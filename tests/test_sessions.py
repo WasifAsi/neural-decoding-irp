@@ -118,14 +118,19 @@ def test_spike_final_locked_until_frozen_v3(monkeypatch):
     sessions.check_not_final("Spike_20121112_001")                 # allowed once FROZEN_v3.md is frozen
 
 
-def test_spike_model_load_refused():
-    """model.load refuses a final Spike session (guard first) and has no loader for the others yet."""
+def test_spike_final_unlocked_by_frozen_v3():
+    """FROZEN_v3.md was frozen on 2026-12-22 (tag study3-frozen): Spike final sessions are now allowed."""
+    assert sessions.frozen(sessions.FROZEN_V3_FILE)
+    for name in sessions.final("Spike"):
+        sessions.check_not_final(name)
+
+
+def test_spike_model_load_refused(monkeypatch):
+    """model.load refuses a final Spike session before it looks for any file."""
     from irp import model
-    if not sessions.frozen(sessions.FROZEN_V3_FILE):
-        with pytest.raises(ValueError, match="FROZEN_v3.md"):
-            model.load("Spike_20121112_001", paths={"data_root": "does-not-exist"})
-    with pytest.raises(NotImplementedError):
-        model.load("Spike_20120822_001", paths={"data_root": "does-not-exist"})
+    monkeypatch.setattr(sessions, "frozen", lambda path=None: path != sessions.FROZEN_V3_FILE)
+    with pytest.raises(ValueError, match="FROZEN_v3.md"):
+        model.load("Spike_20121112_001", paths={"data_root": "does-not-exist"})
 
 
 def test_run_plan_refuses_spike():

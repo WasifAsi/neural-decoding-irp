@@ -24,7 +24,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from irp import drift_models as dm, model, sessions, tuning
+from irp import drift_models as dm, model, sessions, study3, tuning
 from irp.drift_size import window_mean
 from irp.paths import REPO_ROOT, load_paths
 from irp.pd_audit import bootstrap_mean_ci
@@ -89,7 +89,8 @@ def ratio_ci(num, den, n_boot=10_000, seed=0):
 
 def main(argv=None):
     global MONKEY, SOURCE, TARGETS, PLAN
-    PLAN = sessions.run_plan(argv, __doc__)
+    PLAN = sessions.run_plan(argv, __doc__, extra=("Spike",))
+    PLAN = study3.limit_plan(PLAN, load_paths()["results_root"])        # Spike final: only sessions that pass §13
     MONKEY, SOURCE, TARGETS = PLAN["monkey"], PLAN["source"], PLAN["targets"]
     n, n_min = len(TARGETS), PLAN["n_min"]
     paths = load_paths()
@@ -181,7 +182,7 @@ def main(argv=None):
         code_commit=commit, monkey=MONKEY, role=PLAN["role"], source=SOURCE, targets=TARGETS, n_min=n_min, windows=WINDOWS, main_window=MAIN,
         n_splits=N_SPLITS, r2_min_source=R2_MIN, bootstrap="electrodes, B=10000"), indent=2, ensure_ascii=False),
         encoding="utf-8")
-    figure(errs, shares_df, gr, el, out / "drift_models.png")
+    figure(errs, shares_df, gr, el, out / "drift_models.png", rates0[MAIN].shape[1])
     (REPO_ROOT / "docs" / "figures" / sessions.figure_name("drift_models.png", PLAN)).write_bytes((out / "drift_models.png").read_bytes())
 
 
@@ -195,7 +196,7 @@ def style(ax, zero=True):
         ax.axhline(0, color=TEXT, lw=1)
 
 
-def figure(errs, shares_df, gr, el, path):
+def figure(errs, shares_df, gr, el, path, n_ch):
     fig, axes = plt.subplots(2, 2, figsize=(12, 8.5))
     e = errs[errs.window == MAIN]
     dates = [d[5:] for d in e.date.unique()]
@@ -205,7 +206,7 @@ def figure(errs, shares_df, gr, el, path):
         ax.plot(range(len(g)), g.error - g.noise_floor, "o-", color=col, ms=6, mec="white", label=m)
     ax.set_xticks(range(len(dates)))
     ax.set_xticklabels(dates, fontsize=8)
-    ax.set_ylabel("LODO error − noise floor\n(mean over 92 electrodes)", color=TEXT)
+    ax.set_ylabel(f"LODO error − noise floor\n(mean over {n_ch} electrodes)", color=TEXT)
     ax.set_title("A  Held-out-direction error per model (0→+500 ms)", fontsize=9, loc="left", color=TEXT)
     style(ax)
     ax.legend(frameon=False, fontsize=8)

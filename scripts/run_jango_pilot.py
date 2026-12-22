@@ -40,34 +40,34 @@ sys.path.insert(0, str(Path(__file__).parent))
 import run_mmd_recheck as rc  # noqa: E402  (memory helpers)
 import run_score_real as sr  # noqa: E402  (session_job, setup, boot_auroc: the Study 1 code, unchanged)
 
-from irp import adapters as ad, calib, jango, model, sessions  # noqa: E402
+from irp import adapters as ad, calib, model, sessions  # noqa: E402
 from irp.paths import REPO_ROOT, load_paths  # noqa: E402
 
-MONKEY = "Jango"
-SUBSETS = "jango_calib_subsets"
+STUDY = dict(monkey="Jango", subsets="jango_calib_subsets", out="jango_pilot", figure="jango_pilot_harm.png",
+             head="Study 2, phase 2: Jango", title="Study 2 (Jango ISO, force target)", unit="force units", digits=1)
 ADAPTERS = ("offset", "means", "mmd", "fa")
 N_BOOT, BOOT_SEED = 2000, 2026
 
 
-def selection_table(root):
-    """Drop counts per stage for all 17 Jango sessions (behaviour only)."""
+def selection_table(monkey):
+    """Drop counts per stage for all sessions of the monkey with a role (behaviour only)."""
     rows = []
-    for name in [sessions.source(MONKEY)] + sessions.development(MONKEY) + sessions.final(MONKEY):
-        sel = jango.select_trials(next(root.rglob(f"{name}.mat")))
+    for name in [sessions.source(monkey)] + sessions.development(monkey) + sessions.final(monkey):
+        sel = model.select_trials(name)
         rows.append(dict(session=name, role=sessions.role(name), days=sessions.days_since_source(name),
                          n_kept=len(sel["direction"]),
                          min_per_dir=int(np.bincount(sel["direction"], minlength=8).min()), **sel["info"]))
     return pd.DataFrame(rows)
 
 
-def source_check(paths):
+def source_check(paths, monkey):
     """Frozen decoder on the source day: settings, constants, CV R² of the single frozen setting."""
     chosen = json.loads((paths["results_root"] / "model" / "chosen.json").read_text(encoding="utf-8"))
-    dec, src, _sfa, _Zs, V_S, s2, tau, fa_k = sr.setup(paths, MONKEY)
-    s0 = model.load(sessions.source(MONKEY), paths)
+    dec, src, _sfa, _Zs, V_S, s2, tau, fa_k = sr.setup(paths, monkey)
+    s0 = model.load(sessions.source(monkey), paths)
     cv = model.cv_grid(s0.X, s0.V, s0.n_hist, standardise=(chosen["standardise"],), pca_dims=(chosen["n_pca"],),
                        alphas=(chosen["alpha"],))
-    return dict(source=sessions.source(MONKEY), n_trials=len(s0.direction), n_channels=len(s0.channels),
+    return dict(source=sessions.source(monkey), n_trials=len(s0.direction), n_channels=len(s0.channels),
                 **dec.settings(), V_S=V_S, sigma2=s2, tau=tau, fa_k=fa_k,
                 lambda0_means=float(ad.means_ridge(dec, src)), target_sd=float(dec.vel_sd_),
                 cv_r2=float(cv.r2.mean()), cv_se=float(cv.r2.std(ddof=1) / np.sqrt(len(cv))),
@@ -82,7 +82,8 @@ def boot_mean_ci(per_session, seed=BOOT_SEED, n_boot=N_BOOT):
     return float(np.percentile(m, 2.5)), float(np.percentile(m, 97.5))
 
 
-def analyse(fits, src, out):
+def analyse(fits, src, out, study=STUDY):
+    dp = study["digits"]
     days = {n: sessions.days_since_source(n) for n in fits.session.unique()}
     om = fits[fits.n_dirs < 8]
     per = []
@@ -112,11 +113,11 @@ def analyse(fits, src, out):
     auc = {c: sr.boot_auroc(om, c, "harm_means") for c in ("R_means", "Rma_means")} \
         if om.harm_means.gt(0).nunique() == 2 else {}
 
-    L = ["Study 2, phase 2: Jango development pilot (4 sessions; descriptive except the Gate-B-style check)",
+    L = [f"{study['head']} development pilot (4 sessions; descriptive except the Gate-B-style check)",
          f"source {src['source']}: {src['n_trials']} trials, {src['n_channels']} channels -> {src['n_channels_kept']} "
          f"kept (1 Hz), k = {src['k']}; source CV R² {src['cv_r2']:.3f} ± {src['cv_se']:.3f} (Chewie "
-         f"{src['chewie_cv_r2']:.3f}); V_S {src['V_S']:.1f}; σ̂² {src['sigma2']:.4f}, τ {src['tau']:.5f}; "
-         f"λ0′ {src['lambda0_means']:.5f}; FA k {src['fa_k']}; target SD {src['target_sd']:.1f} (force units)",
+         f"{src['chewie_cv_r2']:.3f}); V_S {src['V_S']:.{dp}f}; σ̂² {src['sigma2']:.4f}, τ {src['tau']:.5f}; "
+         f"λ0′ {src['lambda0_means']:.5f}; FA k {src['fa_k']}; target SD {src['target_sd']:.{dp}f} ({study['unit']})",
          "", "per session (2- and 4-direction fits; harm in V_S):"]
     for r in per.itertuples():
         L.append(f"  {r.session} (+{r.days} d): no-adapt test R² {r.r2_none:.3f} | " + " | ".join(
@@ -142,10 +143,10 @@ def analyse(fits, src, out):
     text = "\n".join(L)
     (out / "summary.txt").write_text(text + "\n", encoding="utf-8")
     print(text)
-    figure(per, piv, out)
+    figure(per, piv, out, study)
 
 
-def figure(per, piv, out):
+def figure(per, piv, out, study):
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
     x = np.arange(len(per))
     w = 0.2
@@ -165,39 +166,40 @@ def figure(per, piv, out):
     axes[1].set_ylabel("spread4 mean harm (× V_S)")
     axes[1].set_title("spread4 vs adjacent4 (one point per session; below line = spread4 safer)")
     axes[1].legend(frameon=False, fontsize=8)
-    fig.suptitle("Study 2 (Jango ISO, force target): development pilot, descriptive")
+    fig.suptitle(f"{study['title']}: development pilot, descriptive")
     fig.tight_layout()
-    fig.savefig(out / "jango_pilot_harm.png", dpi=130)
+    fig.savefig(out / study["figure"], dpi=130)
     plt.close(fig)
-    shutil.copy(out / "jango_pilot_harm.png", REPO_ROOT / "docs" / "figures" / "jango_pilot_harm.png")
+    shutil.copy(out / study["figure"], REPO_ROOT / "docs" / "figures" / study["figure"])
 
 
-def main():
+def main(study=STUDY):
+    monkey, subsets = study["monkey"], study["subsets"]
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=1)
     opt = ap.parse_args()
     paths = load_paths()
-    out = paths["results_root"] / "jango_pilot"
+    out = paths["results_root"] / study["out"]
     (out / "batches").mkdir(parents=True, exist_ok=True)
-    calib.load_subsets(paths["results_root"] / SUBSETS)                   # SHA-256 check before anything
+    calib.load_subsets(paths["results_root"] / subsets)                   # SHA-256 check before anything
 
     t0 = time.time()
-    sel = selection_table(paths["data_root"])
+    sel = selection_table(monkey)
     sel.to_csv(out / "selection.csv", index=False)
     print(sel[["session", "role", "n_kept", "min_per_dir", "dropped_no_go", "dropped_off_grid",
                "dropped_label_mismatch", "dropped_no_onset", "dropped_window_outside_trial"]].to_string(index=False))
-    src = source_check(paths)
+    src = source_check(paths, monkey)
     (out / "source.json").write_text(json.dumps(src, indent=2), encoding="utf-8")
     print(f"selection + source check {time.time() - t0:.0f} s", flush=True)
 
-    dev = sessions.development(MONKEY)
+    dev = sessions.development(monkey)
     for v in rc.THREAD_VARS:
         os.environ[v] = "1"
     todo = [n for n in dev if not (out / "batches" / f"{n}.csv").exists()]
     memory = {}
     if todo:
         with mp.get_context("spawn").Pool(min(opt.workers, len(todo))) as pool:
-            for df, pid, mem, thr in pool.imap_unordered(sr.session_job, [(n, MONKEY, False, SUBSETS) for n in todo]):
+            for df, pid, mem, thr in pool.imap_unordered(sr.session_job, [(n, monkey, False, subsets) for n in todo]):
                 name = df.session.iloc[0]
                 tmp = out / "batches" / f"{name}.csv.tmp"
                 df.to_csv(tmp, index=False)
@@ -210,7 +212,7 @@ def main():
                                          encoding="utf-8")
     fits = pd.concat([pd.read_csv(out / "batches" / f"{n}.csv") for n in dev], ignore_index=True)
     fits.to_csv(out / "fits.csv", index=False)
-    analyse(fits, src, out)
+    analyse(fits, src, out, study)
 
 
 if __name__ == "__main__":

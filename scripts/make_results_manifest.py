@@ -15,7 +15,9 @@ from pathlib import Path
 
 from irp.paths import load_paths
 
-PATTERNS = ("final", "jango_ds", "exploratory*", "gate_pilot", "spike_audit", "calib_subsets", "jango_calib_subsets")
+PATTERNS = ("final", "jango_ds", "exploratory*", "gate_pilot", "spike_audit", "spike_pilot", "spike_ds",
+            "development/Spike", "spike_match_counts",
+            "calib_subsets", "jango_calib_subsets", "spike_calib_subsets")
 NAME = "MANIFEST.sha256"
 
 
@@ -46,7 +48,7 @@ def verify(folder, manifest) -> list:
 def add_folder(root, name, backup=None):
     """Append root/name to the manifest and copy it to `backup`. Stops if a listed file changed or name is listed."""
     path, old = root / NAME, read_manifest(root / NAME)
-    if any(f.split("/")[0] == name for f in old):
+    if any(f.startswith(name + "/") for f in old):
         sys.exit(f"{name} is already in the manifest")
     if backup and (backup / name).exists():
         sys.exit(f"{backup / name} already exists; it is not overwritten")
@@ -54,7 +56,7 @@ def add_folder(root, name, backup=None):
         bad = verify(folder, old)
         if bad:
             sys.exit("\n".join(bad))
-    new = [f for f in listed_files(root) if f.split("/")[0] == name]
+    new = [f for f in listed_files(root) if f.startswith(name + "/")]
     with open(path, "a", encoding="utf-8", newline="\n") as out:
         out.writelines(f"{sha256(root / f)}  {f}\n" for f in new)
     if backup:
@@ -70,7 +72,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--copy-to", type=Path)
     ap.add_argument("--verify", type=Path)
-    ap.add_argument("--add", help="new top-level results folder to append to the manifest")
+    ap.add_argument("--add", help="new results folder (e.g. spike_ds or development/Spike) to append to the manifest")
     ap.add_argument("--backup", type=Path, help="with --add: also copy the new files and the manifest there")
     opt = ap.parse_args()
     root = load_paths()["results_root"]

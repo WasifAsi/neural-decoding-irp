@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from irp import data, drift_size as ds, model, pd_audit, sessions, tuning
+from irp import data, drift_size as ds, model, pd_audit, sessions, study3, tuning
 from irp.paths import REPO_ROOT, load_paths
 from irp.trajectories import window_rates
 
@@ -82,7 +82,8 @@ def ratio_rows(df, name, days, analysis):
 
 def main(argv=None):
     global MONKEY, SOURCE, TARGETS, PLAN
-    PLAN = sessions.run_plan(argv, __doc__)
+    PLAN = sessions.run_plan(argv, __doc__, extra=("Spike",))
+    PLAN = study3.limit_plan(PLAN, load_paths()["results_root"])        # Spike final: only sessions that pass §13
     MONKEY, SOURCE, TARGETS = PLAN["monkey"], PLAN["source"], PLAN["targets"]
     n, n_min = len(TARGETS), PLAN["n_min"]
     paths = load_paths()

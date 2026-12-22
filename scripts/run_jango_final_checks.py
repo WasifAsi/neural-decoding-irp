@@ -19,9 +19,9 @@ from irp import calib, jango, model, sessions
 from irp.paths import load_paths
 from irp.trajectories import chronological_halves
 
-MONKEY = "Jango"
-N_CHANNELS = 85
 MIN_POOL = 6
+STUDY = dict(monkey="Jango", n_channels=85, subsets="jango_calib_subsets", audit="jango_audit",
+             title="Study 2: FROZEN_v2.md §13 exclusion checks, Jango final sessions (before any outcome)")
 CHUNK = 100_000
 
 
@@ -35,14 +35,18 @@ def session_rates(path, duration):
     return tot / duration
 
 
-def main():
+def main(study=STUDY, role="final"):
+    monkey = study["monkey"]
+    names = getattr(sessions, role)(monkey)
+    for name in names:
+        sessions.check_not_final(name)                                 # a locked session must not look like a failed check
     paths = load_paths()
-    out = paths["results_root"] / "final" / MONKEY / "final_checks"
+    out = paths["results_root"] / role / monkey / "final_checks"
     out.mkdir(parents=True, exist_ok=True)
-    subsets = calib.load_subsets(paths["results_root"] / "jango_calib_subsets")
-    audit_rates = pd.read_csv(paths["results_root"] / "jango_audit" / "channel_rates.csv")
+    subsets = calib.load_subsets(paths["results_root"] / study["subsets"])
+    audit_rates = pd.read_csv(paths["results_root"] / study["audit"] / "channel_rates.csv")
     rows, rate_rows = [], []
-    for name in sessions.final(MONKEY):
+    for name in names:
         row = dict(session=name, days=sessions.days_since_source(name))
         try:
             s = model.load(name, paths)
@@ -52,7 +56,7 @@ def main():
             row.update(c1_loader=False, error=repr(e))
             rows.append(row)
             continue
-        row["c2_channels"] = len(s.channels) == N_CHANNELS
+        row["c2_channels"] = len(s.channels) == study["n_channels"]
         cal, _ = chronological_halves(len(s.direction))
         pool = np.bincount(s.direction[cal], minlength=8)
         row.update(c3_pool=bool(pool.min() >= MIN_POOL), min_pool=int(pool.min()))
@@ -78,7 +82,7 @@ def main():
     pd.DataFrame(rate_rows).to_csv(out / "rate_check.csv", index=False)
     n_ok = int(checks.passes.fillna(False).sum())
     text = "\n".join([
-        "Study 2: FROZEN_v2.md §13 exclusion checks, Jango final sessions (before any outcome)",
+        study["title"],
         f"sessions passing all checks: {n_ok}/{len(checks)}; excluded: "
         + (", ".join(checks.session[~checks.passes.fillna(False)]) or "none"),
         f"label R² {checks.label_r2.min():.3f}-{checks.label_r2.max():.3f}; kept trials {checks.n_kept.min()}-"
