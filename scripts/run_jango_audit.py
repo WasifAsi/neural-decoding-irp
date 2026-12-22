@@ -40,6 +40,8 @@ def chewie_reference(root):
 
 
 def pct(v, q):
+    if v is None:                                            # field absent (e.g. no force in Spike 08-21)
+        return np.nan
     v = v[np.isfinite(v)]
     return float(np.percentile(v, q)) if len(v) else np.nan
 
@@ -58,6 +60,7 @@ def audit_one(path):
     direction, on_grid = jango.direction_from_deg(b["tgt_dir_deg"])
     res = pd.Series(b["result"]).value_counts().to_dict()
     rates = b["n_spikes"] / b["duration"]
+    fx, fy = b["force"] if b["force"] is not None else (None, None)
 
     # label vs behaviour (data quality only; not part of the rule)
     s = succ & on_grid
@@ -89,8 +92,8 @@ def audit_one(path):
         duration_s=b["duration"],
         has_force=b["flags"].get("has_force"), has_cursor=b["flags"].get("has_cursor"),
         has_EMG=b["flags"].get("has_EMG"), n_emg=len(b["emg_names"]),
-        force_p1_x=pct(b["force"][0], 1), force_p99_x=pct(b["force"][0], 99),
-        force_median_x=pct(b["force"][0], 50), force_median_y=pct(b["force"][1], 50),
+        force_p1_x=pct(fx, 1), force_p99_x=pct(fx, 99),
+        force_median_x=pct(fx, 50), force_median_y=pct(fy, 50),
         curs_p_p1_x=pct(b["pos"][0], 1), curs_p_p99_x=pct(b["pos"][0], 99),
         cursor_label_r2=la["r2"], cursor_label_mismatch=la["n_mismatch"],
         cursor_disp_per_target_dir=float(np.sqrt(abs(np.linalg.det(la["map"])))),
@@ -104,7 +107,7 @@ def audit_one(path):
     return row, c["counts"], chan, b["fields"], b["header"]
 
 
-def figure(counts, rows, out):
+def figure(counts, rows, out, title="Jango ISO 2015"):
     names = [r["session"] for r in rows if counts.get(r["session"]) is not None]
     fig, axes = plt.subplots(1, 2, figsize=(12, 6), sharey=True)
     for h, ax in enumerate(axes):
@@ -116,9 +119,9 @@ def figure(counts, rows, out):
                         color="red" if M[i, j] < jango.MIN_PER_DIR_HALF else "white")
         ax.set_xticks(range(8), [f"{45 * k}°" for k in range(8)])
         ax.set_title(["calibration half (first ⌊n/2⌋)", "test half"][h])
-    axes[0].set_yticks(range(len(names)), [n.replace("Jango_", "")[:8] for n in names], fontsize=8)
+    axes[0].set_yticks(range(len(names)), [n.split("_")[1] for n in names], fontsize=8)
     fig.colorbar(im, ax=axes, shrink=0.6, label="successful trials")
-    fig.suptitle(f"Jango ISO 2015: successful trials per direction and half (red = below {jango.MIN_PER_DIR_HALF})")
+    fig.suptitle(f"{title}: successful trials per direction and half (red = below {jango.MIN_PER_DIR_HALF})")
     fig.savefig(out, dpi=130, bbox_inches="tight")
     plt.close(fig)
 

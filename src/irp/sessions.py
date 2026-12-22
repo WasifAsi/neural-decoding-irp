@@ -5,11 +5,14 @@
     Jango   (Study 2) source 2015-08-01 | development 08-05 08-06 08-07 08-08 | final 08-09 … 11-02 (12 sessions)
             set by the rule in docs/research_log.md (2026-12-21, written before loading), applied by
             scripts/run_jango_audit.py; 07-30, 07-31, 08-31 fail the 12-per-direction-per-half check.
+    Spike   (Study 3) source 2012-08-22 | development 08-23 08-24 10-15 10-17 | final 10-18 … 11-12 (8 sessions)
+            same rule (docs/research_log.md, 2026-12-22, bfbdce8), applied by scripts/run_spike_audit.py;
+            08-21, 08-29, 08-31, 09-05, 09-28 fail the 12-per-direction-per-half check.
 
 Final sessions are not touched until settings are frozen in FROZEN.md: scripts that must not
 see them call check_not_final(name) before loading. The guard is lifted only while FROZEN.md's status
 line says FROZEN (set in the gate-B commit, 2026-12-20). Study 2 (Jango) has its own lock: its final
-sessions stay locked until FROZEN_v2.md is frozen (same status-line test).
+sessions stay locked until FROZEN_v2.md is frozen (same status-line test). Study 3 (Spike): FROZEN_v3.md.
 """
 from datetime import date
 
@@ -18,6 +21,7 @@ from irp.paths import REPO_ROOT
 
 FROZEN_FILE = REPO_ROOT / "FROZEN.md"
 FROZEN_V2_FILE = REPO_ROOT / "FROZEN_v2.md"       # Study 2 (Jango)
+FROZEN_V3_FILE = REPO_ROOT / "FROZEN_v3.md"       # Study 3 (Spike); does not exist yet = locked
 STUDY1 = ("Chewie", "Mihili")
 FROZEN_MARK = "> **STATUS: FROZEN"
 
@@ -43,6 +47,12 @@ ROLES = {
         final=["Jango_20150809_001", "Jango_20150820_001", "Jango_20150824_001", "Jango_20150825_001",
                "Jango_20150826_001", "Jango_20150827_001", "Jango_20150828_001", "Jango_20150905_001",
                "Jango_20150906_001", "Jango_20150908_001", "Jango_20151029_001", "Jango_20151102_001"],
+    ),
+    "Spike": dict(                                   # Study 3; results/spike_audit/session_roles.csv
+        source="Spike_20120822_001",
+        development=["Spike_20120823_003", "Spike_20120824_001", "Spike_20121015_001", "Spike_20121017_001"],
+        final=["Spike_20121018_001", "Spike_20121023_002", "Spike_20121025_001", "Spike_20121105_001",
+               "Spike_20121107_001", "Spike_20121108_001", "Spike_20121109_001", "Spike_20121112_001"],
     ),
 }
 
@@ -103,13 +113,15 @@ def frozen(path=None) -> bool:
 
 
 def lock_file(name):
-    """The freeze file that unlocks this session's final sessions: FROZEN.md (Study 1) or FROZEN_v2.md (Jango)."""
-    return FROZEN_FILE if monkey_of(name) in STUDY1 else FROZEN_V2_FILE
+    """The freeze file that unlocks this session's final sessions: FROZEN.md (Study 1), FROZEN_v2.md (Jango) or
+    FROZEN_v3.md (Spike)."""
+    monkey = monkey_of(name)
+    return FROZEN_FILE if monkey in STUDY1 else FROZEN_V3_FILE if monkey == "Spike" else FROZEN_V2_FILE
 
 
 def check_not_final(name):
     """Raise ValueError if `name` is a final-test session and its freeze file (FROZEN.md for Chewie / Mihili,
-    FROZEN_v2.md for Jango) is not frozen. Call before loading neural data."""
+    FROZEN_v2.md for Jango, FROZEN_v3.md for Spike) is not frozen. Call before loading neural data."""
     lock = lock_file(name)
     if role(name) == "final" and not frozen(lock):
         raise ValueError(f"{name} is a final-test session; it must not be used before {lock.name} is frozen")
@@ -131,7 +143,7 @@ def run_plan(argv=None, description=None) -> dict:
     used here (rest, for the script's own arguments)."""
     import argparse
     ap = argparse.ArgumentParser(description=description)
-    ap.add_argument("--monkey", default="Chewie", choices=sorted(ROLES))      # Jango allowed since FROZEN_v2 (2026-12-21)
+    ap.add_argument("--monkey", default="Chewie", choices=[*STUDY1, "Jango"])   # Jango since FROZEN_v2; Spike not set up yet
     ap.add_argument("--role", default="development", choices=ROLES_RUN)
     opt, rest = ap.parse_known_args(argv)
     targets = development(opt.monkey) if opt.role == "development" else final(opt.monkey)
