@@ -22,6 +22,8 @@ def test_roles_are_chronological_and_disjoint():
     ("Mihili_20140307_001", "final"), ("Chewie_20990101_001", "unassigned"), ("Other_20160101_001", "unassigned"),
     ("Jango_20150801_001", "source"), ("Jango_20150808_001", "development"), ("Jango_20150809_001", "final"),
     ("Jango_20150730_001", "unassigned"), ("Jango_20150831_001", "unassigned"),
+    ("Spike_20120822_001", "source"), ("Spike_20121017_001", "development"), ("Spike_20121018_001", "final"),
+    ("Spike_20120821_001", "unassigned"), ("Spike_20120928_001", "unassigned"),
 ])
 def test_role(name, expected):
     assert sessions.role(name) == expected
@@ -100,3 +102,32 @@ def test_jango_final_unlocked_by_frozen_v2():
 def test_run_plan_jango():
     p = sessions.run_plan(["--monkey", "Jango", "--role", "final"])
     assert p["source"] == "Jango_20150801_001" and len(p["targets"]) == 12 and p["n_min"] == 10
+
+
+def test_spike_final_locked_until_frozen_v3(monkeypatch):
+    """Study 3: all Spike final sessions are refused until FROZEN_v3.md is frozen, whatever FROZEN(_v2).md say."""
+    assert len(sessions.development("Spike")) == 4 and len(sessions.final("Spike")) == 8
+    monkeypatch.setattr(sessions, "frozen", lambda path=None: path != sessions.FROZEN_V3_FILE)   # v1, v2 frozen; v3 not
+    for name in [sessions.source("Spike")] + sessions.development("Spike"):
+        sessions.check_not_final(name)
+    for name in sessions.final("Spike"):
+        with pytest.raises(ValueError, match="FROZEN_v3.md"):
+            sessions.check_not_final(name)
+    sessions.check_not_final("Jango_20151102_001")                 # Study 2 unaffected
+    monkeypatch.setattr(sessions, "frozen", lambda path=None: True)
+    sessions.check_not_final("Spike_20121112_001")                 # allowed once FROZEN_v3.md is frozen
+
+
+def test_spike_model_load_refused():
+    """model.load refuses a final Spike session (guard first) and has no loader for the others yet."""
+    from irp import model
+    if not sessions.frozen(sessions.FROZEN_V3_FILE):
+        with pytest.raises(ValueError, match="FROZEN_v3.md"):
+            model.load("Spike_20121112_001", paths={"data_root": "does-not-exist"})
+    with pytest.raises(NotImplementedError):
+        model.load("Spike_20120822_001", paths={"data_root": "does-not-exist"})
+
+
+def test_run_plan_refuses_spike():
+    with pytest.raises(SystemExit):
+        sessions.run_plan(["--monkey", "Spike"])

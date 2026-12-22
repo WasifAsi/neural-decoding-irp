@@ -28,6 +28,8 @@ N_FOLDS = 5
 def load(name, paths=None):
     """Load a session for decoding; refuses final-test sessions before touching any file."""
     sessions.check_not_final(name)
+    if sessions.monkey_of(name) == "Spike":                       # Study 3: audit only so far, settings not decided
+        raise NotImplementedError("no Spike loader yet: Study 3 phase 2 has not been set up")
     paths = paths or load_paths()
     files = {p.stem: p for p in paths["data_root"].rglob(f"{name}.mat")}
     if sessions.monkey_of(name) == "Jango":                       # Study 2: force target, cursor-speed onset

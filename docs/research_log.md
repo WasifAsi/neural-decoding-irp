@@ -2522,3 +2522,105 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Evidence:** `results/MANIFEST.sha256`, `scripts/make_results_manifest.py`.
 **Thesis section affected:** Reproducibility / data availability.
 **Open questions:** The backup is still on the same disk.
+
+## 2026-12-22 — Study 3, phase 1: Spike session-role rule (written before any Spike file is loaded)
+**Step:** Study 3, phase 1 (Spike ISO 2012 data audit), branch `feat/spike-audit`
+**What I did:** Wrote down the data checks and the session-role rule for Spike **before** opening any Spike file. Only the folder listing (file names and sizes) has been seen. Data: `Neural_Movement_Decoding/dataset/Spike_ISO_2012_test/Spike_ISO_2012/` (18 sessions, xds `.mat`, isometric wrist task like Jango). No decoder, drift, harm, score or anything outcome-like is computed on Spike in this phase.
+**Why:** Same discipline as Studies 1 and 2: roles are fixed by a rule set in advance, never by looking at results. The rule is Jango's (0bee8e0), copied.
+
+**Data checks per session:**
+1. The file loads.
+2. Trials and target labels are readable.
+3. All 8 outer target directions are present (target angle rounded to the nearest 45°; the centre target is not a direction).
+4. Channels are present (at least one neural channel).
+5. Successful trials = trials with the reward result code `R`. Each session's successful trials are split chronologically into halves (first ⌊n/2⌋ = calibration half, rest = test half). **Every one of the 8 directions has at least 12 successful trials in each half.**
+
+A session passes only if all five checks pass. A failing session is listed with the check it failed and is not used.
+
+**Two details, taken from the Jango code (518c108) so that they are not decided after loading:** "labels readable" means a finite target angle for every successful trial. A successful trial whose readable target is more than 1° off the 45° grid is dropped before the halves are made, and counted; it does not fail the session.
+
+**Roles, among the passing sessions, by recording date only:**
+- **source** = the earliest passing session;
+- **development** = the next 4 passing sessions in date order;
+- **final** = all remaining passing sessions.
+- The date is the one in the file name. If the file's own `meta` gives another date, this is reported to Wasif, not acted on.
+- If two files share a date, only the **lower file number** is used; the other is listed as "same date" and gets no role. (From the listing, all 18 file names have different dates, so this should not be needed.)
+- If fewer than 6 sessions pass (source + 4 development + at least 1 final), no roles are assigned and this is reported to Wasif.
+
+**Lock:** Spike final sessions stay locked (`sessions.check_not_final`) until a `FROZEN_v3.md` is frozen (status line `> **STATUS: FROZEN`). Metadata and data-quality reads for this audit (trial table, labels, cursor / force, channel names, spike count per channel) are the only use of final sessions before then.
+
+**Not part of the rule, reported only:** mean firing rates, trials whose endpoint is > 33.75° from the label, rewarded trials without a go cue, recording settings in `meta`. None of them changes a session's pass/fail or role.
+
+**What I found:** — (rule only)
+**Decision:** The rule above, fixed before loading.
+**Evidence:** this commit.
+**Thesis section affected:** Methods (Study 3 data and session split).
+**Open questions:** none yet.
+
+## 2026-12-22 — Study 3, phase 1: Spike data audit and session roles (results)
+**Step:** Study 3, phase 1 (branch `feat/spike-audit`)
+**What I did:**
+- Read all 18 Spike files with the Jango reader (`jango.read_behaviour`, unchanged) and ran Jango's per-session audit on them. `scripts/run_spike_audit.py` adds checks for what differs in these files (13 s) and writes `results/spike_audit/`.
+- Applied the rule of bfbdce8 (committed before loading), without change. Put the roles in `src/irp/sessions.py`.
+- Added the final-session guard: `sessions.check_not_final` → `FROZEN_v3.md` (does not exist yet = locked). `model.load` also refuses the other Spike sessions until a loader is decided, and `run_plan` does not accept Spike.
+- `run_jango_audit.audit_one` now accepts a file without `force`. Re-running it on all 20 Jango files gives the saved `audit.csv` and `channel_rates.csv` exactly.
+- No decoder, drift, harm or score was computed. Spike times were used only as spike count / duration per channel; `spike_counts` was never read.
+
+**Why:** Study 3 needs a session split fixed in advance, and a list of what Jango's settings would meet in these files.
+
+**What I found**
+
+*Rule outcome:* 18 of 18 load, **13 pass**. The five failures all lack 90° and / or 135° trials.
+
+| Session | Min per dir (calib / test half) | Role |
+|---|---|---|
+| 08-21 | 10 / 5 | excluded |
+| 08-22 | 15 / 13 | **source** |
+| 08-23, 08-24, 10-15, 10-17 | 13 / 12, 13 / 13, 15 / 14, 14 / 14 | **development** (1, 2, 54, 56 days) |
+| 08-29, 08-31, 09-05, 09-28 | 4 / 8, 0 / 0, 1 / 0, 1 / 4 | excluded (08-31 also has no 90° trial) |
+| 10-18, 10-23, 10-25, 11-05, 11-07, 11-08, 11-09, 11-12 | 13–15 / 13–15 | **final (8)** (57–82 days) |
+
+*Fields:* same xds layout as Jango. `force` is **missing in 08-21** (excluded anyway). The header has two extra unused names (`Row`, `Variables`); the table has the same 11 rows. EMG has 8 channels (Jango 7). Result codes are only `R` and `F`. `meta` has no recording threshold or gain, as for Jango; the dataset README says −6.25 × RMS for Spike and −5.5 × RMS for Jango. File date and `meta` date agree in 18 / 18.
+
+*Timing:* 1 ms samples, no gaps, 1,200–1,206 s (Jango ~900 s). Go cue 1 ms after target onset, as Jango. **Trials are shorter:** go → end median 0.90–1.27 s (Jango 1.18–1.30 s).
+
+*Force:* **the vertical force channel is dead in 10-15, 10-17 (development) and 10-18 (final)**: constant at 980.5 with SD 0.04. On those days the horizontal force and both cursor axes are normal. On all other days the cursor is an exact linear read-out of force (R² ≥ 0.9999 per axis) with the same gain every day (158.0–158.2 force units per cursor unit in x, 157.6–158.0 in y). The endpoint-vs-label R² of force does not reveal this (0.93–0.95), so it is no safeguard here.
+
+*Targets:* 8 directions. **Target distance is 8 on 08-22 (source) and 08-24, but 7 on 08-23 and every session from 10-15 on** (Jango: always 10). Target size is 4, except 3 on 08-24.
+
+*Corrupted target entries:* 9 rewarded trials in the passing sessions have a target centre that is not at the target distance (e.g. radius 0 or 1.4). 2 are off the 45° grid and 3 fail the endpoint check, so Jango's rules drop them. **4 would be kept with a label that cannot be trusted** (08-22: 1, 10-23: 2, 11-08: 1). Removing all 9 changes no session's pass / fail.
+
+*Labels and go cue:* the endpoint is > 33.75° from the label in 3 rewarded trials of the passing sessions; all 3 are corrupted-target trials. Rewarded trials without a go cue: 3 in passing sessions (08-23, 10-15, 11-07), 1 in 08-21. `isCatch` = 1 for all 225 trials of 08-24 and 123 of 233 in 11-08 (never set in Jango); its meaning is not documented.
+
+*Channels:* the same **73 electrodes in all 18 sessions** (Jango 85). Median rate 0.9–13.4 Hz per session; 9–38 channels below 1 Hz. 08-23 is highest and 11-12 lowest.
+
+*Would Jango's window fit?* (Behaviour-only selection, not part of the rule.) **Often not.** A trial needs 700 ms after movement onset, and many Spike trials end sooner. Calibration needs ≥ 6 kept trials per direction for the r = 6 budget:
+
+| Window end | Trials lost to the window (passing sessions) | Target sessions with ≥ 6 per direction in calibration | Smallest calib / test count |
+|---|---|---|---|
+| **+700 ms (frozen)** | 20–100 | **5 of 12** (final: 2 of 8) | 2 / 0 |
+| +600 ms | 0–13 | 12 of 12 | 7 / 5 |
+| +500 ms | 0 | 12 of 12 | 8 / 5 |
+
+  The onset rule also drops more trials than in Jango: 7–35 per passing session, and 59 (11-08) and 67 (11-09). Many of these are onsets less than 100 ms after the go cue.
+
+**Decision:** Roles as in the table, by the rule. Final sessions locked until `FROZEN_v3.md`. No setting was changed or chosen.
+
+**Limits:** Only 8 final sessions, so ⌈0.8 n⌉ = 7 of 8. All are 57–82 days after the source, with nothing in between except two development days (54 and 56), so Spike cannot show how effects grow with time. The window comparison used trial timing of the final sessions (metadata, as allowed), not neural data or outcomes.
+
+**Evidence:** rule bfbdce8; this entry's commit; `scripts/run_spike_audit.py`; `src/irp/sessions.py`; `tests/test_sessions.py`; `results/spike_audit/` (audit.csv, extra.csv, direction_counts.csv, channel_rates.csv, field_diff.csv, session_roles.csv, summary.txt; not in the manifest or backup).
+
+**Thesis section affected:** Methods (Study 3 data, cleaning, session split); Limitations.
+
+**Open questions (for Wasif; FROZEN_v2.md §2–6 against these files, nothing decided here):**
+1. **Window (§2):** +700 ms does not fit. Shorten to +600 ms, to +500 ms, or keep +700 ms and lose 6 of 8 final sessions under the §13 calibration check?
+2. **Decoder target (§2):** the vertical force is unusable on 3 days. Use cursor position minus the centre-hold baseline on every day (same signal as force up to a gain of ~158), rebuild only the 3 days from the cursor, or drop those days?
+3. **Corrupted target entries (§2):** also drop rewarded trials whose target centre is not at the session's target distance?
+4. **Target distance 8 vs 7 (§2, §6):** accept and report? It is a task difference between the source day and all final days, not neural drift.
+5. **`isCatch` trials (§2):** ignore the flag, as Jango's code does?
+6. **Early onsets (§2):** keep the 100–700 ms rule, although it drops ~60 trials in 11-08 and 11-09?
+
+Nothing else needs a new choice if Jango's settings are kept: 73 common electrodes; subsets drawn once with the same grid (§3); decoder hyperparameters unchanged (§4); FA stable set B, λ0′, V_S, σ̂², τ, target SD and the MMD bandwidths recomputed by their rules on 08-22 (§5–6). These need the source day's neural data, so they are not computed here.
+
+![Spike audit counts](figures/spike_audit_counts.png)
+![Spike audit quality](figures/spike_audit_quality.png)
