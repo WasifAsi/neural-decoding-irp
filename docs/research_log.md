@@ -2939,3 +2939,106 @@ Note on the figure: the title of panel B is left over from Study 1 ("5 sessions;
 ![Spike final drift size](figures/final_spike_drift_size.png)
 ![Spike final drift models](figures/final_spike_drift_models.png)
 ![Spike final restriction](figures/final_spike_restrict.png)
+
+## 2026-12-23 — EXPLORATORY ROBUSTNESS: each monkey's own decoder settings — rule (written BEFORE computing)
+**Status:** EXPLORATORY ROBUSTNESS, requested by Wasif after all final results of Studies 1–3. It changes no frozen output, FROZEN file, test or verdict. The layout effect with the frozen settings is already known.
+**Question:** does the calibration-layout effect depend on using Chewie's decoder settings (center, k = 40, α = 100, lags 0–3) for every monkey?
+
+**Settings, chosen per monkey on that monkey's source day only** (Chewie 2016-09-27, Mihili 2014-02-03, Jango 2015-08-01, Spike 2012-08-22). Procedure and grids of 427db50, unchanged:
+- standardisation {center, zscore} × PCA k {5, 10, 15, 20, 30, 40, 60, all} × ridge α {0.01 … 10,000}; channels below 1.0 Hz dropped inside each training fold;
+- 5 chronological folds, held-out R² of the 2-D target; chosen = smallest PCA dimension within 1 SE of the best mean, ties by the highest mean; then one fit on the whole source day.
+- **Lags: a difference from 427db50, fixed now.** That rule did not tune the lags; it fixed them at 0–3. This request names lags as a setting to choose, so a lag dimension is added: past bins {0, 1, 2, 3} (lags 0–L). 3 is the maximum of CLAUDE.md decision 6 and of the stored history. The selection rule itself is unchanged (fewer lags get no preference; they are decided by the tie rule).
+
+**Two sets of own settings per monkey:**
+- **OWN (primary):** the grid with lags, 448 settings.
+- **OWN-FIXED-LAGS (secondary):** exactly the 427db50 grid, lags 0–3, 112 settings. For Chewie this must return the frozen settings. If OWN and OWN-FIXED-LAGS agree for a monkey, there is one run.
+Reported next to the frozen settings: chosen values, source CV R² ± SE, and whether a chosen value lies at an edge of its grid.
+
+**Recomputed on the final sessions** (Chewie 6, Mihili 10, Jango 12, Spike 8): every frozen 4-direction subset, adapters means and offset. Adapters, harm, V_S, λ0′ = 0.01 × mean signal power, test halves and direction balance by the frozen rules; constants that depend on the decoder are recomputed by their rule. One rule is needed for a case that never arose: the means adapter works in the top 16 PCs, so if a chosen k is below 16 it uses min(16, k).
+
+**Measures per monkey** (direction-balanced, `irp.layout_test`):
+1. D_s means = H_spread4 − H_adjacent4; 2. D_s offset; 3. H_spread4 of offset (against 0 = no update).
+For each: sessions below 0, mean, median, session-bootstrap 95% CI (10,000, seed 2026), next to the frozen values.
+
+**Reading rule, applied identically to the frozen and own numbers:**
+- measures 1 and 2 **hold** if below 0 in ≥ ⌈0.8 n⌉ sessions **and** the CI is below 0 (rule of H1/S1);
+- measure 3 **holds** if below 0 in ≥ ⌈0.8 n⌉ sessions (rule of S3);
+- the conclusion **changes** for a monkey and measure if "holds" differs between frozen and OWN.
+- Answer to the question: "does not depend on Chewie's settings" only if measures 1 and 2 hold with OWN in all 4 monkeys; otherwise the exceptions are named. Measure 3 is answered separately. OWN-FIXED-LAGS is reported the same way; a disagreement with OWN is stated.
+- The size of the effect may change even if the conclusion does not; the change of the mean is reported.
+
+**Checks, before any own-settings result on a final session is computed; stop if one fails:**
+1. The new CV code equals `irp.model.cv_grid`: Chewie's saved `results/model/cv_grid.csv` (all 560 rows) within 1e-9, and the frozen settings' CV R² equals the saved values of Mihili, Jango and Spike.
+2. With the frozen settings, the new code reproduces the saved per-session D_s (both adapters) and H_spread4 of every monkey within 1e-9 (`exploratory3`, `jango_ds/final`, `spike_ds/final`).
+
+**Limits known in advance:** the frozen settings were already chosen on Chewie's own source day, so for Chewie only the lags can change; the comparison is informative mainly for Mihili, Jango and Spike. Source CV R² measures same-day decoding, not decoding on later days. Final sessions have been used before, so this is a robustness check and not new confirmation.
+**Evidence:** this commit (rule only; no code or number of this check exists yet).
+**Thesis section affected:** Results / Discussion (robustness, exploratory).
+
+## 2026-12-23 — EXPLORATORY ROBUSTNESS: each monkey's own decoder settings — results
+**Status:** EXPLORATORY ROBUSTNESS, after all final results. No frozen output, FROZEN file, test or verdict changed: all 805 earlier manifest files have the same SHA-256 after the run.
+**Step:** `feat/robustness-tuning`. Rule: the entry above (40b4116, before any code). Code: c0a0667, committed before running.
+**What I did:** chose decoder settings for each monkey on its own source day, then repeated the 4-direction means and offset fits on all 36 final sessions (frozen settings for the check, then own settings).
+
+**Checks (both passed before any own-settings result on a final session was computed):**
+1. New CV code = saved CV: 560 of 560 Chewie rows (largest difference 2.2e-16); frozen CV R² of the other three monkeys matches (≤ 2.2e-16).
+2. Frozen settings reproduce the saved D_s and H_spread4 of all 36 sessions: difference 0.
+
+**Chosen settings** (all: `center`, α = 100, lags 0–3):
+
+| Monkey | Frozen k | Own k | Source CV R², frozen | Source CV R², own (± SE) |
+|---|---|---|---|---|
+| Chewie | 40 | **40 (same)** | 0.715 | 0.715 ± 0.008 |
+| Mihili | 40 (= all 38 channels) | **30** | 0.647 | 0.645 ± 0.006 |
+| Jango | 40 | **60** | 0.808 | 0.815 ± 0.005 |
+| Spike | 40 | **all** (59 in the final fit) | 0.736 | 0.749 ± 0.012 |
+
+- Only k differs. Letting the lags vary changed nothing: OWN and OWN-FIXED-LAGS chose the same settings in every monkey, so there was one own run per monkey (the blue and orange points of the figure are the same numbers).
+- **Chewie is not an independent check:** its own settings are the frozen ones, so its rows are identical by construction.
+- Lags 0–3 is the top of its grid in all monkeys, and source R² still rises at the last step (e.g. Chewie 0.661 → 0.715). More history might help, but only 3 past bins are stored. Spike's k is also at the top of its grid.
+
+**Layout effect on the final sessions** (× V_S; sessions below 0; mean [95% session bootstrap]; median):
+
+| Monkey | Measure | Frozen settings | Own settings | Conclusion changes? |
+|---|---|---|---|---|
+| Chewie | D_s means | 6/6, −0.447 [−0.520, −0.370], −0.461 | identical | no |
+| Chewie | D_s offset | 6/6, −0.194 [−0.243, −0.150], −0.178 | identical | no |
+| Chewie | offset+spread4 harm | 6/6, −0.195 [−0.326, −0.093], −0.171 | identical | no |
+| Mihili | D_s means | 10/10, −0.347 [−0.371, −0.321], −0.347 | 10/10, −0.365 [−0.389, −0.342], −0.354 | no |
+| Mihili | D_s offset | 10/10, −0.049 [−0.062, −0.038], −0.046 | 10/10, −0.057 [−0.067, −0.047], −0.058 | no |
+| Mihili | offset+spread4 harm | 10/10, −0.243 [−0.363, −0.126], −0.223 | 10/10, −0.266 [−0.399, −0.146], −0.185 | no |
+| Jango | D_s means | 12/12, −0.367 [−0.403, −0.332], −0.365 | 12/12, −0.357 [−0.394, −0.320], −0.360 | no |
+| Jango | D_s offset | 12/12, −0.147 [−0.178, −0.118], −0.142 | 12/12, −0.143 [−0.174, −0.115], −0.134 | no |
+| Jango | offset+spread4 harm | 12/12, −0.262 [−0.405, −0.135], −0.143 | 12/12, −0.327 [−0.509, −0.165], −0.144 | no |
+| Spike | D_s means | 8/8, −0.405 [−0.439, −0.370], −0.408 | 8/8, −0.381 [−0.413, −0.346], −0.383 | no |
+| Spike | D_s offset | 8/8, −0.158 [−0.192, −0.125], −0.157 | 8/8, −0.169 [−0.201, −0.139], −0.163 | no |
+| Spike | offset+spread4 harm | 7/8, −0.058 [−0.090, −0.027], −0.049 | 8/8, −0.114 [−0.208, −0.052], −0.075 | no |
+
+**Answer by the rule: the layout effect does not depend on using Chewie's settings.** D_s of means and offset holds in all four monkeys, and so does measure 3. The mean D_s moves by at most 0.024.
+
+![Layout effect with own decoder settings](figures/robustness_tuning.png)
+
+**Read measure 3 with care (seen after computing, descriptive).** Harm is measured against no update, and the own-settings decoders are **worse without an update** on the later days, although they are as good or better on the source day:
+
+| Monkey | No-update R² on final test halves, frozen | own |
+|---|---|---|
+| Mihili | 0.313 | 0.274 |
+| Jango | 0.318 | 0.262 |
+| Spike | 0.361 | 0.244 |
+
+- So part of the more negative offset+spread4 harm is a weaker baseline, not a better update. Clearest case: Spike 10-18, harm −0.094 → −0.411 while its no-update R² falls from 0.394 to −0.074. Jango 08-27 is similar.
+- Spike's 7/8 → 8/8 is therefore **not** stronger evidence for S3; the S3 verdict and its 7/8 stay as reported.
+- D_s compares two layouts against the same baseline, so the baseline cancels. It is the cleaner measure here.
+- Means + spread4 (not one of the three measures) is below 0 in fewer sessions with own settings: Jango 12 → 11 of 12, Spike 5 → 3 of 8; Mihili stays 5 of 10. "Spread is safer than adjacent" is robust; "means + spread4 is better than no update" is not.
+
+**Plain language:** all four monkeys had been using a decoder set up for Chewie, like four people wearing glasses made for one of them. Here each monkey got its own pair. The pairs differ a little (how many neural patterns the decoder keeps), but the finding is the same: calibrating every other direction does less damage to the uncalibrated directions than calibrating four neighbours, on every final day of every monkey.
+
+**Limits:**
+- These sessions had already been analysed, so this is a robustness check, not new confirmation. It is informative for three monkeys, not four.
+- Only the settings in the grid were varied. Bin size, window, decoder type, the adapter's 16 dimensions and its ridge were not.
+- The better source-day CV did not carry over to later days; I did not test why.
+
+**Decision:** none.
+**Evidence:** this entry's commit; `src/irp/own_settings.py`, `tests/test_own_settings.py` (9 tests), `scripts/run_robustness_tuning.py`; `results/robustness_tuning/` (settings.csv, check1.csv, check2.csv, per_session.csv, summary.csv, summary.txt, run.log; 134 s, 4 workers, ≤ 293 MB each); `docs/figures/robustness_tuning.png`. Manifest 805 → **889 files** (SHA-256 of the manifest f745373c…); results and backup both verified (889 / 889).
+**Thesis section affected:** Results / Discussion (robustness, exploratory); Limitations (fixed decoder settings).
+**Open questions:** none needed for the thesis.
