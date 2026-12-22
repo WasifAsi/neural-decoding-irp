@@ -20,9 +20,10 @@
 
 ## Data
 - Public macaque centre-out reaching (Miller lab): **Chewie CO 2016** (12 sessions; development + primary) and **Mihili CO 2014** (11 sessions; replication).
+- Added later: **Jango ISO 2015** (Study 2; 17 sessions used: 1 source, 4 development, 12 final) and **Spike ISO 2012** (Study 3; 13 used: 1 source, 4 development, 8 final). Roles are in `src/irp/sessions.py`.
 - Files are **MATLAB v7.3 (HDF5)** — read with `h5py`, not `scipy.io.loadmat`.
 - Data lives **outside the repo**: path is in `configs/paths.local.yaml` (`data_root`), read via `irp.paths.load_paths()`. Never copy data into the repo and never commit `.mat`/`.npy`/results.
-- Split sessions **chronologically** (earlier = development, later = final test). Final-test sessions are not touched until settings are frozen in `FROZEN.md`. Drawing calibration-subset indices from trial metadata (labels, trial order, behaviour-based trial selection) is allowed before FROZEN.md; neural data and outcomes of final sessions stay untouched until FROZEN.md.
+- Split sessions **chronologically** (earlier = development, later = final test). Final-test sessions are not touched until settings are frozen in `FROZEN.md`. Drawing calibration-subset indices from trial metadata (labels, trial order, behaviour-based trial selection) is allowed before FROZEN.md; neural data and outcomes of final sessions stay untouched until FROZEN.md. Each study has its own freeze file: `FROZEN.md` (Chewie, Mihili), `FROZEN_v2.md` (Jango), `FROZEN_v3.md` (Spike).
 
 ### Data-cleaning decisions (numbering = `docs/research_log.md`, 2026-12-08; decision 7: 2026-12-15)
 Evidence: `scripts/checks/plot_reaches.py`, `scripts/checks/check_trials_channels.py`, `scripts/checks/check_onset.py` → `results/reach_check/`, `results/trial_channel_check/`, `results/onset_check/`.
@@ -54,7 +55,9 @@ tests/           pytest checks, one test file per module
 notebooks/       exploration only, never the source of reported results
 docs/            research_log.md, explained/ (plain-language per phase), figures/
 results/         one subfolder per run (git-ignored), config saved alongside
-FROZEN.md        dated, frozen hyperparameters and tests (Step 17)
+FROZEN.md        dated, frozen hyperparameters and tests (Step 17; Study 1)
+FROZEN_v2.md     the same for Study 2 (Jango)
+FROZEN_v3.md     the same for Study 3 (Spike)
 requirements-dev.txt  dev tools (ruff)
 ```
 
@@ -113,7 +116,7 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] Label source switched to `tgtID` + reach check (decisions 2–3); audit re-run with the new loader (research log, "Audit re-run with tgtID labels")
 - [x] Budget grid and session split decided (2026-12-15) and recorded as decision 7 above
 - [x] `feat/data-audit` merged into `main` (end of B3, merge commit 3dd7b1e)
-- [x] Plan update of 2026-12-15 activated — see "Plan update (2026-12-15) — ACTIVE" above
+- [x] Plan update of 2026-12-15 activated — see "Plan update (2026-12-15)" above
 - [x] Phase 0: `src/irp/trajectories.py` (direction means, balanced draws, split halves, chronological halves) + `tests/test_trajectories.py`; `run_audit.py` uses `chronological_halves`; real-data check `scripts/checks/plot_trajectories.py` (merged into `main`, a58807a)
 - [x] Phase 1: `src/irp/tuning.py` + `tests/test_tuning.py`; `scripts/run_tuning.py` (well-tuned cut-off R² ≥ 0.10, decided 2026-12-15); PD-shift figures; viewer notebook `notebooks/01_tuning_results.ipynb` (merged into `main`, 0c4fe03)
 - [x] Cleanup: session roles moved into `src/irp/sessions.py` (`chore/sessions`); scripts import it; outputs unchanged
@@ -144,4 +147,5 @@ Metrics: omitted- and represented-direction RMSE, deterioration frequency, AUROC
 - [x] EXPLORATORY (after final results) E1–E3 (merged 46b934e) and audit, E4, E5 (E5 verdict NO; merged 765cfe3); geometry wording corrected (drift-estimate variance, "NOT decoder harm")
 - [x] Study 2 (Jango ISO 2015): audit and roles (merged ae2160e); pipeline, pilot, `FROZEN_v2.md` frozen 2026-12-21, tag `study2-frozen` (merged a181cc6); final run: **all 15 tests PASS** (H1 −0.367 [−0.403, −0.332], 12/12), also without 10-29 / 11-02; none flagged (merged 419cf16)
 - [x] Mihili FA re-run with B = 32 (FROZEN.md §14, descriptive only; no confirmatory verdict changed; merged 9d374c6); `docs/explained/05_experiments.md` (merged b1478d6)
+- [x] Study 3 (Spike ISO 2012): audit and roles (merged 55a96d9); pilot Gate B NOT met; `FROZEN_v3.md` frozen 2026-12-22, tag `study3-frozen` (merged 9436dca); final run: **all 8 tests PASS** (S1 −0.405 [−0.439, −0.370], 8/8), also without 11-08 (43600ee on `feat/spike-final`, not merged yet)
 - [ ] **Now:** thesis writing
