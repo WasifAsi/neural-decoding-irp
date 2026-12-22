@@ -14,7 +14,7 @@ Shapes (n = trials, H = 3 history bins, W = 20 window bins, C = channels, k = PC
 import numpy as np
 import pandas as pd
 
-from irp import data, jango, sessions
+from irp import data, jango, sessions, spike
 from irp.paths import load_paths
 
 MIN_RATE_HZ = 1.0
@@ -28,21 +28,22 @@ N_FOLDS = 5
 def load(name, paths=None):
     """Load a session for decoding; refuses final-test sessions before touching any file."""
     sessions.check_not_final(name)
-    if sessions.monkey_of(name) == "Spike":                       # Study 3: audit only so far, settings not decided
-        raise NotImplementedError("no Spike loader yet: Study 3 phase 2 has not been set up")
     paths = paths or load_paths()
     files = {p.stem: p for p in paths["data_root"].rglob(f"{name}.mat")}
     if sessions.monkey_of(name) == "Jango":                       # Study 2: force target, cursor-speed onset
         return jango.load_session(files[name], jango.common_channels(paths["data_root"]))
+    if sessions.monkey_of(name) == "Spike":                       # Study 3: cursor-position target, window to +600 ms
+        return spike.load_session(files[name], spike.common_channels(paths["data_root"]))
     return data.load_session(files[name])
 
 
 def select_trials(name, paths=None) -> dict:
-    """Behaviour-only trial selection of a session (no spikes): irp.jango.select_trials for Jango, else
-    irp.data.select_trials. Same layout as load()'s trials (trial_id, onset, b = behaviour)."""
+    """Behaviour-only trial selection of a session (no spikes): irp.jango / irp.spike.select_trials for
+    those monkeys, else irp.data.select_trials. Same layout as load()'s trials (trial_id, onset, b = behaviour)."""
     paths = paths or load_paths()
     files = {p.stem: p for p in paths["data_root"].rglob(f"{name}.mat")}
-    return (jango.select_trials if sessions.monkey_of(name) == "Jango" else data.select_trials)(files[name])
+    loader = dict(Jango=jango, Spike=spike).get(sessions.monkey_of(name), data)
+    return loader.select_trials(files[name])
 
 
 # ---------------------------------------------------------------- metrics

@@ -35,7 +35,6 @@ from irp.paths import REPO_ROOT, load_paths
 FOLDER = "Spike_ISO_2012_test/Spike_ISO_2012"
 WORKERS = 4
 POST_MS = (700, 600, 500)    # window end after onset (ms) for the trial-fit comparison
-CTR_TOL = 0.5                # a target centre is "readable" if its radius is within 0.5 of the session's median
 
 
 def force_cursor_map(b):
@@ -57,7 +56,7 @@ def extra_one(path):
     succ = jango.successful(b)
     radius = np.hypot(*b["tgt_ctr"].T)
     med = np.median(radius[succ])
-    bad = succ & ~(np.abs(radius - med) <= CTR_TOL)
+    bad = jango.corrupted_target(b)
     direction, on_grid = jango.direction_from_deg(b["tgt_dir_deg"])
     idx = np.where(succ & on_grid)[0]                             # same endpoint check as audit_one
     disp = jango.endpoints(b["t"], b["pos"], b["go"][idx], b["end"][idx])

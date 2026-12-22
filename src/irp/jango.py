@@ -173,9 +173,9 @@ BASELINE_MS = 200            # centre-hold baseline = mean force in [go − 200 
 
 
 @lru_cache(maxsize=4)
-def common_channels(root) -> list:
-    """Electrodes present in every Jango session with a role (source, development, final), by name."""
-    names = [sessions.source("Jango")] + sessions.development("Jango") + sessions.final("Jango")
+def common_channels(root, monkey="Jango") -> list:
+    """Electrodes present in every session of the monkey with a role (source, development, final), by name."""
+    names = [sessions.source(monkey)] + sessions.development(monkey) + sessions.final(monkey)
     return tuple(data.common_channels([next(Path(root).rglob(f"{n}.mat")) for n in names]))
 
 
@@ -190,8 +190,18 @@ def baseline(t, sig, go, ms=BASELINE_MS) -> np.ndarray:
     return out
 
 
+CTR_TOL = 0.5                # a target entry is corrupted if its distance is > 0.5 from the session median
+
+
+def corrupted_target(b) -> np.ndarray:
+    """Successful trials whose target centre is not at the session's target distance (Spike; research log
+    2026-12-22). The median is over successful trials."""
+    succ, radius = successful(b), np.hypot(*b["tgt_ctr"].T)
+    return succ & ~(np.abs(radius - np.nanmedian(radius[succ])) <= CTR_TOL)
+
+
 def select_trials(path, bin_ms=data.BIN_MS, pre_ms=data.PRE_MS, post_ms=data.POST_MS,
-                  hist_bins=data.HIST_BINS) -> dict:
+                  hist_bins=data.HIST_BINS, drop_corrupted=False) -> dict:
     """Behaviour-only trial selection for a Jango session (never reads spike_counts). Same return layout as
     irp.data.select_trials (direction, trial_id, onset of kept trials in time order; b, s0, step, length,
     n_hist, n_win; info with drop counts)."""
@@ -210,6 +220,10 @@ def select_trials(path, bin_ms=data.BIN_MS, pre_ms=data.PRE_MS, post_ms=data.POS
     has_go = np.isfinite(b["go"])
     info["dropped_no_go"] = int((base & ~has_go).sum())
     base &= has_go
+    if drop_corrupted:                                          # Spike only (irp.spike)
+        corrupt = corrupted_target(b)
+        info["dropped_corrupted_target"] = int((base & corrupt).sum())
+        base &= ~corrupt
     keep = base.copy()
 
     idx = np.where(base)[0]                                     # endpoint vs label (decision 3 method)
@@ -242,23 +256,24 @@ def select_trials(path, bin_ms=data.BIN_MS, pre_ms=data.PRE_MS, post_ms=data.POS
 
 
 def load_session(path, channels, bin_ms=data.BIN_MS, pre_ms=data.PRE_MS, post_ms=data.POST_MS,
-                 hist_bins=data.HIST_BINS) -> data.Session:
-    """Onset-aligned binned Jango trials as an irp.data.Session; V = force minus centre-hold baseline (n, W, 2).
+                 hist_bins=data.HIST_BINS, drop_corrupted=False, target="force") -> data.Session:
+    """Onset-aligned binned trials as an irp.data.Session; V = target minus centre-hold baseline (n, W, 2), with
+    target = "force" (Jango) or "pos" (cursor position; Spike, see irp.spike).
     Call through irp.model.load (it applies the final-session guard first)."""
     path = Path(path)
-    sel = select_trials(path, bin_ms, pre_ms, post_ms, hist_bins)
+    sel = select_trials(path, bin_ms, pre_ms, post_ms, hist_bins, drop_corrupted)
     b, ids = sel["b"], sel["trial_id"]
     missing = [c for c in channels if c not in b["unit_names"]]
     if missing:
         raise KeyError(f"{sel['name']}: channels not in file: {missing}")
     col = np.array([b["unit_names"].index(c) for c in channels])
     X, F = data.cut_and_bin(path, sel["s0"][ids], sel["step"], sel["length"], sel["n_hist"], sel["n_win"], col,
-                            b["force"])
-    base = baseline(b["t"], b["force"], b["go"][ids])
+                            b[target])
+    base = baseline(b["t"], b[target], b["go"][ids])
     V = (F - base[:, None, :]).astype(np.float32)
     bin_start_ms, is_movement = data.bin_layout(sel["n_hist"], bin_ms, pre_ms, post_ms)
     info = dict(sel["info"], n_kept=len(ids), bin_ms=bin_ms, pre_ms=pre_ms, post_ms=post_ms,
-                n_channels=len(channels), target="force − centre-hold baseline",
+                n_channels=len(channels), target=f"{dict(force='force', pos='cursor position')[target]} − centre-hold baseline",
                 trials_per_direction=np.bincount(sel["direction"], minlength=N_DIRS).tolist())
     return data.Session(name=sel["name"], monkey=sel["monkey"], date=sel["date"], X=X, V=V,
                         direction=sel["direction"], trial_id=ids, go_time=b["go"][ids], onset_time=sel["onset"],
