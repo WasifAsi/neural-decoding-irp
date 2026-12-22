@@ -11,9 +11,9 @@ from irp import data, jango
 POST_MS = 600
 
 
-def select_trials(path) -> dict:
-    """Behaviour-only trial selection (never reads spike_counts)."""
-    return jango.select_trials(path, post_ms=POST_MS, drop_corrupted=True)
+def select_trials(path, count_spikes=True) -> dict:
+    """Behaviour-only trial selection (never reads spike_counts; count_spikes=False: no spike field at all)."""
+    return jango.select_trials(path, post_ms=POST_MS, drop_corrupted=True, count_spikes=count_spikes)
 
 
 def load_session(path, channels) -> data.Session:

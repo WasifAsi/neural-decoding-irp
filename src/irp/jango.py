@@ -54,8 +54,9 @@ def _scalar(f, ref) -> float:
     return float(v[0]) if len(v) else np.nan
 
 
-def read_behaviour(path) -> dict:
-    """Trial table, cursor, force, channel names and per-channel spike counts of one Jango session."""
+def read_behaviour(path, count_spikes=True) -> dict:
+    """Trial table, cursor, force, channel names and per-channel spike counts of one Jango session.
+    count_spikes=False never opens `spikes` (n_spikes = None): for counts that must use behaviour only."""
     path = Path(path)
     with h5py.File(path, "r") as f:
         x = f["xds"]
@@ -87,7 +88,7 @@ def read_behaviour(path) -> dict:
             is_catch=col("isCatch") if "isCatch" in row else None,
             unit_names=[data.to_str(f[r]) for r in x["unit_names"][()].ravel()],
             emg_names=[data.to_str(f[r]) for r in x["EMG_names"][()].ravel()] if "EMG_names" in x else [],
-            n_spikes=np.array([f[r].size for r in x["spikes"][()].ravel()]),
+            n_spikes=np.array([f[r].size for r in x["spikes"][()].ravel()]) if count_spikes else None,
             flags={k: float(x[k][()].ravel()[0]) for k in x.keys() if k.startswith("has_")},
         )
     return out
@@ -201,13 +202,13 @@ def corrupted_target(b) -> np.ndarray:
 
 
 def select_trials(path, bin_ms=data.BIN_MS, pre_ms=data.PRE_MS, post_ms=data.POST_MS,
-                  hist_bins=data.HIST_BINS, drop_corrupted=False) -> dict:
+                  hist_bins=data.HIST_BINS, drop_corrupted=False, count_spikes=True) -> dict:
     """Behaviour-only trial selection for a Jango session (never reads spike_counts). Same return layout as
     irp.data.select_trials (direction, trial_id, onset of kept trials in time order; b, s0, step, length,
     n_hist, n_win; info with drop counts)."""
     path = Path(path)
     name, monkey, date = data.parse_name(path)
-    b = read_behaviour(path)
+    b = read_behaviour(path, count_spikes)
     t, dt = b["t"], b["dt"]
     step = int(round(bin_ms / 1000 / dt))
     info = dict(n_trials=len(b["result"]))
