@@ -2434,3 +2434,30 @@ Then stop: FROZEN_v2 is not drafted in this step.
 **Evidence:** this entry's commit; `tests/test_results_manifest.py`.
 **Thesis section affected:** Methods (reproducibility).
 **Open questions:** a second copy on another disk or cloud storage (still open).
+
+## 2026-12-22 — PILOT (development data): O3 safety gate, rule (written BEFORE computing)
+**Status:** PILOT on development sessions only: Chewie 09-28, 09-29, 09-30, 10-06, 10-07 and Jango 08-05, 08-06, 08-07, 08-08. No final session and no Spike file is opened. No frozen output, rule or verdict changes.
+**Question:** can the unweighted prediction change U decide, before any omitted-direction data exist, when an update should be refused?
+
+**Set by Wasif (2026-12-22):**
+- **Base update:** `means` adapter, all frozen 2- and 4-direction subsets (264 per session: Chewie 1,320, Jango 1,056).
+- **Gate:** accept the update if **U < t**, otherwise keep the unchanged decoder. U is the frozen definition (FROZEN.md §7: R with H_C = I, divided by V_S). It uses the source day and the calibration trials only.
+- **Threshold grid:** t ∈ {0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2}.
+- **Choice rule:** the t with the lowest mean all-target error change (all 8 directions, vs no update) on the tuning animal.
+- **Transfer:** choose on Chewie, evaluate on Jango; choose on Jango, evaluate on Chewie.
+- **Compared on identical test trials:** never update, always update, gate, half-size update (0.5 × the means update).
+- **GO / NO-GO for Spike:** GO only if, in **both** transfer directions, the gate has (a) a lower mean all-target error change than both always and never updating, (b) mean omitted harm ≤ 0, and (c) at least 20% of updates accepted. Otherwise O3 stays exploratory and is not tested on Spike.
+
+**Details fixed here, before computing:**
+- Error change = (MSE after the update − MSE without update) / V_S on the test half; negative = better. **All-target** = over all test trials of the 8 directions together (trial-weighted, as the saved harm). "Never" is 0 by definition; a refused update counts as 0 change.
+- All means and the 90th percentile are over **all fits of the evaluation set**, including refused ones. Every session has 264 fits, so sessions weigh equally. The layout mix is that of the frozen subsets (36% adjacent2, 18% opposite2, 36% adjacent4, 9% spread4), which favours adjacent layouts.
+- Harmful update = omitted harm > 0; helpful = omitted harm < 0. "Harmful accepted" and "helpful rejected" are given as counts and as shares of all harmful / all helpful updates.
+- Ties in the choice rule: the smallest t. (a) needs strictly lower values: a gate that accepts everything equals "always", one that refuses everything equals "never", and both fail.
+- Half-size update: A → 0.5 A. The decoder is linear in A, so its predictions lie exactly halfway. It is **not** part of the GO rule, but if it beats the gate this is said plainly.
+- Descriptive only, not used for GO: results per session, 95% session bootstrap of the mean all-target change (4–5 sessions, so wide), all-target change with equal direction weights, every t on both animals.
+
+**Checks first:** recomputed omitted harm, represented change and R (means) equal the saved development values (`results/score_real/fits.csv`, `results/jango_pilot/fits.csv`) for every fit, tolerance 1e-9, missing values count as failures. Otherwise stop and report. This happens before any U is saved.
+
+**What was already known when writing this:** the development results of the means adapter (Chewie: 88.9% of fits harmful, mean harm +0.395; the Jango pilot), and U's AUROC on the final sessions of Study 1 and 2. U on the development sessions has not been computed. The development sessions were used to build the pipeline, so this is a pilot, not a test.
+**Evidence:** this commit (rule only; no pilot code or number exists yet).
+**Thesis section affected:** Discussion / future work (O3).
