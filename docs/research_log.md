@@ -2895,3 +2895,47 @@ Note on the figure: the title of panel B is left over from Study 1 ("5 sessions;
 **Evidence:** this commit; tag `study3-frozen`.
 **Thesis section affected:** Methods (pre-registration of Study 3).
 **Open questions:** —
+
+## 2026-12-22 — Study 3 final run (FROZEN_v3.md §8): Spike final sessions, all 8 tests
+**Step:** `feat/spike-final`. `FROZEN_v3.md` frozen in 87701e3 (tag `study3-frozen`, approved by Wasif), merged into `main` in 9436dca and pushed. Run exactly as frozen, in order: §13 checks → S5 → S1–S4 → descriptive → table with sensitivity. No code, rule or setting changed after the freeze.
+**What I did:** ran the committed scripts with `--role final`: `run_spike_final_checks.py`, `run_drift_size.py` and `run_drift_models.py` (43 s in parallel), `run_spike_ds.py` (19 s), `run_spike_descriptive.py` (4 workers, 524 s of fits) with `run_restrict.py` (2 workers), then `run_spike_table.py`.
+
+**What I found:**
+- **§13:** 8/8 sessions pass, none excluded. Label R² 0.951–0.961; 166–223 kept trials; at least 7 calibration trials per direction; firing-rate re-check within 0.0017 Hz.
+- **All 8 tests** (need 7 of 8; S5.2: 6 of 7 judgeable):
+
+| Test | Estimate (mean) | Interval (95%) | Median | Sessions | Verdict |
+|---|---|---|---|---|---|
+| **S1 (primary)** means, D_s | **−0.405** | [−0.439, −0.370] | −0.408 | 8/8 | **PASS** |
+| S2 offset, D_s | −0.158 | [−0.192, −0.125] | −0.157 | 8/8 | PASS |
+| S3 offset + spread4 vs no update | −0.058 | [−0.090, −0.027] (descriptive) | −0.049 | 7/8 | PASS |
+| S4-means, aim difference | +0.360 | [+0.302, +0.423] (descriptive) | +0.332 | 8/8 | PASS |
+| S4-offset, aim difference | +0.276 | [+0.211, +0.341] (descriptive) | +0.291 | 8/8 | PASS |
+| S5.1 drift / noise ratio | 6.93 | per session; lowest lower bound 4.68 | 7.14 | 8/8 | PASS |
+| S5.2 not explained by behaviour (matched / unmatched excess) | 0.996 | per session | 0.993 | 7/7 judgeable | PASS |
+| S5.3 M2 best (M1 − M2 error) | +0.0315 | per session, electrode bootstrap | +0.0339 | 8/8 | PASS |
+
+- **Sensitivity, without 11-08** (need 6 of 7; S5.2: 5 of 6): all 8 pass. S1 −0.407 [−0.444, −0.366], 7/7; S2 −0.165 [−0.199, −0.129], 7/7; S3 −0.048 [−0.076, −0.021], **6/7** (sign test p = 0.0625); S4 +0.369 and +0.293, 7/7 each; S5.1 7/7; S5.2 6/6; S5.3 7/7.
+- **Medians next to means:** the same sign and similar size in every test, so no single day drives a result.
+- **S3 is the weakest pass.** It holds at exactly the required count (11-12 is +0.006; 11-09 is −0.014), the effect is small, and p = 0.035 has no correction for 8 tests. S1, S2 and S4 hold in every session.
+- **Checks:** S1–S4, S5.1 and S5.2 recomputed with separate code from the saved rows: same counts, and the same means, medians and intervals for S1–S3 (S4: means and medians; its intervals were not recomputed). S5.3 was checked only against the drift script's own count. Harm from the layout script and from the descriptive script agree on all 960 four-direction fits (2.2e-16). S5 counts equal the drift scripts' own.
+
+- **Descriptive (no verdict):**
+  - **Harm** (2- and 4-direction fits): means +0.380 V_S, 94.5% harmful; offset +0.064, 60.6%; mmd +0.095, 77.7%; fa +0.069, 61.6%. Means harm is positive in all 8 sessions, unlike the development pilot, where 08-23 pulled the average below 0. This does not change the Gate B result (not met on development).
+  - **By layout, means:** adjacent2 +0.503, adjacent4 +0.394, opposite2 +0.303, spread4 −0.013 (46% harmful). **Offset:** +0.121, +0.098, −0.056, −0.063 (7% harmful with spread4).
+  - **Test-half R²** (mean over fits; no update 0.361): with 4 directions means 0.240, offset 0.386; with 8 directions means 0.448, offset 0.443.
+  - **Harm prediction:** R_MA pooled AUROC 0.740 [0.650, 0.836]; U median per-session AUROC 0.723 (0.610–0.850, 7 sessions). On 10-25 every means fit is harmful, so it has no AUROC. With 91–100% of fits harmful per session, the AUROCs rest on few harmless fits.
+  - **Split of D_s:** means −0.146 size and −0.259 direction; offset −0.055 and −0.104 (every part below 0 in 8/8). As in E6, both parts contribute and direction is the larger.
+  - **Restriction:** criterion **not met**: E_O(selective) − E_O(shrinkage) = +0.079 [+0.046, +0.108]. Selective improves on the unrestricted update (1.080 vs 1.302) but is worse than no update (1.002). This agrees with Study 1 and not with Jango.
+  - **Drift:** mostly gain (8/8); M3 adds little (better in 0/8); shared offset 76–88% of reproducible drift; pure-gain slope 0.711 [0.599, 0.844], **not** consistent with pure gain; PD rotation timing-sensitive; per-electrode drift and \|ΔPD\| also exceed noise in 8/8.
+- **§14:** no implementation error found.
+- **Limits:** one monkey; all final sessions are 57–82 days after the source; the target distance differs between the source (8) and the final days (7), so part of the drift may come from the task; 10-25 could not be judged for S5.2.
+
+**Decision:** none. Results reported as they are; not merged.
+**Evidence:** `results/final/Spike/` (final_checks, drift_size, drift_models, score_real, restrict, table), `results/spike_ds/final/`, both in the manifest and backup; logs `results/spike_final_*.log`, `results/spike_ds_final.log`; figures `docs/figures/final_spike_{drift_size,drift_models,restrict}.png`; this commit.
+**Thesis section affected:** Results (Study 3: S1–S5, descriptive); Discussion (layout advice in a further monkey; harm restriction does not generalise).
+**Open questions:** why does the selective restriction help on Jango but not on Chewie, Mihili (Study 1 tests) or Spike?
+
+![Spike final drift size](figures/final_spike_drift_size.png)
+![Spike final drift models](figures/final_spike_drift_models.png)
+![Spike final restriction](figures/final_spike_restrict.png)
