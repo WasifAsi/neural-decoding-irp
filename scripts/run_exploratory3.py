@@ -37,6 +37,20 @@ def saved_harm(root, monkey):
     return pd.DataFrame(out).T.rename_axis(["session", "adapter"])
 
 
+def recheck_harm(rows, root) -> tuple:
+    """Check 1 again, independently: trial-weighted omitted change per fit from the split rows vs the saved harm.
+    Returns (fits compared, NaN differences, max |difference|)."""
+    key = ["session", "cell", "arrangement", "rotation", "r", "seed"]
+    fits = pd.concat([pd.read_csv(root / "final" / m / "score_real" / "fits.csv") for m in MONKEYS]).set_index(key)
+    om = rows[~rows.calibrated].assign(w=lambda d: d.change * d.n_test)
+    diffs = []
+    for k, g in om.groupby("adapter"):
+        s = g.groupby(key)[["w", "n_test"]].sum()
+        diffs.append((s.w / s.n_test - fits[f"harm_{k}"].reindex(s.index)).abs())
+    d = pd.concat(diffs)
+    return len(d), int(d.isna().sum()), float(d.max())
+
+
 def criterion(x, sign=-1):
     """Rule: the difference has the given sign in >= ceil(0.8 n) sessions and its session-bootstrap CI excludes 0."""
     lo, hi = lt.boot_ci(x)
@@ -60,6 +74,8 @@ def main():
     chk = pd.read_csv(out / "check_harm.csv")
     assert set(chk.session) == set(names) and chk.ok.all() and (chk.max_abs_diff <= TOL).all(), "check 1 not passed"
     rows = pd.concat([pd.read_csv(out / "batches" / f"{n}.csv") for n in names], ignore_index=True)
+    n_fit, n_nan, harm_err = recheck_harm(rows, root)
+    assert n_fit == 240 * len(names) and n_nan == 0 and harm_err <= TOL, f"check 1 (again) failed: {n_fit, n_nan, harm_err}"
     split_err = float((rows["size"] + rows.direction_part - rows.change).abs().max())
     assert split_err <= TOL, f"check 2 failed: {split_err}"
     bal = cs.balanced(rows)
@@ -108,7 +124,8 @@ def main():
     below.to_csv(out / "exploratory_e6_spread_below_zero.csv", index=False)
 
     L = ["EXPLORATORY E6 (after final results): why spread4 harms less than adjacent4 (rule: research log 2026-12-22)",
-         f"check 1, recomputed vs saved harm: max |diff| {chk.max_abs_diff.max():.1e} over {chk.fits.sum()} fits",
+         f"check 1, recomputed vs saved harm: max |diff| {chk.max_abs_diff.max():.1e} over {chk.fits.sum()} fits; again from the "
+         f"split rows: {harm_err:.1e} over {n_fit} fits, {n_nan} missing",
          f"check 2, size + direction = error change: {split_err:.1e}",
          f"check 3, parts add up to the saved D_s: {max(sum_err, ds_err):.1e}", "",
          "spread4 − adjacent4 (× V_S), mean over sessions [95% session bootstrap], sessions with the expected sign:"]

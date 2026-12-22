@@ -55,7 +55,7 @@ def session_job(job):
         for k in ADAPTERS:
             q = ad.make(k, dec).fit_trials(X, d, n_hist, src, row.trial_pos).predict(X, n_hist)[test]
             harm = sr.mse(y[om], q[om]) / V_S - sr.mse(y[om], p[om]) / V_S
-            worst = max(worst, abs(harm - saved.loc[tuple(key.values()), f"harm_{k}"]))
+            worst = float(np.maximum(worst, abs(harm - saved.loc[tuple(key.values()), f"harm_{k}"])))   # keeps NaN
             fits.append((dict(key, adapter=k), set(row.calibrated), q))
     if not worst <= TOL:                                                # check 1, before any split (NaN also fails)
         return name, None, len(fits), worst, os.getpid(), rc.peak_mb(), rc.blas_threads()
