@@ -2669,3 +2669,74 @@ Nothing else needs a new choice if Jango's settings are kept: 73 common electrod
 **Evidence:** this commit.
 **Thesis section affected:** Methods (Study 3 pipeline).
 **Open questions:** —
+
+## 2026-12-22 — Study 3, phase 2: Spike pipeline built and development pilot (results)
+**Step:** Study 3, phase 2 (source 08-22 + development 08-23, 08-24, 10-15, 10-17; final sessions locked), branch `feat/spike-setup`
+**What I did:**
+- **Loader:** `src/irp/spike.py` = Jango's loader with Spike's settings (+600 ms, cursor-position target, corrupted targets dropped). `model.load` sends Spike names to it after the final-session guard. The Jango loader gives the same arrays as on `main` (checked on 08-05), and the Spike audit reproduces byte for byte.
+- **Subsets:** `scripts/make_calib_subsets.py --monkey Spike` at code commit 168170d: 3,312 rows (12 sessions × 276), `results/spike_calib_subsets/subsets.csv`, **SHA-256 `9fd7d3e1bf44b3c58e3b47a9c444ed87e19d729e22ea4d9381ea4e061abbb317`**. Never regenerated.
+- **Pilot and dry runs:** `scripts/run_spike_pilot.py` (the Jango pilot code, which now takes a study setting; its saved Jango tables are reproduced exactly) and `scripts/run_spike_ds.py`. Both committed (c065d76) **before** running, with definitions fixed in 2f61ebb.
+
+**Why:** Check that the pipeline works on Spike before anything is frozen.
+
+**What I found**
+
+*Trials:* 166–227 kept per session; at least 7 calibration and 5 test trials per direction in every target session (lowest: 11-08, 11-09).
+
+*Source decoder (08-22, 221 trials):* 73 → **59 channels** kept, k = 40, **source CV R² 0.736 ± 0.014** (check only; Jango 0.808, Chewie 0.715). Constants by their rules: V_S **4.1960** (cursor units²), target SD 1.4482, σ̂² 0.36895, τ = σ̂² / 18 = **0.020497**, λ0′ **0.0030932**, FA k 4 and B = round(0.6 × 59) = **35**.
+
+*Pilot* (2- and 4-direction fits; mean harm × V_S, share harmful):
+
+| Session | Days | No-adapt test R² | offset | **means** | mmd | fa |
+|---|---|---|---|---|---|---|
+| 08-23 | 1 | **−1.989** | −1.951 (0%) | **−1.013 (4%)** | −1.399 (0%) | −1.888 (0%) |
+| 08-24 | 2 | 0.595 | −0.025 (34%) | **+0.455 (99%)** | +0.004 (47%) | +0.049 (67%) |
+| 10-15 | 54 | 0.190 | −0.126 (6%) | **+0.130 (72%)** | −0.125 (11%) | −0.125 (11%) |
+| 10-17 | 56 | 0.492 | −0.008 (42%) | **+0.331 (92%)** | −0.031 (36%) | −0.069 (15%) |
+| pooled | | | −0.528 (20%) | **−0.024 (67%)** | −0.388 (24%) | −0.508 (23%) |
+
+***Harm measurable: NO*** (Gate B criteria, means): (1) 66.7% harmful ✓; (2) mean harm > 0 in 3 of 4 sessions, 4 needed ✗; (3) mean −0.024, 95% CI [−0.677, +0.393] ✗. Session 08-23 decides both failures. The criteria are not changed.
+
+Scores (descriptive, 4 sessions): R AUROC 0.609 [0.411, 0.791], R_MA 0.618 [0.439, 0.840] for means.
+
+*Dry runs* (code checks, not tests; direction-balanced; × V_S):
+
+| Measure | 08-23 | 08-24 | 10-15 | 10-17 | Mean [95% CI] | Below 0 |
+|---|---|---|---|---|---|---|
+| D_s means | −0.446 | −0.369 | −0.322 | −0.329 | −0.367 [−0.417, −0.326] | 4 / 4 |
+| D_s offset | −0.024 | −0.012 | −0.111 | −0.095 | −0.061 [−0.103, −0.018] | 4 / 4 |
+| Offset + spread4 harm vs 0 | −1.996 | −0.043 | −0.220 | −0.083 | −0.585 [−1.518, −0.063] | 4 / 4 |
+
+  With 4 sessions the intervals mean little.
+
+| Size / aim split | D_size (range) | D_direction (range) | Direction share of D_s | Aim, spread4 vs adjacent4 |
+|---|---|---|---|---|
+| means | −0.066 to −0.207 | −0.161 to −0.293 | 44–80% | higher for spread4 in 4 / 4 |
+| offset | −0.003 to −0.040 | −0.009 to −0.073 | 64–77% | higher for spread4 in 4 / 4 |
+
+*Code checks:* harm equals the pilot's in all 480 fits per adapter (max difference 4.4e-16, none missing); the split adds up to D_s (2.2e-16). The code is correct, so no rule or setting was changed.
+
+*POST HOC, why 08-23 is so different* (`scripts/checks/check_spike_dev_shift.py`, written after the result; changes nothing):
+
+| | 08-22 (source) | 08-23 | 08-24 | 10-15 | 10-17 |
+|---|---|---|---|---|---|
+| Mean rate, kept channels (Hz) | 18.9 | **31.9** | 16.9 | 9.4 | 13.1 |
+| Channels above 2× / below ½ the source rate (of 59) | – | **32 / 5** | 7 / 9 | 4 / 32 | 5 / 28 |
+| Share of the frozen decoder's error that is a constant offset | 1% | **86%** | 14% | 43% | 19% |
+| Test R² after removing that offset | 0.758 | 0.576 | 0.651 | 0.539 | 0.590 |
+| CV R² of a decoder fitted within the session | 0.736 | 0.727 | 0.753 | 0.677 | 0.752 |
+
+  The 08-23 recording is usable, and its labels and target line up. Over half its channels fire more than twice as often as the day before, which pushes the frozen decoder's output to one side. Any update removes part of that, so even the means adapter "helps" there. Why the rates jumped cannot be told from the files. On the other three days the means adapter harms as in Studies 1 and 2 (session mean +0.305, 88% of fits; post hoc).
+
+**Decision:** none beyond 2f61ebb. FROZEN_v3 is not drafted; final sessions stay locked.
+
+**Evidence:** commits 2f61ebb (decisions), 168170d (loader), c065d76 (scripts, before running) and this one; `results/spike_calib_subsets/`, `results/spike_pilot/` (incl. `posthoc_shift.csv`), `results/spike_ds/development/`, `results/spike_pilot.log`, `results/spike_ds_dev.log` (none in the manifest or backup yet); `tests/test_spike.py`.
+
+**Thesis section affected:** Methods (Study 3 pipeline); Results (Study 3 pilot, descriptive).
+
+**Open questions (for Wasif, before FROZEN_v3):**
+1. **Harm measurable = NO.** Which claims can Study 3 still test? D_s and offset + spread4 compare layouts or compare with 0 and do not need means to be harmful on average. Claims about predicting harm do need enough harmful and harmless fits in each session.
+2. **Large rate jumps like 08-23** can also occur in the final sessions. Report a mean over sessions only, or also a median, fixed in advance? One such day dominates a mean of harm vs 0 (−1.996 against −0.04 to −0.22). D_s is much less affected.
+3. **11-08 catch-trial sensitivity:** catch trials are mixed through the session: 45 of 83 kept calibration trials and 49 of 83 test trials. Only 16 of its 276 frozen subsets contain none, and without them some directions have only 2 calibration trials. So the analysis can drop catch trials from the test half only, or leave the whole session out, but not remove them from calibration with the frozen subsets. Which one?
+
+![Spike pilot](figures/spike_pilot_harm.png)
