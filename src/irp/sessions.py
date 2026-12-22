@@ -135,15 +135,16 @@ def min_sessions(n) -> int:
     return -(-4 * int(n) // 5)
 
 
-def run_plan(argv=None, description=None) -> dict:
+def run_plan(argv=None, description=None, extra=()) -> dict:
     """Which sessions a Plan A script runs on (FROZEN.md §10): --monkey Chewie|Mihili, --role development|final.
 
     Default = Chewie development (the development run, outputs unchanged). Returns monkey, role, source, targets
     (date order), n_min (= min_sessions(len(targets))), label (e.g. 'Mihili, 10 final days') and the options not
-    used here (rest, for the script's own arguments)."""
+    used here (rest, for the script's own arguments). extra: monkeys only some scripts support (Spike: the two
+    drift scripts of FROZEN_v3 §7 S5); every other script refuses them."""
     import argparse
     ap = argparse.ArgumentParser(description=description)
-    ap.add_argument("--monkey", default="Chewie", choices=[*STUDY1, "Jango"])   # Jango since FROZEN_v2; Spike not set up yet
+    ap.add_argument("--monkey", default="Chewie", choices=[*STUDY1, "Jango", *extra])
     ap.add_argument("--role", default="development", choices=ROLES_RUN)
     opt, rest = ap.parse_known_args(argv)
     targets = development(opt.monkey) if opt.role == "development" else final(opt.monkey)

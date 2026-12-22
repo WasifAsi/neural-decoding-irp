@@ -44,11 +44,11 @@ def d_s(dirs, adapter, fam_a, fam_b) -> pd.Series:
     return family_harm(dirs, adapter, fam_a) - family_harm(dirs, adapter, fam_b)
 
 
-def boot_ci(values, n_boot=N_BOOT, seed=SEED) -> tuple:
-    """95% percentile CI of the mean over session resamples (with replacement)."""
+def boot_ci(values, n_boot=N_BOOT, seed=SEED, stat=np.mean) -> tuple:
+    """95% percentile CI of the mean (or stat, e.g. np.median) over session resamples (with replacement)."""
     v = np.asarray(values, float)
     rng = np.random.default_rng(seed)
-    means = v[rng.integers(0, len(v), size=(n_boot, len(v)))].mean(1)
+    means = stat(v[rng.integers(0, len(v), size=(n_boot, len(v)))], axis=1)
     return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
 
 

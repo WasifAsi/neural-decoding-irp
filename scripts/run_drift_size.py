@@ -82,7 +82,7 @@ def ratio_rows(df, name, days, analysis):
 
 def main(argv=None):
     global MONKEY, SOURCE, TARGETS, PLAN
-    PLAN = sessions.run_plan(argv, __doc__)
+    PLAN = sessions.run_plan(argv, __doc__, extra=("Spike",))
     MONKEY, SOURCE, TARGETS = PLAN["monkey"], PLAN["source"], PLAN["targets"]
     n, n_min = len(TARGETS), PLAN["n_min"]
     paths = load_paths()
