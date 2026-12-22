@@ -358,7 +358,8 @@ def figure(res, path):
     ax.axhline(0, color=MUTED, lw=0.8)
     ax.set_xticks(range(len(comps)), [nm for _, nm in comps], fontsize=7, rotation=20)
     ax.set_ylabel("E_O(control) − E_O(selective)  (> 0: selective better)", color=TEXT)
-    ax.set_title("B  session-bootstrap 95% CI (filled: 5 sessions; open: without 09-30)", fontsize=9, loc="left", color=TEXT)
+    title = f"all {n} sessions" if MONKEY == "Spike" else "filled: 5 sessions; open: without 09-30"
+    ax.set_title(f"B  session-bootstrap 95% CI ({title})", fontsize=9, loc="left", color=TEXT)
     ax.legend(frameon=False, fontsize=7)
     style(ax)
 
