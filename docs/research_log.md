@@ -3052,3 +3052,19 @@ For each: sessions below 0, mean, median, session-bootstrap 95% CI (10,000, seed
 **Evidence:** this entry's commit; `src/irp/own_settings.py`, `tests/test_own_settings.py` (9 tests), `scripts/run_robustness_tuning.py`; `results/robustness_tuning/` (settings.csv, check1.csv, check2.csv, per_session.csv, summary.csv, summary.txt, run.log; 134 s, 4 workers, ≤ 293 MB each); `docs/figures/robustness_tuning.png`. Manifest 805 → **889 files** (SHA-256 of the manifest f745373c…); results and backup both verified (889 / 889).
 **Thesis section affected:** Results / Discussion (robustness, exploratory); Limitations (fixed decoder settings).
 **Open questions:** none needed for the thesis.
+
+## 2026-12-23 — Housekeeping: checks, tags and a full results backup
+**Step:** housekeeping (no new analysis; no result file changed)
+**What I did:** Checked that `main` was clean and equal to `origin/main` (46f0520), ran all checks, compared the 5 tags with GitHub, and made one zip of the whole `results/` folder.
+**Why:** The manifest and the backup of 2026-12-22 cover only the 889 reported files. The zip also holds the other 314 files in `results/` (including the manifest itself).
+**What I found:**
+- `ruff check .`: passed. `pytest`: 269 passed, 2 warnings (both from `test_layout_test.py`). `scripts/smoke_test.py`: 6 / 6 PASS. `make_results_manifest.py --verify results`: 889 / 889 match.
+- Tags `calib-frozen`, `gate-A`, `gate-B`, `study2-frozen`, `study3-frozen`: all 5 are on GitHub and point to the same commits as the local tags (30f1770, 51112aa, 2968929, 06241c9, 87701e3).
+- Zip: `irp_results_full_2026-12-23.zip`, 140,986,816 bytes (141.0 MB; 475.8 MB unzipped), **1,203 files**, the same count as `results/`.
+- Checked by reading the files inside the zip: 889 / 889 manifest files match their SHA-256, and all 1,203 files are identical to `results/`.
+- SHA-256 of the zip: `8b962f43eca11f3e5cc5602e464fbc38e542e444ad28faff4ed69757e07d37e3`
+
+**Decision:** none.
+**Evidence:** this entry's commit; `Neural_Movement_Decoding\backups\irp_results_full_2026-12-23.zip` and `irp_results_full_2026-12-23.zip.sha256.txt` beside it (outside the repo). `backups\results_2026-12-22` was not changed.
+**Thesis section affected:** Implementation (reproducibility)
+**Open questions:** **The off-laptop copy of the zip is still to be made by me (Wasif).** Until then, all copies of the full results are on this laptop.
