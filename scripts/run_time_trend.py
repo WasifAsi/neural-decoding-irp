@@ -104,37 +104,45 @@ def trend_rows(t, x, y, label) -> list:
 
 
 # ---------------------------------------------------------------- figure
+def verdict_text(tr, k) -> str:
+    """Verdict of the main set, marked NOT ROBUST if the final days alone give another one."""
+    v = tr[(tr.y == f"D_s {k}") & (tr.monkey == "combined")].set_index("set").verdict
+    a, b = v["all later days"], v["final days only"]
+    return a if a == b else f"{a} - NOT ROBUST (final days only: {b})"
+
+
 def figure(t, tr, path):
-    """D_s (means) against days, one panel per monkey."""
-    fig, axes = plt.subplots(2, 2, figsize=(10, 7), sharey=True)
-    main = tr[(tr.set == "all later days") & (tr.y == "D_s means")].set_index("monkey")
-    for ax, m in zip(axes.flat, MONKEYS):
-        g = t[t.monkey == m]
-        x = np.array([g.days.min(), g.days.max()])
-        ax.plot(x, np.polyval(np.polyfit(g.days, g["D_s means"], 1), x), color=MUTED, lw=2, ls="--", zorder=2,
-                label="straight-line fit")
-        for role, face, lab in (("development", "white", "development day"), ("final", BLUE, "final day")):
-            q = g[g.role == role]
-            ax.scatter(q.days, q["D_s means"], s=55, facecolor=face, edgecolor=BLUE, lw=1.6, zorder=3, label=lab)
-        ax.axhline(0, color=TEXT, lw=1)
-        ax.set_title(f"{m}: ρ = {main.rho[m]:+.2f} (p = {main.p_negative[m]:.3f}, {len(g)} days)", fontsize=11, loc="left",
-                     color=TEXT)
-        ax.grid(axis="y", color=GRID, lw=0.8)
-        ax.set_axisbelow(True)
-        ax.tick_params(colors=MUTED)
-        for side in ("top", "right"):
-            ax.spines[side].set_visible(False)
+    """D_s against days: one row per adapter, one panel per monkey."""
+    fig, axes = plt.subplots(2, 4, figsize=(15, 8), sharey="row", sharex="col")
+    for row, k in zip(axes, ADAPTERS):
+        main = tr[(tr.set == "all later days") & (tr.y == f"D_s {k}")].set_index("monkey")
+        for ax, m in zip(row, MONKEYS):
+            g = t[t.monkey == m]
+            x = np.array([g.days.min(), g.days.max()])
+            ax.plot(x, np.polyval(np.polyfit(g.days, g[f"D_s {k}"], 1), x), color=MUTED, lw=2, ls="--", zorder=2,
+                    label="straight-line fit")
+            for role, face, lab in (("development", "white", "development day"), ("final", BLUE, "final day")):
+                q = g[g.role == role]
+                ax.scatter(q.days, q[f"D_s {k}"], s=55, facecolor=face, edgecolor=BLUE, lw=1.6, zorder=3, label=lab)
+            ax.axhline(0, color=TEXT, lw=1)
+            ax.set_title(f"{m}: ρ = {main.rho[m]:+.2f}", fontsize=11, loc="left", color=TEXT)
+            ax.grid(axis="y", color=GRID, lw=0.8)
+            ax.set_axisbelow(True)
+            ax.tick_params(colors=MUTED)
+            for side in ("top", "right"):
+                ax.spines[side].set_visible(False)
+        row[0].set_ylabel(f"{k} adapter\nspread − adjacent harm (× V_S)\nlower = spread wins by more", color=TEXT)
     for ax in axes[1]:
         ax.set_xlabel("days since the source day", color=TEXT)
-    for ax in axes[:, 0]:
-        ax.set_ylabel("spread − adjacent harm (× V_S)\nlower = spread wins by more", color=TEXT)
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=3, frameon=False)
-    fig.suptitle(f"EXPLORATORY: does the advantage of spread directions grow with time? (means adapter)\n"
-                 f"Rule verdict: {main.verdict['combined']} (mean ρ = {main.rho['combined']:+.2f}, "
-                 f"p = {main.p_negative['combined']:.3f})", fontsize=12, color=TEXT)
+    c = tr[(tr.set == "all later days") & (tr.monkey == "combined")].set_index("y")
+    lines = [f"{k}: mean ρ = {c.rho[f'D_s {k}']:+.2f}, p = {c.p_negative[f'D_s {k}']:.4f}, verdict {verdict_text(tr, k)}"
+             for k in ADAPTERS]
+    fig.suptitle("EXPLORATORY: does the advantage of spread directions grow with time?\n" + "\n".join(lines),
+                 fontsize=12, color=TEXT)
     fig.tight_layout(rect=(0, 0.05, 1, 1))
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=130)
     plt.close(fig)
 
 
@@ -164,10 +172,7 @@ def main():
 
     lines = ["EXPLORATORY time trend (after all final results; changes no verdict). Rule: fc38c9f", "",
              checks.to_string(index=False), "", tr.round(4).to_string(index=False), ""]
-    for k in ADAPTERS:
-        v = tr[(tr.y == f"D_s {k}") & (tr.monkey == "combined")].set_index("set").verdict
-        a, b = v["all later days"], v["final days only"]
-        lines.append(f"D_s {k}: {a}" + ("" if a == b else f" - NOT ROBUST (final days only: {b})"))
+    lines += [f"D_s {k}: {verdict_text(tr, k)}" for k in ADAPTERS]
     lines += ["", "descriptive (no verdict; p_negative = one-sided p for a negative rho):",
               de.round(4).to_string(index=False)]
     text = "\n".join(lines)
