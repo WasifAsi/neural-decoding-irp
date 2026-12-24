@@ -3052,3 +3052,110 @@ For each: sessions below 0, mean, median, session-bootstrap 95% CI (10,000, seed
 **Evidence:** this entry's commit; `src/irp/own_settings.py`, `tests/test_own_settings.py` (9 tests), `scripts/run_robustness_tuning.py`; `results/robustness_tuning/` (settings.csv, check1.csv, check2.csv, per_session.csv, summary.csv, summary.txt, run.log; 134 s, 4 workers, ≤ 293 MB each); `docs/figures/robustness_tuning.png`. Manifest 805 → **889 files** (SHA-256 of the manifest f745373c…); results and backup both verified (889 / 889).
 **Thesis section affected:** Results / Discussion (robustness, exploratory); Limitations (fixed decoder settings).
 **Open questions:** none needed for the thesis.
+
+## 2026-12-23 — Housekeeping: checks, tags and a full results backup
+**Step:** housekeeping (no new analysis; no result file changed)
+**What I did:** Checked that `main` was clean and equal to `origin/main` (46f0520), ran all checks, compared the 5 tags with GitHub, and made one zip of the whole `results/` folder.
+**Why:** The manifest and the backup of 2026-12-22 cover only the 889 reported files. The zip also holds the other 314 files in `results/` (including the manifest itself).
+**What I found:**
+- `ruff check .`: passed. `pytest`: 269 passed, 2 warnings (both from `test_layout_test.py`). `scripts/smoke_test.py`: 6 / 6 PASS. `make_results_manifest.py --verify results`: 889 / 889 match.
+- Tags `calib-frozen`, `gate-A`, `gate-B`, `study2-frozen`, `study3-frozen`: all 5 are on GitHub and point to the same commits as the local tags (30f1770, 51112aa, 2968929, 06241c9, 87701e3).
+- Zip: `irp_results_full_2026-12-23.zip`, 140,986,816 bytes (141.0 MB; 475.8 MB unzipped), **1,203 files**, the same count as `results/`.
+- Checked by reading the files inside the zip: 889 / 889 manifest files match their SHA-256, and all 1,203 files are identical to `results/`.
+- SHA-256 of the zip: `8b962f43eca11f3e5cc5602e464fbc38e542e444ad28faff4ed69757e07d37e3`
+
+**Decision:** none.
+**Evidence:** this entry's commit; `Neural_Movement_Decoding\backups\irp_results_full_2026-12-23.zip` and `irp_results_full_2026-12-23.zip.sha256.txt` beside it (outside the repo). `backups\results_2026-12-22` was not changed.
+**Thesis section affected:** Implementation (reproducibility)
+**Open questions:** **The off-laptop copy of the zip is still to be made by me (Wasif).** Until then, all copies of the full results are on this laptop.
+
+## 2026-12-24 — EXPLORATORY time trend: does the layout effect grow with days? — rule (written BEFORE computing)
+**Status:** EXPLORATORY, after all final results of Studies 1–3. Saved results only; nothing is refitted. No frozen output, FROZEN file, test or verdict changes. `FROZEN_v3.md` §11 lists "how effects grow with time" as not part of Study 3, and Jango results by days are descriptive only (fc94198), so this can never become a confirmatory claim.
+**Question:** does D_s = H_spread4 − H_adjacent4 (below 0 = spread is safer) get more negative as days since the source day increase? It links RQ1 (drift over days) to RQ2 (layout and harm).
+**Seen before writing this rule:** D_s is below 0 in every final session; its mean per monkey; that three Jango days (08-25 to 08-27) are high-drift days; and, while looking up file columns today, the D_s (means) values of 5 of the 6 Chewie final sessions. No correlation with days has been computed or plotted.
+
+**Data (frozen decoder settings, direction-balanced D_s, `irp.layout_test`):**
+
+| Monkey | Later days used (development + final) | Days since source |
+|---|---|---|
+| Chewie | 5 + 6 = 11 | 1–38 |
+| Mihili | 0 + 10 = 10 | 8–32 |
+| Jango | 4 + 12 = 16 | 4–93 |
+| Spike | 4 + 8 = 12 | 1–82 |
+
+- **Main set = all later days (49).** Development days are included because a time trend needs a wide range of days; on final days alone Spike covers only days 57–82.
+- **Second set = final days only (36)**, same calculation, always reported next to the main set.
+
+**Measures:** 1. D_s of the means adapter (**primary**); 2. D_s of the offset adapter (secondary).
+
+**Statistic:** Spearman ρ between days and D_s **inside each monkey** (monkeys are never pooled into one line, because they differ in level, task and range of days). Combined statistic = mean of the four ρ, equal weight. One-sided p for "more negative with days": 10,000 permutations of D_s within each monkey, seed 2026, p = (1 + count of permuted values ≤ observed) / 10,001. The same for each monkey alone.
+
+**Verdict (per measure, from the main set):**
+- **YES, it grows with days:** ρ < 0 in at least 3 of 4 monkeys **and** combined p < 0.05.
+- **OPPOSITE:** ρ > 0 in at least 3 of 4 monkeys **and** the combined p in the other direction < 0.05.
+- **NO CLEAR TREND:** anything else. This means "not shown", not "shown to be absent".
+- If the final-only set gives another verdict, the main verdict stands but is called **not robust**.
+
+**Descriptive, no verdict:**
+- the straight-line slope of D_s per 10 days, per monkey;
+- ρ of days with H_spread4 and with H_adjacent4 (which side moves?);
+- the chain days → drift → D_s: ρ of days with population drift, and of population drift with D_s (drift = `excess` of measure `pop`, analysis `unmatched`, in the saved `drift_size/ratios.csv`);
+- the main result without Jango 10-29 and 11-02 (possible setup change).
+
+**Checks before any trend is computed; stop if one fails:** (1) the sessions are exactly those of `irp.sessions`, no value missing; (2) the D_s of all 36 final sessions equals the frozen-settings rows of `results/robustness_tuning/per_session.csv` within 1e-9; (3) the saved days equal `sessions.days_since_source`.
+
+**Limits known in advance:** one source day per monkey, so "days" is mixed with everything else that differed on those dates. Neighbouring days resemble each other, so the permutation p is somewhat too small. Few sessions per monkey: only strong trends can be seen. Spike's target distance changed from 8 to 7 between its first two development days and the rest, so an early-versus-late difference there may come from the task.
+**Evidence:** this commit (rule only; no code or number of this check exists yet).
+**Thesis section affected:** Results / Discussion (exploratory; link RQ1–RQ2).
+
+## 2026-12-24 — EXPLORATORY time trend: results
+**Status:** EXPLORATORY, after all final results. Saved results only. No frozen output, FROZEN file, test or verdict changed.
+**Step:** `feat/time-trend`. Rule: the entry above (fc38c9f, before any code). Code committed before running; afterwards only the figure and the manifest folder list were changed (`trends.csv` and `descriptive.csv` byte-identical).
+**What I did:** compared D_s = H_spread4 − H_adjacent4 with days since the source day in 49 later sessions of 4 monkeys.
+**Checks:** all 3 passed before any trend was computed (49 sessions; D_s of the 36 final sessions differs from the saved values by 0; days match).
+
+**Results** (Spearman ρ of days and D_s; below 0 = spread wins by more on later days):
+
+| Measure | Set | Chewie | Mihili | Jango | Spike | Mean ρ | p | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| **D_s means (primary)** | all later days | −0.17 | −0.15 | −0.46 | −0.20 | **−0.25** | 0.047 | **YES by the rule, NOT ROBUST** |
+| | final days only | −0.09 | −0.15 | −0.58 | +0.10 | −0.18 | 0.171 | no clear trend |
+| **D_s offset (secondary)** | all later days | −0.59 | −0.76 | −0.79 | −0.56 | **−0.67** | 0.0001 | **YES** |
+| | final days only | −0.14 | −0.76 | −0.68 | +0.05 | −0.38 | 0.017 | YES |
+
+**The means "YES" must not be used as a finding.** Three reasons:
+1. The final days alone show no clear trend.
+2. **p sits on the 0.05 line and depends on the random seed (found after computing).** The rule's seed and 10,000 permutations give 0.047; 5 runs of 100,000 permutations give 0.050–0.052 (mean 0.051), and only 30% of 40 other seeds fall below 0.05. The registered number stays as reported; the fair reading is "borderline".
+3. Without Jango 10-29 and 11-02, p = 0.10.
+
+**The offset trend is clear** in the main set: all four monkeys, p ≈ 0.00001 with 100,000 permutations, unchanged without the two Jango days (mean ρ −0.67). It is weaker on the final days alone, where Chewie and Spike show almost none; their trend comes mostly from the early development days against the later ones.
+
+![Time trend](figures/time_trend.png)
+
+**Descriptive (no verdict):**
+- **Size:** offset D_s changes by −0.013 to −0.025 V_S per 10 days; means by −0.001 to −0.022.
+- **Which side moves (offset)?** Mean ρ of days with harm is +0.40 for adjacent4 and +0.30 for spread4. Both tend to rise (mostly Mihili and Spike), adjacent more; this is not "spread improves with time".
+- **Chain days → drift → D_s:** population drift tends to grow with days (mean ρ +0.41; Chewie +0.85, Jango +0.48, Mihili +0.19, Spike +0.10), and D_s tends to be more negative with more drift (means −0.29, offset −0.32; for offset Mihili goes the other way, +0.28). This fits "more drift, more reason to spread", but it is correlation only and does not show that drift is the cause.
+
+**Plain language:** spreading the calibration directions is better on every single later day (49 of 49, both adapters), from day 1 on. With the simple offset adapter the advantage gets bigger as weeks pass. With the means adapter it is already large on day 1 and we cannot show that it grows.
+
+**Limits:** one source day per monkey, so days are mixed with everything else that differed on those dates. Neighbouring days are alike, so the real p values are somewhat larger than shown. For Spike the first two days also had another target distance (8, later 7). Two measures were tested without a correction.
+
+### Four-monkey harm prediction (descriptive; already saved, collected here)
+Means adapter, final sessions, AUROC:
+
+| Monkey | R_MA pooled | R_MA per-session median | U per-session median | Sessions with an AUROC |
+|---|---|---|---|---|
+| Chewie | 0.819 | 0.858 | 0.760 | 5 of 6 |
+| Mihili | 0.621 | 0.752 | 0.810 | 9 of 10 |
+| Jango | 0.754 | 0.900 | 0.882 | 12 of 12 |
+| Spike | 0.740 | 0.881 | 0.723 | 7 of 8 |
+
+- Within single days both scores are above 0.7 in all four monkeys (medians); pooled across days R_MA misses 0.7 in Mihili. Per session, R_MA is higher than U in 3 of 4 monkeys.
+- Sessions without an AUROC are those where every fit was harmful. Spike's prediction was never a frozen test (Gate B not met).
+- Medians recomputed today from the saved per-session files; pooled values read from the saved summaries.
+
+**Decision:** none. Suggested thesis wording: "the advantage of spread directions was present from the first days; it grew with time for the offset adapter, and no reliable growth was shown for the means adapter (exploratory)".
+**Evidence:** this entry's commit; `src/irp/time_trend.py`, `tests/test_time_trend.py` (5 tests), `scripts/run_time_trend.py`; `results/time_trend/` (in the manifest and backup); `docs/figures/time_trend.png`. ρ and p rechecked with separate code (scipy, another seed). Prediction table: `results/final/{Chewie,Mihili}/score_real/per_session_auroc.csv`, `results/final/Jango/score_real/h4b_per_session.csv`, `results/final/Spike/score_real/prediction_per_session.csv`.
+**Thesis section affected:** Results / Discussion (exploratory; link RQ1–RQ2); Results (harm prediction, descriptive).
+**Open questions:** is the growth caused by drift itself or only by time? The within-day control (handoff step 7) is the better test.
