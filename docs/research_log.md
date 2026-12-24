@@ -3068,3 +3068,42 @@ For each: sessions below 0, mean, median, session-bootstrap 95% CI (10,000, seed
 **Evidence:** this entry's commit; `Neural_Movement_Decoding\backups\irp_results_full_2026-12-23.zip` and `irp_results_full_2026-12-23.zip.sha256.txt` beside it (outside the repo). `backups\results_2026-12-22` was not changed.
 **Thesis section affected:** Implementation (reproducibility)
 **Open questions:** **The off-laptop copy of the zip is still to be made by me (Wasif).** Until then, all copies of the full results are on this laptop.
+
+## 2026-12-24 — EXPLORATORY time trend: does the layout effect grow with days? — rule (written BEFORE computing)
+**Status:** EXPLORATORY, after all final results of Studies 1–3. Saved results only; nothing is refitted. No frozen output, FROZEN file, test or verdict changes. `FROZEN_v3.md` §11 lists "how effects grow with time" as not part of Study 3, and Jango results by days are descriptive only (fc94198), so this can never become a confirmatory claim.
+**Question:** does D_s = H_spread4 − H_adjacent4 (below 0 = spread is safer) get more negative as days since the source day increase? It links RQ1 (drift over days) to RQ2 (layout and harm).
+**Seen before writing this rule:** D_s is below 0 in every final session; its mean per monkey; that three Jango days (08-25 to 08-27) are high-drift days; and, while looking up file columns today, the D_s (means) values of 5 of the 6 Chewie final sessions. No correlation with days has been computed or plotted.
+
+**Data (frozen decoder settings, direction-balanced D_s, `irp.layout_test`):**
+
+| Monkey | Later days used (development + final) | Days since source |
+|---|---|---|
+| Chewie | 5 + 6 = 11 | 1–38 |
+| Mihili | 0 + 10 = 10 | 8–32 |
+| Jango | 4 + 12 = 16 | 4–93 |
+| Spike | 4 + 8 = 12 | 1–82 |
+
+- **Main set = all later days (49).** Development days are included because a time trend needs a wide range of days; on final days alone Spike covers only days 57–82.
+- **Second set = final days only (36)**, same calculation, always reported next to the main set.
+
+**Measures:** 1. D_s of the means adapter (**primary**); 2. D_s of the offset adapter (secondary).
+
+**Statistic:** Spearman ρ between days and D_s **inside each monkey** (monkeys are never pooled into one line, because they differ in level, task and range of days). Combined statistic = mean of the four ρ, equal weight. One-sided p for "more negative with days": 10,000 permutations of D_s within each monkey, seed 2026, p = (1 + count of permuted values ≤ observed) / 10,001. The same for each monkey alone.
+
+**Verdict (per measure, from the main set):**
+- **YES, it grows with days:** ρ < 0 in at least 3 of 4 monkeys **and** combined p < 0.05.
+- **OPPOSITE:** ρ > 0 in at least 3 of 4 monkeys **and** the combined p in the other direction < 0.05.
+- **NO CLEAR TREND:** anything else. This means "not shown", not "shown to be absent".
+- If the final-only set gives another verdict, the main verdict stands but is called **not robust**.
+
+**Descriptive, no verdict:**
+- the straight-line slope of D_s per 10 days, per monkey;
+- ρ of days with H_spread4 and with H_adjacent4 (which side moves?);
+- the chain days → drift → D_s: ρ of days with population drift, and of population drift with D_s (drift = `excess` of measure `pop`, analysis `unmatched`, in the saved `drift_size/ratios.csv`);
+- the main result without Jango 10-29 and 11-02 (possible setup change).
+
+**Checks before any trend is computed; stop if one fails:** (1) the sessions are exactly those of `irp.sessions`, no value missing; (2) the D_s of all 36 final sessions equals the frozen-settings rows of `results/robustness_tuning/per_session.csv` within 1e-9; (3) the saved days equal `sessions.days_since_source`.
+
+**Limits known in advance:** one source day per monkey, so "days" is mixed with everything else that differed on those dates. Neighbouring days resemble each other, so the permutation p is somewhat too small. Few sessions per monkey: only strong trends can be seen. Spike's target distance changed from 8 to 7 between its first two development days and the rest, so an early-versus-late difference there may come from the task.
+**Evidence:** this commit (rule only; no code or number of this check exists yet).
+**Thesis section affected:** Results / Discussion (exploratory; link RQ1–RQ2).
