@@ -3213,3 +3213,52 @@ The 0.5 line is a choice ("more than half"), not a law; S with its CI is always 
 - About half the usual training trials, so the values are not comparable one-to-one with the frozen D_s.
 **Evidence:** this commit (rule only; no code or number of this check exists yet).
 **Thesis section affected:** Results / Discussion (exploratory; why spread works).
+
+## 2026-12-24 — EXPLORATORY within-day control: results
+**Status:** EXPLORATORY, after all final results. No frozen output, FROZEN file, test or verdict changed.
+**Step:** `feat/within-day-control`. Rule: the entry above (5d684ec, before any code). Code: 17d3a1d, committed before running; no code of the analysis changed afterwards.
+**What I did:** for 47 later days of 4 monkeys, trained one decoder on the first half of the same day (WITHIN) and one on the same number of source-day trials (ACROSS). Both were calibrated and tested on the same trials of that day.
+
+**Checks (both passed):** (1) with the full source day and the frozen subsets, the new code gives the saved D_s of all 49 later days exactly (difference 0); (2) trial sets do not overlap and training counts are equal in all 47 sessions. D_W, D_A and the shares were recomputed from the saved rows with separate code: same values (intervals agree within bootstrap noise).
+
+**Results** (× V_S; below 0 = spread is safer; [95% session bootstrap]):
+
+| Adapter | Monkey | Days | Same day D_W | Across days D_A | Δ = D_A − D_W | Share S = D_W / D_A | Label |
+|---|---|---|---|---|---|---|---|
+| **means (primary)** | Chewie | 11 | −0.190 | −0.491 | −0.301 [−0.370, −0.225] | 0.39 [0.27, 0.52] | MIXED |
+| | Mihili | 10 | −0.053 | −0.382 | −0.329 [−0.361, −0.300] | 0.14 [0.13, 0.15] | MOSTLY DAY-TO-DAY CHANGE |
+| | Jango | 16 | −0.080 | −0.423 | −0.343 [−0.375, −0.315] | 0.19 [0.16, 0.22] | MOSTLY DAY-TO-DAY CHANGE |
+| | Spike | 10 | −0.056 | −0.426 | −0.370 [−0.423, −0.323] | 0.13 [0.09, 0.18] | MOSTLY DAY-TO-DAY CHANGE |
+| **offset (secondary)** | Chewie | 11 | −0.007 | −0.185 | −0.178 [−0.215, −0.142] | 0.04 [0.02, 0.06] | MOSTLY DAY-TO-DAY CHANGE |
+| | Mihili | 10 | −0.005 | −0.061 | −0.056 [−0.072, −0.042] | 0.08 [0.04, 0.13] | MOSTLY DAY-TO-DAY CHANGE |
+| | Jango | 16 | −0.002 | −0.152 | −0.150 [−0.189, −0.113] | 0.01 [−0.00, 0.03] | MOSTLY DAY-TO-DAY CHANGE |
+| | Spike | 10 | −0.004 | −0.121 | −0.117 [−0.149, −0.082] | 0.03 [0.00, 0.08] | MOSTLY DAY-TO-DAY CHANGE |
+
+**Answers by the rule:**
+1. **Interpretable:** 4 of 4 monkeys, both adapters. The layout effect survives the smaller training set (47/47 days), and the activity change was larger across days than within the day on 47/47 days (within = 6–50% of across; monkey medians 8–14%).
+2. **A same-day effect exists:** means yes, 4 of 4 (47/47 days). Offset 3 of 4 (not Jango: 13/16 days, CI touches 0), but it is tiny (≤ 0.007).
+3. **Day-to-day change adds to it:** yes, 4 of 4, both adapters, Δ < 0 on 47/47 days.
+4. **Overall: MOSTLY DAY-TO-DAY CHANGE** for both adapters (means 3 of 4 monkeys, Chewie MIXED; offset 4 of 4).
+
+![Within-day control](figures/same_day.png)
+
+**Descriptive (no verdict):**
+- **SHUFFLED** (no slow within-day drift): means D is still −0.04 to −0.10 (share 0.09–0.20); offset ≤ 0.003. So with the means adapter a small part of the effect needs no drift at all.
+- **Budget:** the means share hardly changes with 1, 2 or 4 trials per direction (Chewie 0.40 / 0.40 / 0.37; Mihili 0.12 / 0.15 / 0.16; Jango 0.19 / 0.19 / 0.18; Spike 0.12 / 0.14 / 0.14). The expected shrinking was **not** seen, so too few calibration trials alone does not explain the same-day part. Its cause is open.
+- **Chewie:** its share is 0.27 [0.20, 0.33] on the final days and 0.36 [0.25, 0.48] without 09-30. The three days with the largest same-day effect (09-28, 09-30, 10-06) are also the three with the largest within-day change of activity (seen after computing). The MIXED label stays.
+- **Harm, means:** on the same day both layouts harm the left-out directions on average (spread +0.06 to +0.12, adjacent +0.14 to +0.28): the decoder needed no update. Across days spread helps (−0.10 to −0.20) and adjacent harms (+0.23 to +0.39).
+- **No-update R²:** same day 0.62–0.79, across days 0.01–0.40.
+- Per-direction splitting mixes the blocks slightly in time: 4–23% of calibration trials come before the last training trial, and 7–15% of test trials before the last calibration trial.
+
+**Plain language:** the layout advantage is small when nothing much has changed since training, and large when days have passed. Geometry and change work together: the change is what must be corrected, and the layout decides how well the correction reaches the directions that were not practised.
+
+**What this does not show:**
+- It does not show that *neural* drift is the cause. ACROSS contains everything that differs between two days (neurons, recording, behaviour), and the two arms use different decoders.
+- "Mostly" refers to the size of the effect. The same-day effect with the means adapter is real in all four monkeys.
+- D_A here (half the training trials, budgets 1–4, last quarter as test) is not the frozen D_s.
+- All sessions had been used before, so this is not confirmation.
+
+**Decision:** none. Suggested thesis wording: "When the decoder was trained on the same day, the advantage of spread directions was 13–39% (means) and 1–8% (offset) of its size across days, with identical calibration and test trials. The advantage therefore depends mostly on change between days, with a small same-day part for the means adapter (exploratory)."
+**Evidence:** this entry's commit; `src/irp/same_day.py`, `tests/test_same_day.py` (10 tests), `scripts/run_same_day.py`; `results/same_day/` (in the manifest and backup; 6 workers, < 300 MB each); `docs/figures/same_day.png`. ruff, pytest (284) and smoke test (6/6) pass.
+**Thesis section affected:** Results / Discussion (exploratory; why spread works; link RQ1–RQ2).
+**Open questions:** what causes the small same-day part with the means adapter?

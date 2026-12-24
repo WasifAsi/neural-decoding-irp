@@ -17,7 +17,7 @@ from irp.paths import load_paths
 
 PATTERNS = ("final", "jango_ds", "exploratory*", "gate_pilot", "spike_audit", "spike_pilot", "spike_ds",
             "development/Spike", "spike_match_counts",
-            "calib_subsets", "jango_calib_subsets", "spike_calib_subsets", "robustness_tuning", "time_trend")
+            "calib_subsets", "jango_calib_subsets", "spike_calib_subsets", "robustness_tuning", "time_trend", "same_day")
 NAME = "MANIFEST.sha256"
 
 
