@@ -6,6 +6,8 @@ Code for the individual research project (IRP):
 Author: Wasif Asi Mohamed Akram — BSc (Hons) AI & Data Science, IIT / Robert Gordon University
 Supervisor: Mr. Fouzul Hassan
 
+**Use of AI tools:** the code in this repository was written with Claude Code under my direction.
+
 ## Project in one paragraph
 
 A velocity decoder trained on one day's motor-cortex recording loses accuracy on later days, so it is recalibrated with a few new trials. In practice those calibration trials often cover only some reach directions. This project asks whether such incomplete calibration helps the calibrated directions but silently **harms the omitted ones**. It derives a harm estimate from how strongly calibration excites each part of the neural activity, tests whether that estimate predicts omitted-direction harm on held-out sessions (for a linear adapter and for established linear and deep alignment methods), uses it to restrict harmful updates, and, as an extension, to choose which directions to calibrate.
@@ -103,6 +105,7 @@ The check scripts use the same functions as the loader (`irp.data`), so they alw
   - [05_experiments.md](docs/explained/05_experiments.md) — Study 1 final results, exploratory analyses, Study 2 (B6)
 - `FROZEN.md` (Study 1) and `FROZEN_v2.md` (Study 2) — frozen settings and tests, with their dates
 - [docs/research_log.md](docs/research_log.md) — dated log: what was done, numbers found, decisions, evidence
+- [docs/commit-map-old-to-new.txt](docs/commit-map-old-to-new.txt) — old and new commit IDs (IDs changed on 2026-12-28; IDs in older documents are the old ones)
 - `docs/figures/` — key figures referenced from the log and explanations
 - `CLAUDE.md` — working rules, data-cleaning decisions, build order
 

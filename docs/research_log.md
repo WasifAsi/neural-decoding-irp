@@ -3262,3 +3262,18 @@ The 0.5 line is a choice ("more than half"), not a law; S with its CI is always 
 **Evidence:** this entry's commit; `src/irp/same_day.py`, `tests/test_same_day.py` (10 tests), `scripts/run_same_day.py`; `results/same_day/` (in the manifest and backup; 6 workers, < 300 MB each); `docs/figures/same_day.png`. ruff, pytest (284) and smoke test (6/6) pass.
 **Thesis section affected:** Results / Discussion (exploratory; why spread works; link RQ1–RQ2).
 **Open questions:** what causes the small same-day part with the means adapter?
+
+## 2026-12-29 — New working repo: co-author lines removed, commit IDs changed
+**Step:** housekeeping (no analysis; no result or FROZEN file changed)
+**What I did:** The Claude co-author lines were removed from the commit messages with `git filter-repo`. This gave the commits new IDs. I set up this folder as the working repo and copied the git-ignored results and `configs/paths.local.yaml` from the old folder.
+**Why:** my decision. The use of Claude Code stays stated openly in `README.md`.
+**What I found:**
+- **Commit IDs:** 208 of 209 changed; only the first commit (`a0b74a4`) kept its ID. `docs/commit-map-old-to-new.txt` lists every old ID with its new one.
+- **Messages:** apart from the removed lines, only 3 messages differ: each mentions another commit's ID, which was updated to the new one.
+- **Dates and content:** for all 209 pairs, the author date, the commit date and the files in the commit are identical in the old and the new repo. So the order "rule committed before the result" can still be checked.
+- **Results:** 1,313 result files copied, 0 SHA-256 mismatches with the old copies. All 1,001 entries of `results/MANIFEST.sha256` on `feat/within-day-control` match; the other 312 files are not in that manifest.
+- **Environment:** new `.venv` with Python 3.11.4 and the same package versions as the old one (without `git-filter-repo`). ruff clean, 284 tests pass, smoke test 6/6 (run on `feat/within-day-control`).
+**Decision:** The old repo (`neural-decoding-irp-old`) is kept unchanged as the original record. **Commit IDs written before this entry** (in this log, the FROZEN files, `CLAUDE.md` and the explainers) **are old IDs**: look them up in the commit map. They are not edited.
+**Evidence:** this entry's commit; `docs/commit-map-old-to-new.txt`; `README.md` (Use of AI tools).
+**Thesis section affected:** Implementation (reproducibility, statement on AI use).
+**Open questions:** should the manifest also cover the other 312 result files?
