@@ -3469,3 +3469,116 @@ The `offset` update gets the same labels, reported next to it. It cannot rescue 
 **Evidence:** this entry's commit.
 **Thesis section affected:** Results / Discussion (exploratory).
 **Open questions:** none.
+
+## 2026-12-29 — RULE (before any code): does the layout effect hold with a GRU?
+**Step:** `feat/gru-decoder` (EXPLORATORY). The text below is the rule as approved; only its status line, heading levels and picture path were changed.
+
+**Status:** approved by Wasif on 29 December 2026, before any GRU had seen project data.
+**Label:** EXPLORATORY. All four monkeys were already used, so this cannot confirm anything new. No frozen file, result or verdict changes.
+
+![Only the decoder changes](figures/gru_rule.png)
+
+### In simple words
+- **Ridge** and the **MLP** look at only the last 4 time steps (200 ms) of brain signal.
+- A **GRU** (gated recurrent unit) is a neural network with memory. It reads the reach step by step and carries forward what it finds useful.
+- A viva question could be: "Does your finding survive a decoder that uses time, like modern ones do?" This test answers that for one small GRU.
+
+**My guess before running:** it will probably hold, because the update happens before the decoder. But an error in the updated signals can now stay in the memory and build up, so this is a harder test than the MLP.
+
+### Question
+When the decoder is a small GRU, does updating with 4 spread-out directions still harm the skipped directions less than updating with 4 neighbouring ones?
+
+### The exact rule
+
+#### 1. What stays the same as in the MLP test
+- Source days, the 36 final days (Chewie 6, Mihili 10, Jango 12, Spike 8), test halves and channels.
+- Square root of counts, centring and the frozen PCA (40 PCs, 38 in Mihili).
+- The saved calibration subsets: all 8 neighbouring and 2 spread-out rotations, 1, 2, 4 and 6 trials per direction, 3 draws.
+- The updates `means` (main) and `offset` (second), fitted exactly as before. The GRU is never retrained on a later day.
+- Harm = error after the update minus error of the **same** GRU without an update, divided by the frozen V_S. Every skipped direction counts equally.
+
+#### 2. The GRU
+- One layer, 32 units, then a straight-line output to the 2 velocities.
+- **Input:** the PCA scores of one trial, one 50 ms bin at a time: 3 history bins, then the scored window (20 bins, 18 in Spike). The memory starts empty in every trial. It never sees a future bin.
+- Only the window bins are scored, the same bins as for ridge and the MLP.
+- Adam, learning rate 0.001, 10 trials per batch (about 200 scored bins, like the MLP), half the mean squared error, gradient length capped at 1.
+- Inputs are centred and divided by one common number; the target likewise. Both come from the window bins of the training trials only.
+- **5 random starts** (seeds 0 to 4). D_s is worked out for each start, then averaged within a day. Starts are not extra data: the day is the unit.
+
+#### 3. Training: source day only, one set of settings per monkey
+- Try 4 weight penalties (0.1, 1, 10, 100; divided by 200 as in the MLP, applied to weights and not to biases) and 5 training lengths (20, 40, 80, 160, 320 passes).
+- The lengths go up to 320 because the MLP chose the edge of its list (160) in two monkeys.
+- Lengths are read along one run of 320 passes. No early stopping.
+- Score by R² in the same 5 blocks of whole trials in time order. PCA is refitted inside each block.
+- Choose the highest mean R² over blocks and starts. A tie goes to the shorter training, then the larger penalty.
+- Train once on the whole source day with that choice, then freeze.
+- If the choice is at the edge of a list, report it. The list is not extended.
+
+#### 4. Is the GRU good enough? Decided before opening any later day
+- **Fit to test:** its source-day R² is at most 0.05 below ridge, so at least 0.665 (Chewie), 0.597 (Mihili), 0.758 (Jango), 0.686 (Spike). Unrounded values decide.
+- If not, that monkey is **INCONCLUSIVE**. No more tuning, and no harm numbers are computed for it.
+- This table is saved and committed before the later days are opened.
+
+#### 5. Result per monkey
+D_s = harm(spread-4) − harm(neighbouring-4), for each day. Below 0 means spread-out is safer.
+
+| Label | Rule |
+|---|---|
+| **HOLDS** | D_s below 0 on at least 80% of days (Chewie 5 of 6, Mihili 8 of 10, Jango 10 of 12, Spike 7 of 8) **and** the 95% interval of the mean is fully below 0 |
+| **REVERSED** | D_s above 0 on at least 80% of days **and** the interval is fully above 0 |
+| **NOT SHOWN** | anything else, for a monkey that is fit to test |
+
+Interval: 10,000 resamples of days, seed 2026, as before.
+
+#### 6. Overall answer, from the `means` update only
+
+| Monkeys that HOLD | Answer |
+|---|---|
+| 4 | "The effect also holds with this GRU, in all four monkeys" |
+| 3 | "It holds in three of four", and the exception is named |
+| 2 or fewer | "Not shown in general with this GRU" |
+
+If 2 or more monkeys are INCONCLUSIVE, the overall answer is INCONCLUSIVE.
+The `offset` update gets the same labels, reported next to it. It cannot rescue or change the main answer.
+
+#### 7. Reported with no pass or fail
+- Harm of each layout against no update. "Spread is safer than neighbouring" is not the same as "updating helps".
+- R² without any update on the later days, and D_s day by day: GRU next to MLP and ridge.
+- How many of the 5 starts would give the same label alone.
+- **Does the memory matter?** On the source day, run the frozen GRU again with only the last 4 bins at each moment, and report 1 − R² between the two outputs. Near 0 means it hardly uses older signal, so the test says little about memory.
+
+#### 8. Checks. Stop if one fails
+1. Ridge through the new code gives the saved D_s of all 36 days (both updates) and the saved source-day R², within 1e-9.
+2. The saved MLP networks through the new code give the saved MLP D_s of all 36 days, within 1e-9.
+3. Changing a later bin never changes an earlier GRU output (a code test on made-up data).
+4. All files in the results manifest are unchanged at the end.
+
+### Limits known now
+- One small GRU trained on about 180 to 245 reaches, not "deep learning" in general. It may memorise the training day; section 4 guards against that.
+- Every trial is cut out around the movement start, so the GRU can learn "how long since the trial began" as a clock. Ridge and the MLP cannot. Both layouts use the same GRU, so the comparison between layouts stays fair, but its R² may look better than in real-time use.
+- The GRU differs from the MLP in both memory and shape. If the result differs, this test alone cannot say which one caused it.
+- No claim will be made about which decoder is best.
+
+### New package, time and computer
+- **PyTorch**, the standard library for neural networks. It is already in the laptop's main Python (2.6.0) but not in the project's own environment (`.venv`). I would add the CPU version to `.venv` and to `requirements.txt`.
+- **The graphics card is not needed.** On made-up data with 200 trials, one training pass took 0.08 s on one processor core and 0.04 s on the graphics card. Three processor jobs side by side should therefore beat the card.
+- The source day needs 400 training runs: about 1 hour with 3 jobs, estimated from that timing. The later days should take minutes.
+- Memory: about 0.5 GB per job in the timing test, so about 1.6 GB for 3 jobs.
+
+### Order of work
+1. Wasif approves this rule and the PyTorch install.
+2. New branch `feat/gru-decoder` from `main`. The rule goes into the research log and is committed first.
+3. PyTorch, code and tests, committed.
+4. Checks 1 to 3, then the source-day table, committed.
+5. Later days, results, figure, log entry, check 4.
+6. Wasif checks the branch before any merge or push.
+
+### Seen before writing this rule
+All ridge and MLP results of the four monkeys (the effect held in all four with both). For the GRU: only its speed on random numbers.
+
+### Details fixed together with the rule (also before any code)
+- **"One common number" for the inputs:** the square root of the mean variance over the PCs, from the window bins of the training trials. For the target: `model.velocity_sd` of the training trials. History bins are scaled with the same numbers.
+- **Weight penalty:** Adam's `weight_decay` = penalty / 200 on all weight matrices (GRU and output), 0 on biases. With half the mean squared error this is the same scale as scikit-learn's `alpha` at batch size 200.
+- **Start values and shuffling:** PyTorch's default start values and one random generator, both set by the start number. Whole trials are shuffled in every pass; the last batch may be smaller. 32-bit numbers, one processor thread.
+- **Fit to test** compares unrounded mean R² over the 5 blocks and 5 starts with the saved ridge value.
+- **Does the memory matter:** for every window bin, the frozen GRU starts with empty memory 3 bins earlier. Reported: 1 − R² with the full-memory output as the reference, on the source day, averaged over starts.
