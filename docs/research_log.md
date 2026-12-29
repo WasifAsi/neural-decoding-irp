@@ -4099,3 +4099,46 @@ All results of the pilot, and all earlier results of the final days with ridge, 
 **Evidence:** `results/cycle_gan/checks/`, `results/cycle_gan/practice/`; this commit.
 **Thesis section affected:** Implementation (verification).
 **Open questions:** none.
+
+## 2026-12-29 — RESULT (exploratory): the layout effect also holds with this Cycle-GAN, in all four monkeys
+**Step:** `feat/cycle-gan-full` (EXPLORATORY). Rule ca6d704 (approved by Wasif), practice table 64fc333; both committed before any final day was opened with the Cycle-GAN. No frozen file, result or verdict changed.
+**What I found:** D_s = harm(4 spread-out) − harm(4 neighbouring), × V_S, all four budgets; below 0 = spread-out is safer:
+
+| Monkey | Days below 0 (needed) | Mean D_s | 95% interval | Same label from each start alone | Broken runs | Label |
+|---|---|---|---|---|---|---|
+| Chewie | 6 of 6 (5) | **−0.483** | −0.533 to −0.432 | 3 of 3 | 0% | HOLDS |
+| Mihili | 10 of 10 (8) | **−0.276** | −0.295 to −0.256 | 3 of 3 | 0% | HOLDS |
+| Jango | 12 of 12 (10) | **−0.522** | −0.550 to −0.497 | 3 of 3 | 0% | HOLDS |
+| Spike | 8 of 8 (7) | **−0.314** | −0.344 to −0.285 | 3 of 3 | 0% | HOLDS |
+
+**Overall answer by the rule: "The effect also holds with this Cycle-GAN, in all four monkeys."**
+
+![Layout effect with a Cycle-GAN](figures/cycle_gan.png)
+
+**Plain language:** even a deep learning translator is only as good as the directions it has seen. After learning from 4 neighbouring directions, it often made the skipped directions worse than doing nothing. After learning from 4 spread-out directions, it usually made them better.
+
+**Descriptive (no pass or fail).** Mean over days, error change against no update, × V_S, below 0 = better:
+
+| Monkey | Directions it learned from | Skipped, spread-out | Skipped, neighbouring |
+|---|---|---|---|
+| Chewie | −0.347 | −0.268 | +0.215 |
+| Mihili | −0.194 | −0.143 | +0.133 |
+| Jango | −0.381 | −0.276 | +0.246 |
+| Spike | −0.116 | −0.038 | +0.276 |
+
+- **It helped where it had data** on 36 of 36 days.
+- **Skipped directions got worse** on 29 of 36 days after neighbouring directions, and on 6 of 36 days after spread-out ones (by at most 0.08). So spread-out is safer, not perfectly safe.
+- **Budget hardly matters for the difference:** D_s is almost the same with 1, 2, 4 or 6 trials per direction (Chewie −0.50 to −0.46, Mihili −0.28 to −0.27, Jango −0.54 to −0.51, Spike −0.33 to −0.30), and below 0 on all 36 days for each budget. In this test, more trials of the same 4 directions did not replace missing directions.
+- **Next to the simple updates:** mean D_s over the 36 days is −0.401 for the Cycle-GAN, −0.383 for means and −0.130 for offset. With neighbouring directions the offset update harms skipped directions least (−0.070, against +0.216 for the Cycle-GAN). No claim about which update is best.
+
+**Limits:**
+- Not a new confirmation. All 36 days were already used with other updates and decoders, and the pilot had shown the same pattern before.
+- One Cycle-GAN with one setting. It has no smoothing, does not choose its best epoch with labelled trials, and sees fewer trials than in Ma et al. (2023). It is not "deep learning in general".
+- Only with the ridge decoder.
+- The interval describes these days of these four monkeys, not other monkeys.
+
+**Checks:** 1 to 4 of the rule pass. Harm, D_s and the change in learned directions of all 36 days were recomputed from the 144 saved network files with separate numpy code (largest difference 1.2e-9). ruff clean, 315 tests pass, smoke test 6/6. Manifest 1411 → **1781 files**, earlier entries unchanged; results and backup verified. The final days took 2 h 38 min on the laptop GPU.
+**Decision:** none beyond the rule. Suggested thesis wording: "The advantage of spread-out over neighbouring calibration directions was also present when the update was a Cycle-GAN (all 36 days, four monkeys; exploratory)."
+**Evidence:** this entry's commit; `scripts/run_cycle_gan.py`, `src/irp/cycle_gan.py`; `results/cycle_gan/` (in the manifest and backup); `docs/figures/cycle_gan.png`.
+**Thesis section affected:** Results / Discussion (exploratory). FROZEN.md §11 calls Cycle-GAN future work for the frozen studies; that file stays as it is, and this later exploratory test is reported separately.
+**Open questions:** README, explainer 05 and the thesis change log do not mention the Cycle-GAN yet; to do after Wasif has checked the branch.
