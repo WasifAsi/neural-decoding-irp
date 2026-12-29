@@ -3398,3 +3398,13 @@ The `offset` update gets the same labels, reported next to it. It cannot rescue 
 - **Fit to test** compares unrounded mean R² over the 5 blocks (MLP: also over the 5 starts) with the saved ridge value.
 - **How curved:** 1 − R² of a least-squares straight-line fit from the inputs to the frozen MLP's own output on the source day, averaged over starts.
 - **Seen before writing this rule:** all ridge results of the four monkeys. For the MLP: only the speed of one training on random numbers (1 to 2 s), no project data.
+
+## 2026-12-29 — Small neural network, checks 1 and 2: the new code gives the saved ridge numbers
+**Step:** `feat/mlp-decoder` (EXPLORATORY). Rule: the entry above (46bb7ad). Code: 87efff0, committed before running.
+**What I did:** Ran the frozen ridge decoder through the new code on all 36 final days (`--stage check`).
+**Why:** any later difference must come from the network, not from the new code.
+**What I found:** all 12 comparisons pass (tolerance 1e-9): D_s of means and offset on every day of the four monkeys, and the source-day R² of the four monkeys. 67 s, 4 workers, ≤ 293 MB each.
+**Decision:** continue to the source day.
+**Evidence:** `results/mlp_decoder/checks/` (checks.csv, ridge_per_day.csv, config.json).
+**Thesis section affected:** Implementation (verification).
+**Open questions:** none.
