@@ -22,6 +22,8 @@ A velocity decoder trained on one day's motor-cortex recording loses accuracy on
 | **B5 Core pipeline** (calibration subsets, decoder, adapters, harm score, drift, restriction) | **Done** — see [docs/explained/04_core_pipeline.md](docs/explained/04_core_pipeline.md); Gate B passed, `FROZEN.md` frozen 2026-12-20 (tag `gate-B`) |
 | **B6 Experiments, Study 1** (Chewie 6 + Mihili 10 final sessions) | **Done** — 10 confirmatory tests reported, **2 PASS** (harm score on Chewie); exploratory E1–E5 after the results |
 | **Study 2** (Jango, isometric wrist, 12 final sessions) | **Done** — `FROZEN_v2.md` frozen 2026-12-21 (tag `study2-frozen`); **all 15 tests PASS**, including the primary layout test H1 (spread-4 less harmful than adjacent-4, 12/12 sessions); same verdicts without 10-29 / 11-02 |
+| **Study 3** (Spike, isometric wrist, 8 final sessions) | **Done** — `FROZEN_v3.md` frozen 2026-12-22 (tag `study3-frozen`); **all 8 tests PASS**, including the primary layout test S1 (8/8 sessions) |
+| **Exploratory: small neural network decoder** (all 4 monkeys, 36 final days) | **Done** 2026-12-29 — the layout effect also holds when ridge is replaced by a small MLP (4 of 4 monkeys, 36 of 36 days); not confirmation, the days had been used before |
 | Thesis writing | **Now** |
 
 **Study 1 in brief.** Drift on the final sessions is far above noise, not explained by behaviour and mostly a gain change. The mean-matching adapter harms omitted directions in 82% (Chewie) and 73% (Mihili) of 2- and 4-direction calibrations. The harm score predicts harmful calibrations on Chewie (AUROC 0.77; method-agnostic 0.82) but not on Mihili (0.58 / 0.62); it does not beat a plain prediction-change measure U, and the selective restriction does not beat uniform shrinkage (RQ3). Exploratory analyses suggested that the **layout** of calibrated directions matters.
@@ -85,6 +87,7 @@ python scripts/run_jango_final_checks.py      # Study 2: FROZEN_v2 §13 checks -
 python scripts/run_jango_final_b.py --workers 4   # Study 2 Plan B: harm, H4a, H4b
 python scripts/run_jango_ds.py --role final --workers 4   # Study 2 H1-H3 (direction-balanced D_s)
 python scripts/run_jango_table.py             # Study 2: all 15 tests + sensitivity -> results/final/Jango/table/
+python scripts/run_mlp_decoder.py --stage check --workers 4   # exploratory MLP: then --stage source, then --stage later
 python scripts/checks/inspect_mat.py [file]   # what is inside one .mat file
 python scripts/checks/plot_reaches.py         # reach plots, frame map, label-shift test -> results/reach_check/
 python scripts/checks/check_trials_channels.py  # direction units, electrodes, block-of-8 -> results/trial_channel_check/
@@ -102,8 +105,8 @@ The check scripts use the same functions as the loader (`irp.data`), so they alw
   - [02_simulation.md](docs/explained/02_simulation.md) — the harm formula, simulator and Gate A (B4)
   - [03_neural_analyses.md](docs/explained/03_neural_analyses.md) — trajectories, tuning drift and coverage / Gate N (phases 0–2)
   - [04_core_pipeline.md](docs/explained/04_core_pipeline.md) — decoder, adapters, harm score and restriction (B5)
-  - [05_experiments.md](docs/explained/05_experiments.md) — Study 1 final results, exploratory analyses, Study 2 (B6)
-- `FROZEN.md` (Study 1) and `FROZEN_v2.md` (Study 2) — frozen settings and tests, with their dates
+  - [05_experiments.md](docs/explained/05_experiments.md) — Study 1 final results, Studies 2 and 3, exploratory analyses (B6)
+- `FROZEN.md` (Study 1), `FROZEN_v2.md` (Study 2) and `FROZEN_v3.md` (Study 3) — frozen settings and tests, with their dates
 - [docs/research_log.md](docs/research_log.md) — dated log: what was done, numbers found, decisions, evidence
 - [docs/commit-map-old-to-new.txt](docs/commit-map-old-to-new.txt) — old and new commit IDs (IDs changed on 2026-12-28; IDs in older documents are the old ones)
 - `docs/figures/` — key figures referenced from the log and explanations
@@ -113,7 +116,7 @@ The check scripts use the same functions as the loader (`irp.data`), so they alw
 
 | Folder | What goes there |
 |---|---|
-| `src/irp/` | Library code: data, jango, sessions, trajectories, tuning, coverage, simulate, calib, geometry, model, adapters, score, drift, drift_size, drift_models, within_day, pd_audit, restrict, layout_test. Not built (future work): planner (RQ4) |
+| `src/irp/` | Library code: data, jango, sessions, trajectories, tuning, coverage, simulate, calib, geometry, model, adapters, score, drift, drift_size, drift_models, within_day, pd_audit, restrict, layout_test, mlp_decoder and others. Not built (future work): planner (RQ4) |
 | `configs/` | One YAML per experiment |
 | `scripts/` | Entry points that run audits and experiments |
 | `scripts/checks/` | Data checks that produced the evidence for the cleaning rules |

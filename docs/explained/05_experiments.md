@@ -522,6 +522,36 @@ with the means adapter is real in all four monkeys, and its cause is open.
 
 ![Within-day control](../figures/same_day.png)
 
+## U9b. EXPLORATORY — does it only work because the decoder is a straight line?
+
+**The worry:** ridge can only draw straight-line relations. Maybe the layout effect exists only for such a simple decoder.
+
+**The test (29 December, rule written first):** swap ridge for an **MLP**, a small neural network with 32 units that can
+also bend. Everything before it stays the same: channels, PCs, calibration trials and updates. It learns on the source
+day only and is then frozen.
+
+**Entry check, source day only:** the network had to score at most 0.05 R² below ridge. All four passed, and all scored
+higher: Chewie 0.834 (ridge 0.715), Mihili 0.756 (0.647), Jango 0.907 (0.808), Spike 0.852 (0.736).
+
+**Result, means update** (spread-4 minus adjacent-4, below 0 = spread is safer):
+
+| Monkey | Days below 0 | MLP | Ridge |
+|---|---|---|---|
+| Chewie | 6/6 | −0.407 | −0.447 |
+| Mihili | 10/10 | −0.413 | −0.347 |
+| Jango | 12/12 | −0.423 | −0.367 |
+| Spike | 8/8 | −0.472 | −0.405 |
+
+**Answer:** the effect also holds with this MLP, in all four monkeys. The offset update gives the same labels.
+
+**Be careful:**
+- This was expected, because the update happens before the decoder. It is a check, not a new discovery.
+- It is one small network, not deep learning in general, and the days had been used before.
+- Do not say "the network is better". Without an update on later days it was worse than ridge for Mihili (0.20 against 0.31).
+- Spread is still not always safe: with means it did some harm on 2 of 36 days.
+
+![Layout effect, ridge and MLP](../figures/mlp_decoder.png)
+
 ## U10. Problems found in this part
 
 | Problem | How found | What I did |
@@ -555,6 +585,8 @@ penalty looked good only on Jango.
   The reasons were trial length and a dead force channel, and both are in the audit.
 - **"Is drift the cause of the layout effect?"** — I can say that it depends mostly on change between days. I cannot say
   which change: neurons, recording or behaviour.
+- **"Does it only work because your decoder is linear?"** — No. I repeated it with a small neural network, with the rule
+  written first, and it held in all four monkeys (exploratory).
 - **"So is spread calibration always safe?"** — No. It is safer than four neighbours on every final day. With the means
   adapter it can still be worse than no update. With offset it was better than no update on 35 of 36 final days.
 
@@ -565,18 +597,20 @@ penalty looked good only on Jango.
 > omitted-direction harm in every session (difference −0.41 V_S, 95% CI −0.44 to −0.37), and all eight tests passed. The
 > development pilot had not met the criterion for measurable harm, so harm prediction was reported descriptively only.
 > Exploratory analyses showed that updates from spread directions were smaller and better aimed, and that the effect did
-> not depend on the decoder settings. When the decoder was trained on the same day, the advantage was 13–39%
+> not depend on the decoder settings, and it also held when the ridge decoder was replaced by a small neural network
+> (36 of 36 days). When the decoder was trained on the same day, the advantage was 13–39%
 > (mean-matching) and 1–8% (offset) of its size across days. The advantage therefore depended mostly on change between
 > days, although these analyses cannot separate neural drift from changes in recording or behaviour.
 
 ## U14. Where the proof is
 
 - Log: `docs/research_log.md`, entries of 2026-12-22 ("E6", "PILOT", all "Study 3"), 2026-12-23 ("own decoder
-  settings") and 2026-12-24 ("time trend", "within-day control")
+  settings"), 2026-12-24 ("time trend", "within-day control") and 2026-12-29 ("small neural network")
 - Frozen rules: `FROZEN_v3.md` (tag `study3-frozen`)
 - Code: `src/irp/spike.py`, `study3.py`, `change_split.py`, `gate.py`, `own_settings.py`, `time_trend.py`,
-  `same_day.py`; scripts `run_spike_*.py`, `run_exploratory3*.py`, `run_gate_pilot*.py`, `run_robustness_tuning.py`,
-  `run_time_trend.py`, `run_same_day.py`
+  `same_day.py`, `mlp_decoder.py`; scripts `run_spike_*.py`, `run_exploratory3*.py`, `run_gate_pilot*.py`, `run_robustness_tuning.py`,
+  `run_time_trend.py`, `run_same_day.py`, `run_mlp_decoder.py`
 - Results: `results/final/Spike/`, `results/spike_ds/final/`, `results/exploratory3/`, `results/gate_pilot/`,
-  `results/robustness_tuning/`, `results/time_trend/`, `results/same_day/`
+  `results/robustness_tuning/`, `results/time_trend/`, `results/same_day/`,
+  `results/mlp_decoder/`
 - **Commit IDs in the older part of this file are old IDs.** Look them up in `docs/commit-map-old-to-new.txt`.

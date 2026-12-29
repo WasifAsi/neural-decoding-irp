@@ -3461,3 +3461,11 @@ The `offset` update gets the same labels, reported next to it. It cannot rescue 
 **Evidence:** this entry's commit; `src/irp/mlp_decoder.py`, `tests/test_mlp_decoder.py` (8 tests), `scripts/run_mlp_decoder.py`; `results/mlp_decoder/` (98 s for the later days, 4 workers, ≤ 294 MB each); `docs/figures/mlp_decoder.png`.
 **Thesis section affected:** Results / Discussion (exploratory; robustness of the layout effect to the decoder); Limitations.
 **Open questions:** does it hold for a network with memory (GRU)? It needs its own rule first.
+
+## 2026-12-29 — README, explainer 05 and thesis change log updated with the neural network check
+**Step:** documentation, `feat/mlp-decoder` (no analysis; no result or FROZEN file changed)
+**What I did:** Added section U9b, a viva answer and the proof links to `docs/explained/05_experiments.md`; added Study 3 and this check to `README.md`; added row 34 to the thesis change log (kept outside this repo).
+**Decision:** Wasif approved merging `feat/mlp-decoder` into `main`.
+**Evidence:** this entry's commit.
+**Thesis section affected:** Results / Discussion (exploratory).
+**Open questions:** none.
