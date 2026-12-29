@@ -552,6 +552,40 @@ higher: Chewie 0.834 (ridge 0.715), Mihili 0.756 (0.647), Jango 0.907 (0.808), S
 
 ![Layout effect, ridge and MLP](../figures/mlp_decoder.png)
 
+## U9c. EXPLORATORY — does it survive a decoder with memory?
+
+**The worry:** ridge and the MLP see only the last 4 time steps (200 ms). Modern decoders also use older signal.
+
+**The test (29 December, rule written first):** swap the decoder for a **GRU**, a small neural network with memory
+(32 units). It reads one reach step by step and never sees the future. Everything before it stays the same. It learns on
+the source day only and is then frozen.
+
+![What memory means](../figures/gru_rule.png)
+
+**Entry check, source day only:** all four passed, with R² 0.903 (Chewie), 0.850 (Mihili), 0.964 (Jango) and
+0.918 (Spike), above both ridge and the MLP.
+
+**Result, means update** (spread-4 minus adjacent-4, below 0 = spread is safer):
+
+| Monkey | Days below 0 | GRU | MLP | Ridge |
+|---|---|---|---|---|
+| Chewie | 6/6 | −0.513 | −0.407 | −0.447 |
+| Mihili | 10/10 | −0.505 | −0.413 | −0.347 |
+| Jango | 12/12 | −0.442 | −0.423 | −0.367 |
+| Spike | 8/8 | −0.583 | −0.472 | −0.405 |
+
+**Answer:** the effect also holds with this GRU, in all four monkeys. The offset update gives the same labels.
+
+**Be careful:**
+- It is a check on days that had been used before, with one small GRU. It is not confirmation.
+- Safer is not always safe: with means, spread still did some harm on 6 of 36 days (5 of them Mihili). Neighbouring did
+  harm on all 36.
+- Do not say "the GRU is the best decoder". On later days without an update it was worst for Spike (R² 0.30, ridge 0.36).
+- The GRU can also learn the time since the reach began, like a clock. Both layouts use the same GRU, so comparing them
+  stays fair, but its R² may look better than in real-time use.
+
+![Layout effect, ridge, MLP and GRU](../figures/gru_decoder.png)
+
 ## U10. Problems found in this part
 
 | Problem | How found | What I did |
@@ -585,8 +619,8 @@ penalty looked good only on Jango.
   The reasons were trial length and a dead force channel, and both are in the audit.
 - **"Is drift the cause of the layout effect?"** — I can say that it depends mostly on change between days. I cannot say
   which change: neurons, recording or behaviour.
-- **"Does it only work because your decoder is linear?"** — No. I repeated it with a small neural network, with the rule
-  written first, and it held in all four monkeys (exploratory).
+- **"Does it only work because your decoder is linear?"** — No. I repeated it with a small neural network (MLP) and
+  with a network that has memory (GRU). Each rule was written first, and it held in all four monkeys (exploratory).
 - **"So is spread calibration always safe?"** — No. It is safer than four neighbours on every final day. With the means
   adapter it can still be worse than no update. With offset it was better than no update on 35 of 36 final days.
 
@@ -598,19 +632,19 @@ penalty looked good only on Jango.
 > development pilot had not met the criterion for measurable harm, so harm prediction was reported descriptively only.
 > Exploratory analyses showed that updates from spread directions were smaller and better aimed, and that the effect did
 > not depend on the decoder settings, and it also held when the ridge decoder was replaced by a small neural network
-> (36 of 36 days). When the decoder was trained on the same day, the advantage was 13–39%
+> or by a recurrent network with memory (36 of 36 days each). When the decoder was trained on the same day, the advantage was 13–39%
 > (mean-matching) and 1–8% (offset) of its size across days. The advantage therefore depended mostly on change between
 > days, although these analyses cannot separate neural drift from changes in recording or behaviour.
 
 ## U14. Where the proof is
 
 - Log: `docs/research_log.md`, entries of 2026-12-22 ("E6", "PILOT", all "Study 3"), 2026-12-23 ("own decoder
-  settings"), 2026-12-24 ("time trend", "within-day control") and 2026-12-29 ("small neural network")
+  settings"), 2026-12-24 ("time trend", "within-day control") and 2026-12-29 ("small neural network", "GRU")
 - Frozen rules: `FROZEN_v3.md` (tag `study3-frozen`)
 - Code: `src/irp/spike.py`, `study3.py`, `change_split.py`, `gate.py`, `own_settings.py`, `time_trend.py`,
-  `same_day.py`, `mlp_decoder.py`; scripts `run_spike_*.py`, `run_exploratory3*.py`, `run_gate_pilot*.py`, `run_robustness_tuning.py`,
-  `run_time_trend.py`, `run_same_day.py`, `run_mlp_decoder.py`
+  `same_day.py`, `mlp_decoder.py`, `gru_decoder.py`; scripts `run_spike_*.py`, `run_exploratory3*.py`, `run_gate_pilot*.py`, `run_robustness_tuning.py`,
+  `run_time_trend.py`, `run_same_day.py`, `run_mlp_decoder.py`, `run_gru_decoder.py`
 - Results: `results/final/Spike/`, `results/spike_ds/final/`, `results/exploratory3/`, `results/gate_pilot/`,
   `results/robustness_tuning/`, `results/time_trend/`, `results/same_day/`,
-  `results/mlp_decoder/`
+  `results/mlp_decoder/`, `results/gru_decoder/`
 - **Commit IDs in the older part of this file are old IDs.** Look them up in `docs/commit-map-old-to-new.txt`.
