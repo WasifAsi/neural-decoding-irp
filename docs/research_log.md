@@ -4142,3 +4142,11 @@ All results of the pilot, and all earlier results of the final days with ridge, 
 **Evidence:** this entry's commit; `scripts/run_cycle_gan.py`, `src/irp/cycle_gan.py`; `results/cycle_gan/` (in the manifest and backup); `docs/figures/cycle_gan.png`.
 **Thesis section affected:** Results / Discussion (exploratory). FROZEN.md §11 calls Cycle-GAN future work for the frozen studies; that file stays as it is, and this later exploratory test is reported separately.
 **Open questions:** README, explainer 05 and the thesis change log do not mention the Cycle-GAN yet; to do after Wasif has checked the branch.
+
+## 2026-12-29 — README, explainer 05 and thesis change log updated with the Cycle-GAN; merge approved
+**Step:** documentation, `feat/cycle-gan-full` (no analysis; no result or FROZEN file changed)
+**What I did:** added section U9e, two viva answers and the proof links to `docs/explained/05_experiments.md`; added the Cycle-GAN and the GPU environment to `README.md`; added row 37 to the thesis change log (kept outside this repo).
+**Decision:** Wasif approved merging `feat/cycle-gan-full` (it contains `feat/cycle-gan-pilot`) into `main` and pushing it (29 December). Step 3 of the roadmap (Cycle-GAN) is finished, and with it the whole roadmap.
+**Evidence:** this entry's commit.
+**Thesis section affected:** Results / Discussion (exploratory).
+**Open questions:** —

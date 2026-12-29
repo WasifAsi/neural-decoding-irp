@@ -26,13 +26,14 @@ A velocity decoder trained on one day's motor-cortex recording loses accuracy on
 | **Exploratory: small neural network decoder** (all 4 monkeys, 36 final days) | **Done** 2026-12-29 — the layout effect also holds when ridge is replaced by a small MLP (4 of 4 monkeys, 36 of 36 days); not confirmation, the days had been used before |
 | **Exploratory: GRU decoder** (network with memory; same 36 days) | **Done** 2026-12-29 — the layout effect also holds with a small GRU (4 of 4 monkeys, 36 of 36 days); not confirmation |
 | **Exploratory: drift check** (does the drift pattern of earlier days come back?) | **Done** 2026-12-29 — **STOP** by the rule: similar in 2 of 4 monkeys (Chewie, Mihili), not in Jango, not measurable in Spike; choosing directions from past drift is not pursued |
+| **Exploratory: Cycle-GAN update** (deep learning alignment, Ma et al. 2023; pilot on 13 development days, then the same 36 final days) | **Done** 2026-12-29 — the layout effect also holds when the update is a Cycle-GAN (4 of 4 monkeys, 36 of 36 days); not confirmation |
 | Thesis writing | **Now** |
 
 **Study 1 in brief.** Drift on the final sessions is far above noise, not explained by behaviour and mostly a gain change. The mean-matching adapter harms omitted directions in 82% (Chewie) and 73% (Mihili) of 2- and 4-direction calibrations. The harm score predicts harmful calibrations on Chewie (AUROC 0.77; method-agnostic 0.82) but not on Mihili (0.58 / 0.62); it does not beat a plain prediction-change measure U, and the selective restriction does not beat uniform shrinkage (RQ3). Exploratory analyses suggested that the **layout** of calibrated directions matters.
 
 **Study 2 in brief.** A second, pre-registered study on a different monkey and task (Jango ISO 2015, force decoding) made layout the primary test. Spreading four calibration directions reduced direction-balanced omitted-direction harm in all 12 sessions (D_s −0.367 [−0.403, −0.332] × V_S); the harm score R_MA (AUROC 0.754) and U (median per-session AUROC 0.882) predicted harm; the drift findings replicated. Details: `docs/research_log.md` (2026-12-21) and `FROZEN_v2.md`.
 
-Plan history: [docs/plan_update_2026-12-15.md](docs/plan_update_2026-12-15.md) (Gate N failed → decoder-led). Cycle-GAN (Gate C) and the RQ4 planner are future work.
+Plan history: [docs/plan_update_2026-12-15.md](docs/plan_update_2026-12-15.md) (Gate N failed → decoder-led). The planned Cycle-GAN gate (Gate C) was not run in the frozen studies; a separate exploratory Cycle-GAN test was done afterwards (table above). The RQ4 planner is future work.
 
 ## Data
 
@@ -66,6 +67,8 @@ pip install -r requirements-dev.txt   # ruff (linting)
 pip install -e .
 ```
 
+The Cycle-GAN scripts need an NVIDIA GPU and a second environment, `.venv-gpu`, with a CUDA version of PyTorch (used: 2.6.0+cu126). Keep `.venv` as it is: the saved GRU results were made with its CPU version.
+
 ## How to run
 
 Run `scripts/smoke_test.py` before each phase (PASS/FAIL table, < 5 min, exit code 1 on any failure).
@@ -92,6 +95,8 @@ python scripts/run_jango_table.py             # Study 2: all 15 tests + sensitiv
 python scripts/run_mlp_decoder.py --stage check --workers 4   # exploratory MLP: then --stage source, then --stage later
 python scripts/run_gru_decoder.py --stage check --workers 4   # exploratory GRU (needs the MLP results): same three stages
 python scripts/run_drift_pattern.py --stage check   # exploratory drift check: then --stage measure, then --stage compare
+.venv-gpu\Scripts\python scripts/run_cycle_gan_pilot.py --stage check   # exploratory Cycle-GAN pilot (GPU): then practice, days, figure
+.venv-gpu\Scripts\python scripts/run_cycle_gan.py --stage check         # full Cycle-GAN test (needs the pilot): then practice, final (~3 h), result
 python scripts/checks/inspect_mat.py [file]   # what is inside one .mat file
 python scripts/checks/plot_reaches.py         # reach plots, frame map, label-shift test -> results/reach_check/
 python scripts/checks/check_trials_channels.py  # direction units, electrodes, block-of-8 -> results/trial_channel_check/
@@ -120,7 +125,7 @@ The check scripts use the same functions as the loader (`irp.data`), so they alw
 
 | Folder | What goes there |
 |---|---|
-| `src/irp/` | Library code: data, jango, sessions, trajectories, tuning, coverage, simulate, calib, geometry, model, adapters, score, drift, drift_size, drift_models, within_day, pd_audit, restrict, layout_test, mlp_decoder, gru_decoder and others. Not built (future work): planner (RQ4) |
+| `src/irp/` | Library code: data, jango, sessions, trajectories, tuning, coverage, simulate, calib, geometry, model, adapters, score, drift, drift_size, drift_models, within_day, pd_audit, restrict, layout_test, mlp_decoder, gru_decoder, cycle_gan and others. Not built (future work): planner (RQ4) |
 | `configs/` | One YAML per experiment |
 | `scripts/` | Entry points that run audits and experiments |
 | `scripts/checks/` | Data checks that produced the evidence for the cleaning rules |
