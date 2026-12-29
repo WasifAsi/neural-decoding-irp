@@ -3783,3 +3783,38 @@ No new package and no training of new networks. One day is loaded at a time to k
 **Evidence:** `results/drift_pattern/` (check1.csv, measurable.csv, same_day_*.csv); this commit.
 **Thesis section affected:** Results / Discussion (exploratory).
 **Open questions:** —
+
+## 2026-12-29 — RESULT (exploratory): STOP, the drift pattern of earlier days is not similar later in general
+**Step:** `feat/drift-check` (EXPLORATORY). Rule 7ba031c, code ed2952d, "can we measure it" table bc246da; all committed before this result. No frozen file, result or verdict changed.
+**What I found:** similarity of the earlier-days pattern with each later day (1 = same, 0 = unrelated):
+
+| Monkey | Later days above 0 (needed) | Average (needed ≥ 0.5) | Best of 7 wrong matches (must be lower) | Same-day similarity, for scale | Label |
+|---|---|---|---|---|---|
+| Chewie | 6 of 6 (5) | **0.80** | 0.72 | 0.89 | SIMILAR |
+| Mihili | 6 of 6 (5) | **0.77** | 0.54 | 0.83 | SIMILAR |
+| Jango | 12 of 12 (10) | **0.32** | 0.56 | 0.82 | NOT SIMILAR |
+| Spike | 8 of 8 (7) | 0.26 | 0.16 | 0.75 (earlier days 0.475) | CANNOT TELL |
+
+**Decision by the rule: STOP, not similar in general** (2 of 4 SIMILAR, 3 needed). The follow-up, choosing a neighbouring block from past drift, is not run. There is no second version of the rule.
+
+![Drift pattern, earlier against later](figures/drift_pattern.png)
+
+**Plain language:** in Chewie and Mihili the "map of mistakes" of the first days comes back weeks later. In Jango it does not, although each of Jango's days can be measured well, so noise is not the reason. In Spike the earlier days are too noisy to say. A rule that chooses directions from past drift would therefore lack a basis that holds in most of our monkeys.
+
+**Descriptive (no pass or fail):**
+- **With shift, shrink and turn left in:** Chewie 0.79, Mihili 0.57, Jango **0.85**, Spike 0.24. So in Jango the part shared by all directions does come back; the part that differs between directions does not.
+- **Neural activity before the decoder** (shared shift removed): 0.62, 0.47, 0.52, 0.62.
+- **Similarity against days since the source day:** rank correlation −0.43, −0.09, +0.08, +0.14; no clear change with time.
+
+**Limits:**
+- Chewie passes test c narrowly (0.80 against 0.72): its pattern looks almost the same when turned by 180°.
+- Every pattern starts from one source day. An unusual source day alone could make later days look alike, so SIMILAR does not show that drift moves steadily one way.
+- Seen after the result: the two SIMILAR monkeys did the reaching task and the other two the wrist-force task. Monkey, task and recording days differ together, so the cause cannot be named.
+- Spike missed the measurable line by 0.025. This did not decide the answer: its average (0.26) also fails test b, and Jango is NOT SIMILAR.
+- STOP means no basis for this drift-based choice. It does not prove that no rule could work.
+
+**Checks:** 1 to 4 of the rule pass. The similarities were recomputed with separate code and 200 other random splits: averages 0.80, 0.77, 0.33, 0.22; same labels. Spike moves most (one day by 0.07), as expected from its noise. ruff clean, 309 tests pass, smoke test 6/6. Manifest 1276 → **1342 files**, earlier entries unchanged; results and backup verified.
+**Decision:** none beyond the rule. Suggested thesis wording: "The direction-specific drift pattern of early days recurred on later days in two of four monkeys, was not similar in one and could not be measured reliably in one, so choosing calibration directions from past drift was not pursued (exploratory)."
+**Evidence:** this entry's commit; `src/irp/drift_pattern.py`, `tests/test_drift_pattern.py` (9 tests), `scripts/run_drift_pattern.py`; `results/drift_pattern/` (in the manifest and backup); `docs/figures/drift_pattern.png`.
+**Thesis section affected:** Results / Discussion (exploratory; RQ4 future work).
+**Open questions:** does the pattern come back in other monkeys? This needs new data.
