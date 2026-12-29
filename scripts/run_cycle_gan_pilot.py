@@ -31,6 +31,7 @@ from irp.trajectories import chronological_halves
 
 SAVED = dict(Chewie=("calib_subsets", "score_real"), Jango=("jango_calib_subsets", "jango_pilot"),
              Spike=("spike_calib_subsets", "spike_pilot"))                 # frozen subsets, saved development fits
+SUBSETS = dict({m: v[0] for m, v in SAVED.items()}, Mihili="calib_subsets")
 CELL, R, STARTS, DRAWS, TOL = "6x4", 6, (0, 1, 2), (0, 1, 2), 1e-9
 LAYOUTS = [(k, rot) for k in ("spread4", "adjacent4") for rot in calib.distinct_rotations(k)]
 SIMPLE = ("means", "offset")
@@ -68,11 +69,12 @@ def by_layout(df, col, value="change") -> pd.DataFrame:
 
 # ---------------------------------------------------------------- one development day
 class Day:
-    """Frozen decoder of the monkey, the day's sqrt counts, its test half and its 30 largest 4-direction subsets."""
+    """Frozen decoder of the monkey, the day's sqrt counts, its test half and its 30 four-direction subsets of one budget
+    (r trials per direction). The pilot uses development days only; run_cycle_gan.py asks for role='final'."""
 
-    def __init__(self, name, res, frozen):
-        if sessions.role(name) != "development":
-            raise ValueError(f"{name} is not a development day")
+    def __init__(self, name, frozen, r=R, role="development"):
+        if sessions.role(name) != role:
+            raise ValueError(f"{name} is not a {role} day")
         monkey, paths = sessions.monkey_of(name), load_paths()
         s0 = model.load(sessions.source(monkey), paths)
         self.dec = model.Decoder(**frozen).fit_session(s0)
@@ -82,13 +84,28 @@ class Day:
         self.X, self.d, self.n_hist = self.dec.session_X(s), s.direction, s.n_hist
         self.test = chronological_halves(len(self.d))[1]
         self.y, self.dt = s.V[self.test], self.d[self.test]
-        subs = calib.load_subsets(paths["results_root"] / SAVED[monkey][0])
-        self.subs = subs[(subs.session == name) & (subs.cell == CELL)]
+        subs = calib.load_subsets(paths["results_root"] / SUBSETS[monkey])
+        self.all_subs = subs[(subs.session == name) & (subs.n_dirs == 4)]
+        self.none = self.dec.predict(self.X, self.n_hist)[self.test]
+        self.budget(r)
+
+    def budget(self, r):
+        """Use the subsets with r trials per direction."""
+        self.subs = self.all_subs[self.all_subs.r == r]
         if len(self.subs) != len(LAYOUTS) * len(DRAWS):
-            raise ValueError(f"{name}: {len(self.subs)} subsets")
+            raise ValueError(f"{len(self.subs)} subsets with {r} trials per direction")
         for row in self.subs.itertuples():
             ad.calibration_trials(len(self.d), row.trial_pos)               # check 3: never a test trial
-        self.none = self.dec.predict(self.X, self.n_hist)[self.test]
+        return self
+
+    def simple_rows(self) -> pd.DataFrame:
+        """Per-direction test errors of the means and offset updates for the chosen budget."""
+        opts, out = dict(means=dict(d_adapt=own.d_adapt(self.dec)), offset={}), []
+        for row in self.subs.itertuples():
+            out += self.rows(row, {a: ad.make(a, self.dec, **opts[a]).fit_trials(
+                self.X, self.d, self.n_hist, self.src, row.trial_pos).predict(self.X, self.n_hist)[self.test]
+                for a in SIMPLE})
+        return pd.DataFrame(out)
 
     def rows(self, row, preds) -> list:
         """Per-direction test error / V_S of one subset."""
@@ -109,13 +126,8 @@ def stage_check(res, root, frozen):
         saved = pd.read_csv(res / saved_dir / "fits.csv")
         saved = saved[saved.cell == CELL].set_index(["session", *KEY])
         for name in sessions.development(m):
-            day, dirs = Day(name, res, frozen), []
-            opts = dict(means=dict(d_adapt=own.d_adapt(day.dec)), offset={})
-            for row in day.subs.itertuples():
-                preds = {a: ad.make(a, day.dec, **opts[a]).fit_trials(day.X, day.d, day.n_hist, day.src, row.trial_pos)
-                         .predict(day.X, day.n_hist)[day.test] for a in SIMPLE}
-                dirs += day.rows(row, preds)
-            df = pd.DataFrame(dirs)
+            day = Day(name, frozen)
+            df = day.simple_rows()
             save_csv(df, out / "simple" / f"{name}.csv")
             om = df[~df.calibrated]                                          # trial-weighted, as saved
             for a in SIMPLE:
@@ -162,12 +174,13 @@ class Practice:
             return ((self.V[t] - p) ** 2).sum(-1).mean()
         return float(np.mean([err(g["none"], g["test"]) - err(g["clean"], g["test"]) for g in self.draws])) / self.V_S
 
-    def run(self, epochs, lr, seed) -> pd.DataFrame:
+    def run(self, epochs, lr, seed, r=R) -> pd.DataFrame:
+        """All direction sets and draws with r trials per direction; the test trials are the same for every r."""
         jobs = [(k, rot, i) for k, rot in LAYOUTS for i in range(len(DRAWS))]
         new, ref = [], []
         for k, rot, i in jobs:
             g, dirs = self.draws[i], sorted(calib.arrangement(k, rot))
-            new.append(cg.bins(g["S"][np.concatenate([g["pick"][q] for q in dirs])], self.n_hist))
+            new.append(cg.bins(g["S"][np.concatenate([g["pick"][q][:r] for q in dirs])], self.n_hist))
             ref.append(cg.reference_bins(self.ref, self.ref_d, self.n_hist, range(8))[dirs])
         rows, log = [], []
         for epoch, G2 in cg.train(np.stack(new), np.stack(ref), epochs, lr, seed, log=log):
@@ -236,8 +249,8 @@ def stage_practice(res, root, frozen):
 
 
 # ---------------------------------------------------------------- stage days
-def run_day(name, res, frozen, chosen, out):
-    day = Day(name, res, frozen)
+def fit_day(day, epochs, lr, seed):
+    """Train every subset of the day's budget from every start. Returns per-direction rows and the day-0 forgers."""
     subs = list(day.subs.itertuples())
     jobs = [(row, i) for row in subs for i in STARTS]
     S, R0 = ad._sqrt_kept(day.dec, day.X), ad._sqrt_kept(day.dec, day.src["X"])
@@ -245,15 +258,14 @@ def run_day(name, res, frozen, chosen, out):
     log = []
     _, G2 = next(cg.train(np.stack([cg.bins(S[row.trial_pos], day.n_hist) for row, _ in jobs]),
                           np.stack([ref[sorted(row.calibrated)] for row, _ in jobs]),
-                          (chosen["epochs"],), chosen["lr"], zlib.crc32(name.encode()), log=log))
-    torch.save([p.detach().cpu() for p in G2.params], out / "nets" / f"{name}.pt")
+                          (epochs,), lr, seed, log=log))
     moved, rows = cg.translate(G2, S[day.test]), []
     for j, row in enumerate(subs):
         preds = {f"cg{i}": cg.decode(day.dec, moved[j * len(STARTS) + i], day.n_hist) for i in STARTS}
         on = np.isin(day.dt, row.calibrated)
         bad = {f"broken{i}": cg.is_broken(preds[f"cg{i}"][on], day.none[on]) for i in STARTS}
         rows += [dict(q, **bad) for q in day.rows(row, preds)]
-    save_csv(pd.DataFrame(rows).assign(**log[0]), out / "runs" / f"{name}.csv")
+    return pd.DataFrame(rows).assign(**log[0]), [p.detach().cpu() for p in G2.params]
 
 
 def day_table(dirs, col) -> pd.DataFrame:
@@ -277,7 +289,9 @@ def stage_days(res, root, frozen):
     names = [n for m in SAVED for n in sessions.development(m)]
     for name in names:
         if not (out / "runs" / f"{name}.csv").exists():
-            run_day(name, res, frozen, chosen, out)
+            df, net = fit_day(Day(name, frozen), chosen["epochs"], chosen["lr"], zlib.crc32(name.encode()))
+            torch.save(net, out / "nets" / f"{name}.pt")
+            save_csv(df, out / "runs" / f"{name}.csv")
             print(f"  {name}: {time.time() - t0:.0f} s", flush=True)
     dirs = pd.concat([pd.read_csv(out / "runs" / f"{n}.csv") for n in names])
     simple = pd.concat([pd.read_csv(root / "checks" / "simple" / f"{n}.csv") for n in names])
