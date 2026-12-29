@@ -352,9 +352,9 @@ The checks came first: all 12 final sessions pass the exclusion checks, and **no
 
 Study 2 had confirmed the layout effect in one new monkey, so I asked whether it also holds in a **fourth monkey**
 (Spike, isometric wrist task, 8 final sessions). The rules were frozen first again. **All 8 tests passed.** Spread4
-harmed the left-out directions less than adjacent4 on all 8 days. After that I ran four extra checks that are **not
-tests**. They say that spread4 makes smaller and better-aimed changes (E6), that the effect does not depend on using
-Chewie's decoder settings, that it grows with time only for the offset adapter, and that it depends mostly on change
+harmed the left-out directions less than adjacent4 on all 8 days. I also ran four exploratory checks (E6 before
+Study 3, the others after it). They are **not tests**. They say that spread4 makes smaller and better-aimed changes (E6), that the effect does not depend on using
+Chewie's decoder settings, that growth with time was shown only for the offset adapter, and that it depends mostly on change
 between days. One idea did not work: a "safety gate" that refuses risky updates (NO-GO).
 
 ```
