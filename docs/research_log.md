@@ -3653,3 +3653,116 @@ All ridge and MLP results of the four monkeys (the effect held in all four with 
 **Evidence:** this entry's commit.
 **Thesis section affected:** Results / Discussion (exploratory).
 **Open questions:** the next roadmap step, the drift check, needs its own rule first.
+
+## 2026-12-29 — RULE (before any code): is the drift pattern of earlier days similar on later days?
+**Step:** `feat/drift-check` (EXPLORATORY). The text below is the rule as approved; only its status line, heading levels and picture path were changed.
+
+**Status:** approved by Wasif on 29 December 2026, before any code or number for this check.
+**Label:** EXPLORATORY. All four monkeys were already used. No frozen file, result or verdict changes.
+
+![Do the 8 arrows look alike?](figures/drift_check_rule.png)
+
+### In simple words
+- The decoder is trained on day 0. On later days it makes new mistakes, because the signals have drifted.
+- For each of the 8 reach directions, draw one **arrow**: how the decoder's average mistake changed since day 0. Eight arrows are the **drift pattern** of that day.
+- Average the arrows of the earlier days. Do they look like the arrows of each later day?
+- **Yes = GO:** the past may tell us which neighbouring block to choose. **No = STOP:** we report that and end the step.
+
+**My guess before running:** I do not know. The directions-differ part of drift is small, so I would not be surprised by a STOP.
+
+### The exact rule
+
+#### 1. Days
+"Earlier" is the development days already defined in the project. Mihili has none, so its first 4 later days are used.
+
+| Monkey | Earlier days | Later days |
+|---|---|---|
+| Chewie | 5 (days 1 to 10) | 6 |
+| Mihili | 4 (first four) | 6 |
+| Jango | 4 (days 4 to 7) | 12 |
+| Spike | 4 (days 1, 2, 54, 56) | 8 |
+
+#### 2. The arrows
+- Use the frozen ridge decoder of each monkey, with **no update**.
+- Mistake of one trial = decoded movement minus real movement, averaged from movement start to 500 ms after it.
+- Arrow for a direction = average mistake on that day minus average mistake on the source day.
+- Source-day mistakes come from the usual 5 blocks, each decoded by a decoder that did not see it.
+- Arrows are turned into the target frame with one fixed map from the source day.
+
+#### 3. Remove what is the same in every direction
+Before comparing, take out three things: a shift shared by all 8 directions, a shared shrink or stretch, and a shared turn.
+They can look alike on every day without saying **which** directions drift differently. What is left is the part that differs between directions.
+
+#### 4. Similarity
+- One number per later day, from −1 (opposite) through 0 (unrelated) to 1 (same pattern): the correlation between the 16 numbers of the two patterns.
+- **Fairness step:** both patterns subtract the source day. If they used the same source trials, the noise in those trials would make them look alike. So the source trials are split in two random halves, one for the earlier days and one for the later day. Then swap, repeat for 20 splits (seeds 0 to 19), and average.
+
+#### 5. First: can we measure the pattern at all?
+- Split one day's trials into two random halves and compare the two patterns, again with separate source halves (20 splits).
+- **Measurable:** this same-day similarity is at least 0.5, both for the average of the later days and for the earlier-days pattern.
+- If not, the monkey is **CANNOT TELL**. That means "too noisy", not "drift is different".
+- This table is saved and committed before any earlier-against-later number is computed.
+
+#### 6. Result per monkey
+**SIMILAR** needs all three:
+
+| Test | Needed |
+|---|---|
+| a. Most days agree | similarity above 0 on at least 80% of later days: Chewie 5 of 6, Mihili 5 of 6, Jango 10 of 12, Spike 7 of 8 |
+| b. It is strong enough | average similarity at least 0.5 |
+| c. It is about the right directions | the average is higher than with each of 7 wrong matches, where the earlier pattern is turned by 45°, 90°, ... 315° |
+
+Anything else, in a measurable monkey, is **NOT SIMILAR**.
+
+The 0.5 line is my choice. With two unrelated patterns, a similarity above 0.5 happens by luck about 4 times in 100 for one comparison (worked out for fully random arrows; smoother patterns can be luckier).
+
+#### 7. Stop or go
+
+| Result | Decision |
+|---|---|
+| SIMILAR in 3 or 4 monkeys | **GO** |
+| 2 or more monkeys CANNOT TELL | **STOP, inconclusive** |
+| anything else | **STOP, not similar in general** |
+
+No second version of the rule after a STOP.
+
+#### 8. Reported with no pass or fail
+- The same similarity without section 3 (shift, shrink and turn left in).
+- The same comparison on the neural activity itself, before the decoder.
+- Similarity day by day against days since the source day.
+
+#### 9. Checks. Stop if one fails
+1. The new code gives the saved no-update error of every direction on all 49 days, within 1e-9.
+2. On made-up data: equal patterns give 1, unrelated patterns give about 0 on average, and a pure shift, shrink or turn is removed.
+3. The two source halves never share a trial.
+4. All files in the results manifest are unchanged at the end.
+
+### What is already known about these days
+This is **not a blind prediction**. The days are in time order, but every one of them has been analysed before:
+- Drift is much larger than noise in all four monkeys.
+- Most repeatable drift is a shift shared by all directions: 87 to 94% in Chewie and Mihili, 76 to 88% in Spike's final days. The part that differs between directions is the small remainder.
+- Preferred directions turned the same way on all 5 earlier Chewie days (about +7°) and on all 10 Mihili days (about −6°), but not clearly on Chewie's later days. This is one reason to remove the shared turn: part of the answer was already seen.
+- A related check on the simple offset update failed its rule: the drift-related error explained harm well enough in only 3 of 5, 3 of 6 and 4 of 10 days.
+- Spread-out beat neighbouring on all 49 days. Saved files also hold the harm of each neighbouring block. I have not looked at which block is best, and it plays no part in this rule.
+
+I found no earlier comparison of these patterns between earlier and later days in the research log. A GO is therefore a reason to try the next step, not proof. Proof needs new data.
+
+### Limits known now
+- All arrows start from **one** source day. If that day was unusual, all later days differ from it in the same way and look similar. That is still useful for choosing directions, but it does not mean drift keeps moving one way.
+- The arrows contain neural, recording and behaviour changes together.
+- A STOP means this check gives no basis for a drift-based choice. It does not prove that no rule could ever work. For example, shared shift and shrink together might still favour one block, and this check leaves them out.
+- Spike's target distance was 8 on the source day and 7 on most later days, so some of its pattern may come from the task.
+- Later days are compared with the same earlier pattern, so they are not independent.
+
+### If it is GO
+I write a **separate** rule for you to approve: does past drift pick a neighbouring block with less harm than simple choices, such as a random block or the block that was best on past days? All four monkeys would be used, including any that was not similar.
+
+### Order of work
+1. Wasif approves this rule.
+2. New branch `feat/drift-check` from `main`. The rule goes into the research log and is committed first.
+3. Code and tests, checks 1 to 3, committed.
+4. The "can we measure it" table, committed.
+5. Earlier against later, figure, log entry, check 4.
+6. Wasif checks the branch before any merge or push.
+
+No new package and no training of new networks. One day is loaded at a time to keep memory low.
