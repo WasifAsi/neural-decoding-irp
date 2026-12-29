@@ -3288,3 +3288,12 @@ The 0.5 line is a choice ("more than half"), not a law; S with its CI is always 
 **Evidence:** this entry's commit.
 **Thesis section affected:** none.
 **Open questions:** `README.md` and `docs/explained/05_experiments.md` do not cover Study 3 (Spike) or the exploratory work after 21 December yet.
+
+## 2026-12-29 — Explainer 05 and the thesis change log brought up to date
+**Step:** documentation, `chore/remove-unused` (no analysis; no result or FROZEN file changed)
+**What I did:** Added an update to `docs/explained/05_experiments.md`: Study 3 (Spike), E6, the safety-gate pilot, own decoder settings, the time trend and the within-day control. Added rows 28–33 to the thesis change log (kept outside this repo).
+**Why:** both stopped before this work.
+**Checks:** the main numbers (8 Spike tests, layout effect per monkey, time trend, within-day shares) compared with the saved result files; all figure links work.
+**Evidence:** this entry's commit.
+**Thesis section affected:** all Results and Discussion parts that use Studies 2 and 3.
+**Open questions:** `README.md` still does not cover Study 3 or the later exploratory work.
