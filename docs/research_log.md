@@ -3408,3 +3408,24 @@ The `offset` update gets the same labels, reported next to it. It cannot rescue 
 **Evidence:** `results/mlp_decoder/checks/` (checks.csv, ridge_per_day.csv, config.json).
 **Thesis section affected:** Implementation (verification).
 **Open questions:** none.
+
+## 2026-12-29 — Small neural network, source day: all four monkeys are fit to test
+**Step:** `feat/mlp-decoder` (EXPLORATORY), rule section 4. **Committed before any later day was opened with the network.**
+**What I did:** Tried the 20 settings with 5 starts in 5 time blocks of each source day (`--stage source`), chose one setting per monkey by the rule, trained once on the whole source day and froze the 5 networks.
+**What I found:**
+
+| Monkey | Penalty | Passes | R² MLP | R² ridge | Pass mark | Fit to test | Output a straight line cannot copy |
+|---|---|---|---|---|---|---|---|
+| Chewie | 10 | 80 | **0.834** | 0.715 | 0.665 | yes | 11.2% |
+| Mihili | 10 | 160 (edge) | **0.756** | 0.647 | 0.597 | yes | 10.9% |
+| Jango | 10 | 80 | **0.907** | 0.808 | 0.758 | yes | 7.7% |
+| Spike | 10 | 160 (edge) | **0.852** | 0.736 | 0.686 | yes | 9.1% |
+
+- The network decodes the source day better than ridge in all four monkeys (+0.10 to +0.12 R²).
+- 160 passes is the edge of the list for Mihili and Spike. As the rule says, the list is not extended; 80 passes scores almost the same (0.754 and 0.851).
+- The MLP score is the best of 20 settings on the same blocks, so it is slightly optimistic. The margin above the pass mark (0.15 to 0.17) is much larger than the differences between the good settings.
+- The network is really curved: a straight line cannot copy 8 to 11% of its output.
+**Decision:** continue to the later days with all four monkeys.
+**Evidence:** `results/mlp_decoder/source_day/` (source_day.csv, cv/, frozen networks, config.json); 153 s, 4 workers, ≤ 269 MB each.
+**Thesis section affected:** Results (exploratory).
+**Open questions:** none.
