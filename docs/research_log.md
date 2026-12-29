@@ -3277,3 +3277,23 @@ The 0.5 line is a choice ("more than half"), not a law; S with its CI is always 
 **Evidence:** this entry's commit; `docs/commit-map-old-to-new.txt`; `README.md` (Use of AI tools).
 **Thesis section affected:** Implementation (reproducibility, statement on AI use).
 **Open questions:** should the manifest also cover the other 312 result files?
+
+## 2026-12-29 — Cleanup: two empty files and one unused function removed
+**Step:** housekeeping, `chore/remove-unused` (no analysis; no result or FROZEN file changed)
+**What I did:** Checked all 236 tracked files for use (code, tests, this log, FROZEN files, explainers). Removed `scripts/.gitkeep`, `notebooks/.gitkeep` (empty placeholders) and the function `iv_slope_ci` in `src/irp/drift_models.py`.
+**Why:** the folders are no longer empty, and no script or test calls the function.
+**What I found:** nothing else was clearly unused. Kept on purpose: `notebooks/01_tuning_results.ipynb` (holds the code of the 270° check), the scripts of failed tests and one-time checks, and the older plan and report.
+**Checks:** ruff clean; 284 tests pass; smoke test 6/6; 1,001 / 1,001 manifest files match.
+**Decision:** approved by Wasif.
+**Evidence:** this entry's commit.
+**Thesis section affected:** none.
+**Open questions:** `README.md` and `docs/explained/05_experiments.md` do not cover Study 3 (Spike) or the exploratory work after 21 December yet.
+
+## 2026-12-29 — Explainer 05 and the thesis change log brought up to date
+**Step:** documentation, `chore/remove-unused` (no analysis; no result or FROZEN file changed)
+**What I did:** Added an update to `docs/explained/05_experiments.md`: Study 3 (Spike), E6, the safety-gate pilot, own decoder settings, the time trend and the within-day control. Added rows 28–33 to the thesis change log (kept outside this repo).
+**Why:** both stopped before this work.
+**Checks:** the main numbers (8 Spike tests, layout effect per monkey, time trend, within-day shares) compared with the saved result files; all figure links work.
+**Evidence:** this entry's commit.
+**Thesis section affected:** all Results and Discussion parts that use Studies 2 and 3.
+**Open questions:** `README.md` still does not cover Study 3 or the later exploratory work.
