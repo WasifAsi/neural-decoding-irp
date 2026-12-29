@@ -3928,10 +3928,10 @@ Laptop GPU, in a **separate** environment (`.venv-gpu`), so the project's own Py
 
 | Epochs | Learning rate 0.001 | Learning rate 0.0001 |
 |---|---|---|
-| 200 | −0.088 | +0.340 (most runs broken) |
+| 200 | −0.087 | +0.340 (most runs broken) |
 | 400 | −0.232 | +0.079 |
 | 800 | −0.275 | −0.136 |
-| **1600** | **−0.289** | −0.226 |
+| **1600** | **−0.289** | −0.227 |
 | 3200 | −0.283 | −0.252 |
 
 With the chosen setting: Chewie −0.214, Jango −0.379, Spike −0.275; no broken runs.
@@ -3940,3 +3940,43 @@ With the chosen setting: Chewie −0.214, Jango −0.379, Spike −0.275; no bro
 **Evidence:** `results/cycle_gan_pilot/practice/`; this commit.
 **Thesis section affected:** none yet (pilot).
 **Open questions:** does it also help on real later days? (next)
+
+## 2026-12-29 — RESULT (exploratory pilot): GO, a small Cycle-GAN can be trained with 24 trials
+**Step:** `feat/cycle-gan-pilot` (EXPLORATORY PILOT, 13 development days; no final day was loaded). Rule 5bc34e5, code 3af9665, 1600 epochs locked in 132ec73; all committed before this result. No frozen file, result or verdict changed.
+
+| Test of the rule | Needed | Found | |
+|---|---|---|---|
+| a. Broken runs | at most 5% | **0%** of 1,170 | pass |
+| b. Helps in the directions it learned from | at least 10 of 13 days | **13 of 13** | pass |
+| c. Luck of the random start (spread of the layout difference) | at most 0.10 V_S | **0.025** | pass |
+
+**Decision by the rule: GO.** This means only: it is worth writing a rule for the full experiment. Wasif has not yet approved the rule of this pilot or a full experiment.
+
+![Cycle-GAN pilot](figures/cycle_gan_pilot.png)
+
+**Plain language:** the translator learned its job from 24 trials. In the directions it practised, the decoder got better on every one of the 13 days. In the directions it never saw, the choice of the 4 practice directions mattered a lot.
+
+**Descriptive (no pass or fail).** Mean over the 13 days, error change against no update, × V_S, below 0 = better:
+
+| Update | Directions it learned from | Skipped, spread-out | Skipped, neighbouring | Spread-out minus neighbouring |
+|---|---|---|---|---|
+| Cycle-GAN | −0.354 | −0.275 | +0.105 | **−0.380** (13 of 13 days below 0) |
+| means (saved) | −0.240 | −0.195 | +0.133 | −0.328 (13 of 13) |
+| offset (saved) | −0.293 | −0.271 | −0.177 | −0.095 (13 of 13) |
+
+- One day (Spike 08-23, very poor without update) pulls the means down. Without it the Cycle-GAN has −0.214, −0.133, +0.259 and −0.392.
+- After 4 neighbouring directions, the skipped directions got **worse** on 11 of 13 days (+0.08 to +0.46). After 4 spread-out directions they got worse on 3 of 13 days, each time by less than 0.01.
+- The simple offset update harms skipped directions less than the Cycle-GAN when the directions are neighbours.
+- Time: 20 minutes for the 13 days on the laptop GPU, 0.34 GB of GPU memory. The same runs on all 36 final days would take about 1 hour, or about 4 hours with all four budgets.
+
+**Limits:**
+- Not a finding about the layout. These days were analysed many times, only the largest budget was run, and Mihili is not included (it has no development days).
+- The Cycle-GAN sees unlabelled signals of chosen directions; it was tested with the frozen ridge decoder only.
+- It differs from the paper: no smoothing, no choice of the best epoch with labelled new-day trials, and fewer trials.
+- The practice test made its own damage. That the setting also worked on real days is the evidence that this was good enough.
+
+**Checks:** 1 to 4 of the rule pass. All three numbers of every day were recomputed from the saved networks with separate numpy code (largest difference 3e-9). ruff clean, 315 tests pass, smoke test 6/6. Results folder added to the manifest and backup; earlier entries unchanged and verified.
+**How to repeat:** `.venv-gpu` was made with the laptop's main Python 3.11 (PyTorch 2.6.0+cu126, access to its packages) plus a path file to `src/`. The project's `.venv` was not changed.
+**Evidence:** this entry's commit; `src/irp/cycle_gan.py`, `tests/test_cycle_gan.py` (6 tests), `scripts/run_cycle_gan_pilot.py`; `results/cycle_gan_pilot/`; `docs/figures/cycle_gan_pilot.png`.
+**Thesis section affected:** none until the full experiment is decided (Discussion / Future work otherwise).
+**Open questions:** does Wasif want the full experiment on the final days? It needs its own rule and approval.

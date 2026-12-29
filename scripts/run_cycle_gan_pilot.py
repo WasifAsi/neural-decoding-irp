@@ -5,6 +5,7 @@ GPU environment (the project's .venv keeps its CPU version of PyTorch):
     .venv-gpu\\Scripts\\python scripts/run_cycle_gan_pilot.py --stage check      # simple updates = saved values (1e-9)
     .venv-gpu\\Scripts\\python scripts/run_cycle_gan_pilot.py --stage practice   # day 0 only: epochs, gate 1
     .venv-gpu\\Scripts\\python scripts/run_cycle_gan_pilot.py --stage days       # 13 development days, gate 2
+    .venv-gpu\\Scripts\\python scripts/run_cycle_gan_pilot.py --stage figure     # picture from the saved tables
 
 Each stage refuses to start before the one above it has passed. One process, one day in memory at a time; finished
 jobs are skipped on a re-run. Outputs: results/cycle_gan_pilot/ (checks/, practice/, days/).
@@ -16,6 +17,10 @@ import sys
 import time
 import zlib
 
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import torch
@@ -293,12 +298,67 @@ def stage_days(res, root, frozen):
     print(json.dumps(tests, indent=2))
 
 
+# ---------------------------------------------------------------- figure
+FLOOR = -0.65                                                  # one day (Spike day 1) goes far below
+TEXT, MUTED, GRID = "#1f1f1f", "#6b6b6b", "#e6e6e6"
+COLORS = dict(cycle_gan="#7a3fa0", means="#2a9d6f", offset="#e08a1e", spread4="#1f5fa8", adjacent4="#c8442c")
+NAMES = dict(cycle_gan="Cycle-GAN", means="means update", offset="offset update", spread4="4 spread-out directions",
+             adjacent4="4 neighbouring directions")
+
+
+def stage_figure(res, root, frozen):
+    """Three pictures: epochs (day 0), help where it had data (13 days), harm where it had none (13 days)."""
+    chosen = json.loads((root / "practice" / "chosen.json").read_text(encoding="utf-8"))
+    gate = json.loads((root / "days" / "gate2.json").read_text(encoding="utf-8"))
+    prac = pd.read_csv(root / "practice" / "calibrated.csv")
+    t = pd.read_csv(root / "days" / "per_day.csv").set_index(["update", "session"])
+    names = [n for m in SAVED for n in sessions.development(m)]
+    fig, axes = plt.subplots(1, 3, figsize=(17, 5.4), width_ratios=(0.8, 1.2, 1.2))
+    p = prac[prac.lr == chosen["lr"]].groupby("epochs").change.mean()
+    axes[0].plot(range(len(p)), p, "o-", color=COLORS["cycle_gan"], lw=2)
+    axes[0].axvline(list(p.index).index(chosen["epochs"]), color=MUTED, ls=":", lw=1.5)
+    axes[0].set_xticks(range(len(p)), p.index)
+    axes[0].set(xlabel=f"epochs (dotted: {chosen['epochs']}, chosen and locked)")
+    axes[0].set_title("1  Practice on day 0: how many epochs?", loc="left", fontsize=11, color=TEXT)
+    x = np.arange(len(names))
+    for ax, series, title in (
+            (axes[1], [(u, t.loc[u].calibrated_change) for u in ("cycle_gan", "means", "offset")],
+             "2  Real later days: directions it learned from"),
+            (axes[2], [(k, t.loc["cycle_gan"][f"H_{k}"]) for k in ("spread4", "adjacent4")],
+             "3  Cycle-GAN: directions it never saw")):
+        w = 0.8 / len(series)
+        for i, (k, v) in enumerate(series):
+            v, at = v.reindex(names), x + (i - (len(series) - 1) / 2) * w
+            ax.bar(at, v, w * 0.92, color=COLORS[k], label=NAMES[k])
+            for xi, vi in zip(at, v):
+                if vi < FLOOR:                                        # bar cut off: write its value
+                    ax.text(xi, FLOOR + 0.01, f"{vi:.2f}", rotation=90, ha="center", va="bottom", fontsize=8, color="white")
+        ax.set_ylim(FLOOR, 0.62)
+        ax.set_xticks(x, [f"{sessions.monkey_of(n)} day {sessions.days_since_source(n)}" for n in names],
+                      rotation=60, ha="right", fontsize=8)
+        ax.set_title(title, loc="left", fontsize=11, color=TEXT)
+        ax.legend(frameon=False, fontsize=9, loc="upper left", ncol=3)
+    for ax in axes:
+        ax.axhline(0, color=TEXT, lw=1)
+        ax.grid(axis="y", color=GRID, lw=0.8)
+        ax.set_axisbelow(True)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0].set_ylabel("Error change against no update (× V_S)\nbelow 0 = better, above 0 = harm")
+    fig.suptitle(f"EXPLORATORY PILOT, development days only. Can a Cycle-GAN learn from 24 trials?  Answer by the rule: "
+                 f"{gate['answer']}", fontsize=12, color=TEXT)
+    fig.tight_layout()
+    path = root / "days" / "cycle_gan_pilot.png"
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    (REPO_ROOT / "docs" / "figures" / path.name).write_bytes(path.read_bytes())
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", choices=("check", "practice", "days"), required=True)
+    ap.add_argument("--stage", choices=("check", "practice", "days", "figure"), required=True)
     opt = ap.parse_args()
     res = load_paths()["results_root"]
-    dict(check=stage_check, practice=stage_practice, days=stage_days)[opt.stage](
+    dict(check=stage_check, practice=stage_practice, days=stage_days, figure=stage_figure)[opt.stage](
         res, res / "cycle_gan_pilot", frozen_settings(res))
 
 
