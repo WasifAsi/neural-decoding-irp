@@ -82,11 +82,11 @@ def fold_scores(X, V, n_hist, frozen, fold, penalties=PENALTIES, passes=PASSES, 
     return pd.DataFrame(rows)
 
 
-def choose(cv) -> dict:
+def choose(cv, decoder="mlp", penalties=PENALTIES, passes=PASSES) -> dict:
     """Highest mean R² over blocks and starts; a tie goes to the shorter training, then the larger penalty."""
-    m = cv[cv.decoder == "mlp"].groupby(["penalty", "passes"]).r2.mean().reset_index()
+    m = cv[cv.decoder == decoder].groupby(["penalty", "passes"]).r2.mean().reset_index()
     b = m.sort_values(["r2", "passes", "penalty"], ascending=[False, True, False]).iloc[0]
-    edge = [n for n, v, grid in (("penalty", b.penalty, PENALTIES), ("passes", b.passes, PASSES))
+    edge = [n for n, v, grid in (("penalty", b.penalty, penalties), ("passes", b.passes, passes))
             if v in (grid[0], grid[-1])]
     return dict(penalty=float(b.penalty), passes=int(b.passes), r2=float(b.r2), edge=" ".join(edge))
 
@@ -113,14 +113,14 @@ def label(ds, n_min) -> dict:
     return dict(v, n_positive=n_pos, label=name)
 
 
-def overall(labels) -> str:
+def overall(labels, name="MLP") -> str:
     """Overall answer from the four monkeys' labels ({monkey: label}, means update only)."""
     holds = [m for m, x in labels.items() if x == "HOLDS"]
     if sum(x == "INCONCLUSIVE" for x in labels.values()) >= 2:
         return "INCONCLUSIVE"
     if len(holds) == 4:
-        return "The effect also holds with this MLP, in all four monkeys"
+        return f"The effect also holds with this {name}, in all four monkeys"
     if len(holds) == 3:
         m = next(m for m in labels if m not in holds)
         return f"It holds in three of four; the exception is {m} ({labels[m]})"
-    return "Not shown in general with this MLP"
+    return f"Not shown in general with this {name}"
