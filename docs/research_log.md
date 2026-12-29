@@ -3822,7 +3822,7 @@ No new package and no training of new networks. One day is loaded at a time to k
 ## 2026-12-29 — README, explainer 05 and thesis change log updated with the drift check
 **Step:** documentation, `feat/drift-check` (no analysis; no result or FROZEN file changed)
 **What I did:** added section U9d, a viva answer and the proof links to `docs/explained/05_experiments.md`; added the drift check to `README.md`; added row 36 to the thesis change log (kept outside this repo).
-**Decision:** none. The branch waits for Wasif's check before any merge or push.
+**Decision:** Wasif approved merging `feat/drift-check` into `main` (29 December). Step 2 of the roadmap (drift check) is finished with STOP.
 **Evidence:** this entry's commit.
 **Thesis section affected:** Discussion / Future work (exploratory).
 **Open questions:** —
