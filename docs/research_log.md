@@ -3613,3 +3613,35 @@ All ridge and MLP results of the four monkeys (the effect held in all four with 
 **Evidence:** `results/gru_decoder/source_day/` (source_day.csv, cv/, frozen networks, config.json); 43 min, 5 workers, ≤ 475 MB each.
 **Thesis section affected:** Results (exploratory).
 **Open questions:** none.
+
+## 2026-12-29 — RESULT (exploratory): the layout effect also holds with a GRU
+**Step:** `feat/gru-decoder`. Rule e0269a5, code f214bd0, entry check 3efff0c, all committed before this result.
+**What I did:** Ran the frozen GRUs on the 36 final days with the same calibration subsets and updates as ridge and the MLP (`--stage later`). The GRUs were never retrained.
+**Why:** to answer "does the finding survive a decoder that uses time?"
+**What I found:** D_s = harm(spread-4) − harm(neighbouring-4), × V_S, below 0 = spread-out is safer.
+
+| Update | Monkey | Days below 0 | GRU mean [95%] | MLP mean | Ridge mean | Label (GRU) |
+|---|---|---|---|---|---|---|
+| means (decides) | Chewie | 6/6 | **−0.513** [−0.575, −0.444] | −0.407 | −0.447 | HOLDS |
+| means (decides) | Mihili | 10/10 | **−0.505** [−0.546, −0.462] | −0.413 | −0.347 | HOLDS |
+| means (decides) | Jango | 12/12 | **−0.442** [−0.485, −0.400] | −0.423 | −0.367 | HOLDS |
+| means (decides) | Spike | 8/8 | **−0.583** [−0.639, −0.528] | −0.472 | −0.405 | HOLDS |
+| offset | Chewie | 6/6 | −0.129 [−0.174, −0.088] | −0.177 | −0.194 | HOLDS |
+| offset | Mihili | 10/10 | −0.042 [−0.055, −0.031] | −0.053 | −0.049 | HOLDS |
+| offset | Jango | 12/12 | −0.084 [−0.115, −0.058] | −0.143 | −0.147 | HOLDS |
+| offset | Spike | 8/8 | −0.154 [−0.194, −0.117] | −0.152 | −0.158 | HOLDS |
+
+**Overall answer by the rule: "The effect also holds with this GRU, in all four monkeys."** Each of the 5 starts alone gives the same label, everywhere.
+
+![Layout effect, ridge, MLP and GRU](figures/gru_decoder.png)
+
+**Descriptive (no pass or fail):**
+- **Harm against no update, means:** neighbouring harms on **all 36 days** (+0.26 to +0.40 on average per monkey). Spread-out helps on average (−0.10 to −0.21), but it still harms on 6 of 36 days (Chewie 1/6, **Mihili 5/10**). So "safer" does not mean "always safe".
+- **Harm against no update, offset:** spread-out is below 0 on all 36 days. Neighbouring is also below 0 on average (−0.11 to −0.23), above 0 on 5 of 36 days.
+- **R² without update on later days, GRU / MLP / ridge:** Chewie 0.36 / 0.22 / 0.16, Mihili 0.50 / 0.20 / 0.31, Jango 0.67 / 0.50 / 0.32, Spike **0.30 / 0.39 / 0.36**. The GRU is best on the source day in every monkey, but on later days it is worst on average in Spike.
+**What this does not show:** it is one small GRU, not deep learning in general. All days had been used before, so this is not confirmation. The GRU can use the time since the trial began as a clock, so its R² may look better than in real-time use. The means effect looks larger with the GRU and the offset effect smaller in two monkeys, but no test of these differences was planned. Which decoder is better is not claimed.
+**Checks:** D_s of all 36 days recomputed with separate code (largest difference 2e-16). One day (Spike 10-18, no update) recomputed with a hand-written numpy GRU: largest difference 2e-8 (32-bit rounding). ruff clean, 300 tests pass, smoke test 6/6. New GRU files added to the manifest and the backup; all earlier files unchanged.
+**Decision:** none on the thesis wording yet.
+**Evidence:** this entry's commit; `src/irp/gru_decoder.py`, `tests/test_gru_decoder.py` (8 tests), `scripts/run_gru_decoder.py`; `results/gru_decoder/` (85 s for the later days, 5 workers, ≤ 461 MB each); `docs/figures/gru_decoder.png`.
+**Thesis section affected:** Results / Discussion (exploratory; robustness of the layout effect to the decoder); Limitations.
+**Open questions:** none for this step. Next in the roadmap: the drift check (stop or go), which needs its own rule first.
