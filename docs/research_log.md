@@ -3919,3 +3919,24 @@ A run is **broken** if it gives numbers that are not finite, or if its decoded m
 
 ### 9. How it runs
 Laptop GPU, in a **separate** environment (`.venv-gpu`), so the project's own PyTorch, which made the GRU results, stays as it is. First a speed test on random numbers. Every finished day is saved, so a restart loses at most one day. Order: this rule, code and tests, practice test and chosen epochs, the 13 days, result; one commit each. No merge and no push.
+
+## 2026-12-29 — Cycle-GAN pilot, practice test: 1600 epochs chosen and locked (saved before any later day)
+**Step:** `feat/cycle-gan-pilot` (EXPLORATORY PILOT). Rule 5bc34e5, code 3af9665 (committed before running).
+**Check 1 passed:** no update, means and offset equal the saved values on all 13 development days (largest difference 2.1e-14). Checks 2 and 3 are in `tests/test_cycle_gan.py` and in the script.
+**Damage check passed:** 25% swapped channels plus lost spikes raise the error without update by 0.36 (Chewie), 0.44 (Jango) and 0.39 (Spike) V_S, so 25% is used.
+**What I found (day 0 only, calibrated directions):** error change against no update, × V_S; below 0 = the Cycle-GAN helps. Average of the three monkeys:
+
+| Epochs | Learning rate 0.001 | Learning rate 0.0001 |
+|---|---|---|
+| 200 | −0.088 | +0.340 (most runs broken) |
+| 400 | −0.232 | +0.079 |
+| 800 | −0.275 | −0.136 |
+| **1600** | **−0.289** | −0.226 |
+| 3200 | −0.283 | −0.252 |
+
+With the chosen setting: Chewie −0.214, Jango −0.379, Spike −0.275; no broken runs.
+**Decision by the rule:** learning rate **0.001, 1600 epochs**, for all monkeys, not changed from here on. **Gate 1 passed** (3 of 3 monkeys, 0% broken).
+**Descriptive:** when nothing is damaged, the Cycle-GAN changes the error by +0.038 (Chewie), −0.011 (Jango) and +0.020 (Spike), so translating costs little by itself.
+**Evidence:** `results/cycle_gan_pilot/practice/`; this commit.
+**Thesis section affected:** none yet (pilot).
+**Open questions:** does it also help on real later days? (next)
