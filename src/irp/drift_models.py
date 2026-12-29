@@ -110,16 +110,6 @@ def iv_slope(xA, xB, yA, yB) -> float:
     return float(np.sum(yA * xB + yB * xA) / np.sum(2 * xA * xB))
 
 
-def iv_slope_ci(xA, xB, yA, yB, n_boot=10_000, seed=0, level=0.95) -> tuple:
-    """(slope, lo, hi), percentile bootstrap over electrodes."""
-    xA, xB, yA, yB = map(np.asarray, (xA, xB, yA, yB))
-    rng = np.random.default_rng(seed)
-    idx = rng.integers(0, len(xA), (n_boot, len(xA)))
-    boots = (yA[idx] * xB[idx] + yB[idx] * xA[idx]).sum(1) / (2 * xA[idx] * xB[idx]).sum(1)
-    q = 100 * (1 - level) / 2
-    return iv_slope(xA, xB, yA, yB), float(np.percentile(boots, q)), float(np.percentile(boots, 100 - q))
-
-
 # ---------------------------------------------------------------- verdicts
 def gain_or_rotation(E_g, E_q, n_min=4) -> str:
     """'mostly rotation' / 'mostly gain' / 'mixed' from per-session energies (n_min of n rule; 4 of 5)."""
