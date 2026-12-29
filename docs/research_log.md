@@ -4081,3 +4081,21 @@ If 2 or more monkeys are INCONCLUSIVE, the overall answer is INCONCLUSIVE. There
 
 ### Seen before writing this rule
 All results of the pilot, and all earlier results of the final days with ridge, MLP and GRU. For the Cycle-GAN on final days: nothing.
+
+## 2026-12-29 — Cycle-GAN, checks and practice test: all four monkeys are fit to test
+**Step:** `feat/cycle-gan-full` (EXPLORATORY). Rule ca6d704. **Committed before any final day was opened with the Cycle-GAN.**
+**Checks 1 to 3 pass:** means and offset through the new script give the saved D_s of all 36 final days (largest difference 9e-16); the pilot day trained again gives the same numbers (difference below 1e-15); no calibration trial is a test trial.
+**What I found (day 0 only, made-up damage, locked setting):** error change in the directions it learned from, against no update, × V_S; below 0 = it helps:
+
+| Monkey | 1 trial per direction | 2 | 4 | 6 | Mean | Broken runs | Fit to test |
+|---|---|---|---|---|---|---|---|
+| Chewie | −0.180 | −0.198 | −0.211 | −0.208 | **−0.199** | 0% | yes |
+| Mihili | −0.640 | −0.657 | −0.652 | −0.657 | **−0.652** | 0% | yes |
+| Jango | −0.361 | −0.375 | −0.381 | −0.378 | **−0.374** | 0% | yes |
+| Spike | −0.231 | −0.263 | −0.275 | −0.268 | **−0.259** | 0% | yes |
+
+**Plain language:** on the practice test even 4 trials were enough to learn most of the repair. This damage was made up, so real days may be harder.
+**Decision by the rule:** run the final days of all four monkeys.
+**Evidence:** `results/cycle_gan/checks/`, `results/cycle_gan/practice/`; this commit.
+**Thesis section affected:** Implementation (verification).
+**Open questions:** none.
