@@ -3582,3 +3582,13 @@ All ridge and MLP results of the four monkeys (the effect held in all four with 
 - **Start values and shuffling:** PyTorch's default start values and one random generator, both set by the start number. Whole trials are shuffled in every pass; the last batch may be smaller. 32-bit numbers, one processor thread.
 - **Fit to test** compares unrounded mean R² over the 5 blocks and 5 starts with the saved ridge value.
 - **Does the memory matter:** for every window bin, the frozen GRU starts with empty memory 3 bins earlier. Reported: 1 − R² with the full-memory output as the reference, on the source day, averaged over starts.
+
+## 2026-12-29 — GRU, checks 1 to 3: the new code gives the saved ridge and MLP numbers
+**Step:** `feat/gru-decoder` (EXPLORATORY). Rule: the entry above (e0269a5). Code: f214bd0, committed before running.
+**What I did:** Ran the frozen ridge decoder and the five saved MLP networks per monkey through the new code on all 36 final days (`--stage check`).
+**Why:** any later difference must come from the GRU, not from the new code.
+**What I found:** all 52 comparisons pass (tolerance 1e-9, largest difference 0e+00): D_s of means and offset for ridge and each MLP start, and the ridge source-day R². The test on made-up data that a later bin never changes an earlier GRU output also passes. 107 s, 4 workers, ≤ 455 MB each.
+**Decision:** continue to the source day.
+**Evidence:** `results/gru_decoder/checks/` (checks.csv, config.json); `tests/test_gru_decoder.py`.
+**Thesis section affected:** Implementation (verification).
+**Open questions:** none.
