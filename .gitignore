@@ -20,6 +20,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv-gpu/
 venv/
 .pytest_cache/
 .ipynb_checkpoints/

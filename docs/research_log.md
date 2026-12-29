@@ -3826,3 +3826,327 @@ No new package and no training of new networks. One day is loaded at a time to k
 **Evidence:** this entry's commit.
 **Thesis section affected:** Discussion / Future work (exploratory).
 **Open questions:** —
+
+## 2026-12-29 — RULE (before any code): can a small Cycle-GAN be trained with only 24 trials?
+**Step:** `feat/cycle-gan-pilot` (EXPLORATORY PILOT, development days only). Roadmap step 3.
+
+**Status:** written by Claude and committed before any code or run. Wasif asked for the pilot to start while out (29 December) and **had not read this rule before the run**. Wasif reads it afterwards. The full experiment on the final days is not part of this rule and needs Wasif's own approval.
+**Label:** EXPLORATORY. All monkeys were already used. No frozen file, result or verdict changes.
+
+### In simple words
+- The decoder learned on day 0. On a later day the signals look different.
+- A Cycle-GAN is a **translator**: it rewrites the new day's signals so they look like day-0 signals. The decoder itself does not change.
+- It learns by a game. A **forger** (generator) translates; a **detective** (discriminator) tries to tell translated signals from real day-0 signals. "Cycle" means: translate there and back, and you must get the original again.
+
+```
+ new-day signals --> [forger] --> looks like day 0? --> frozen decoder --> movement
+        ^                               |
+        |                               v
+   translate back <------------- [detective]: real day 0 or translated?
+```
+
+- The published method learned from about 90 trials. We have 24. So the first question is only: **does it train properly with so little data?**
+
+**My guess before running:** I do not know. The paper reports useful results from 20 trials, but its trials covered all directions and its signals were smoothed; ours are not.
+
+### 1. Data
+- **Days:** all development days: Chewie 5, Jango 4, Spike 4 = **13 days**. Mihili has none. The script refuses final days.
+- **Budget:** the largest, 6 trials per direction × 4 directions = 24 trials. The saved, frozen subsets are used: 4 spread-out (2 sets) and 4 neighbouring (8 sets), 3 trial draws each = 30 subsets per day.
+- **Test trials:** the second half of the day, as always.
+- **Signals:** what every other update in this project uses: square root of the spike counts in 50 ms bins, kept channels, movement-window bins. No smoothing, because the frozen decoder was trained without it.
+- **Day-0 examples shown to the detective:** only the same directions as the calibration trials, equally often (as for the other updates).
+
+### 2. The network (from the published code of Ma et al. 2023, repository `limblab/adversarial_BCI`)
+
+| Part | Setting |
+|---|---|
+| 2 forgers | 2 hidden layers, as wide as the number of channels, ReLU (also at the output), dropout 0.2 |
+| 2 detectives | 2 hidden layers of the same width, ReLU, dropout 0.2, one output |
+| Losses | detective: squared error; cycle and identity: absolute error, weight 5 each |
+| Optimiser | Adam; the detective learns 10 times faster than the forger |
+| Order | forgers first, then detectives |
+| Batch | half of the calibration points (240, Spike 216; the paper used 256), so 2 steps per epoch |
+| Random starts | 3 per subset, averaged within a day; never counted as extra data |
+
+Not copied: the paper picks the best epoch with labelled trials of the new day. That would use extra data that our other updates do not get.
+
+### 3. How many epochs?
+One epoch = the network sees all 24 trials once. The paper used 400 epochs, but with more trials per epoch, so more learning steps. Copying "400" gives us only 800 steps. More epochs also make memorising easier. So the number is chosen on a **practice test on day 0 only**, before any later day is used:
+- Candidates: **200, 400, 800, 1600, 3200 epochs**, with forger learning rate **0.001 or 0.0001** (the two values that worked in the paper). 10 settings.
+- **Practice test:** split each direction's day-0 trials in time into two halves. One half is "day 0" (the decoder is refitted on it). The other half becomes a **pretend new day** with made-up damage: 25% of the channels are swapped with each other, and each channel loses a random 0 to 50% of its spikes. 24 trials (6 for each of 4 directions) are used to learn, the rest to test. Then the halves change roles. Same 10 direction sets, 3 draws (each with its own damage), 1 start = 60 runs per monkey and learning rate.
+- Damage check before any training: it must raise the error without update by at least 0.10 V_S in each of the three monkeys. If not, 50% of the channels are swapped, in all monkeys.
+- **Choice:** the one setting, the same for all monkeys, with the lowest error in the **calibrated** directions (spread-out and neighbouring count equally, monkeys count equally). A tie goes to fewer epochs. The skipped directions are not looked at for this choice, so it cannot favour a layout.
+- The chosen number is written down and committed, and is **not changed** after later days are seen.
+
+### 4. Gate 1, on the practice test
+Go on to the 13 days only if, with the chosen setting:
+- the error in the calibrated directions is lower than without update in at least 2 of 3 monkeys, and
+- at most 5% of the runs are broken.
+
+Otherwise **STOP: it does not train properly with 24 trials, even when we made the damage ourselves.** (The same runs choose the setting and pass the gate, so this gate is a little generous.)
+
+A run is **broken** if it gives numbers that are not finite, or if its decoded movement in the calibrated directions hardly changes any more (variance below 10% of the variance without update).
+
+### 5. Gate 2, on the 13 development days
+
+| Test | Needed for GO |
+|---|---|
+| a. Runs are not broken | at most 5% of all runs |
+| b. It helps where it had data | error in the calibrated directions below no update on at least **10 of 13 days** (spread-out and neighbouring averaged) |
+| c. Luck of the start is small | typical spread between the 3 starts of a day's layout difference at most **0.10 V_S** (square root of the mean variance over days) |
+
+- **All three: GO**, meaning: worth writing a rule for the full experiment. **Anything else: STOP**, reported as it is; Cycle-GAN stays future work.
+- Why 10 of 13: with a coin flip, 10 or more happens about 5 times in 100. I looked at saved results first: our main simple update ("means") also reaches 10 of 13.
+- **GO does not depend on which layout wins.** Otherwise we would continue only when we like the answer.
+- No second version of this rule after a STOP, and no other settings.
+
+### 6. Reported with no pass or fail
+- The layout difference per day: harm in skipped directions, spread-out minus neighbouring (below 0 = spread-out is safer). A pilot number on already-used days, not a finding.
+- The same measures for the saved simple updates (means, offset) next to it.
+- What the Cycle-GAN does when nothing is damaged (practice test without damage).
+- Time and memory, and the time the full experiment would need.
+
+### 7. Checks. Stop if one fails
+1. No update, means and offset through the new script equal the saved development values within 1e-9.
+2. Training many networks side by side gives the same result as training one alone (test on made-up data).
+3. Calibration trials never overlap with test trials, in the practice test too.
+4. All files in the results manifest are unchanged at the end.
+
+### 8. Limits known now
+- 24 trials without smoothing and with only 4 directions is a harder job than in the paper. A STOP says something about this setting, not about Cycle-GAN in general.
+- The practice damage is made up. Real drift may be different.
+- The development days have been analysed many times. This is a feasibility test, not proof.
+
+### 9. How it runs
+Laptop GPU, in a **separate** environment (`.venv-gpu`), so the project's own PyTorch, which made the GRU results, stays as it is. First a speed test on random numbers. Every finished day is saved, so a restart loses at most one day. Order: this rule, code and tests, practice test and chosen epochs, the 13 days, result; one commit each. No merge and no push.
+
+## 2026-12-29 — Cycle-GAN pilot, practice test: 1600 epochs chosen and locked (saved before any later day)
+**Step:** `feat/cycle-gan-pilot` (EXPLORATORY PILOT). Rule 5bc34e5, code 3af9665 (committed before running).
+**Check 1 passed:** no update, means and offset equal the saved values on all 13 development days (largest difference 2.1e-14). Checks 2 and 3 are in `tests/test_cycle_gan.py` and in the script.
+**Damage check passed:** 25% swapped channels plus lost spikes raise the error without update by 0.36 (Chewie), 0.44 (Jango) and 0.39 (Spike) V_S, so 25% is used.
+**What I found (day 0 only, calibrated directions):** error change against no update, × V_S; below 0 = the Cycle-GAN helps. Average of the three monkeys:
+
+| Epochs | Learning rate 0.001 | Learning rate 0.0001 |
+|---|---|---|
+| 200 | −0.087 | +0.340 (most runs broken) |
+| 400 | −0.232 | +0.079 |
+| 800 | −0.275 | −0.136 |
+| **1600** | **−0.289** | −0.227 |
+| 3200 | −0.283 | −0.252 |
+
+With the chosen setting: Chewie −0.214, Jango −0.379, Spike −0.275; no broken runs.
+**Decision by the rule:** learning rate **0.001, 1600 epochs**, for all monkeys, not changed from here on. **Gate 1 passed** (3 of 3 monkeys, 0% broken).
+**Descriptive:** when nothing is damaged, the Cycle-GAN changes the error by +0.038 (Chewie), −0.011 (Jango) and +0.020 (Spike), so translating costs little by itself.
+**Evidence:** `results/cycle_gan_pilot/practice/`; this commit.
+**Thesis section affected:** none yet (pilot).
+**Open questions:** does it also help on real later days? (next)
+
+## 2026-12-29 — RESULT (exploratory pilot): GO, a small Cycle-GAN can be trained with 24 trials
+**Step:** `feat/cycle-gan-pilot` (EXPLORATORY PILOT, 13 development days; no final day was loaded). Rule 5bc34e5, code 3af9665, 1600 epochs locked in 132ec73; all committed before this result. No frozen file, result or verdict changed.
+
+| Test of the rule | Needed | Found | |
+|---|---|---|---|
+| a. Broken runs | at most 5% | **0%** of 1,170 | pass |
+| b. Helps in the directions it learned from | at least 10 of 13 days | **13 of 13** | pass |
+| c. Luck of the random start (spread of the layout difference) | at most 0.10 V_S | **0.025** | pass |
+
+**Decision by the rule: GO.** This means only: it is worth writing a rule for the full experiment. Wasif has not yet approved the rule of this pilot or a full experiment.
+
+![Cycle-GAN pilot](figures/cycle_gan_pilot.png)
+
+**Plain language:** the translator learned its job from 24 trials. In the directions it practised, the decoder got better on every one of the 13 days. In the directions it never saw, the choice of the 4 practice directions mattered a lot.
+
+**Descriptive (no pass or fail).** Mean over the 13 days, error change against no update, × V_S, below 0 = better:
+
+| Update | Directions it learned from | Skipped, spread-out | Skipped, neighbouring | Spread-out minus neighbouring |
+|---|---|---|---|---|
+| Cycle-GAN | −0.354 | −0.275 | +0.105 | **−0.380** (13 of 13 days below 0) |
+| means (saved) | −0.240 | −0.195 | +0.133 | −0.328 (13 of 13) |
+| offset (saved) | −0.293 | −0.271 | −0.177 | −0.095 (13 of 13) |
+
+- One day (Spike 08-23, very poor without update) pulls the means down. Without it the Cycle-GAN has −0.214, −0.133, +0.259 and −0.392.
+- After 4 neighbouring directions, the skipped directions got **worse** on 11 of 13 days (+0.08 to +0.46). After 4 spread-out directions they got worse on 3 of 13 days, each time by less than 0.01.
+- The simple offset update harms skipped directions less than the Cycle-GAN when the directions are neighbours.
+- Time: 20 minutes for the 13 days on the laptop GPU, 0.34 GB of GPU memory. The same runs on all 36 final days would take about 1 hour, or about 4 hours with all four budgets.
+
+**Limits:**
+- Not a finding about the layout. These days were analysed many times, only the largest budget was run, and Mihili is not included (it has no development days).
+- The Cycle-GAN sees unlabelled signals of chosen directions; it was tested with the frozen ridge decoder only.
+- It differs from the paper: no smoothing, no choice of the best epoch with labelled new-day trials, and fewer trials.
+- The practice test made its own damage. That the setting also worked on real days is the evidence that this was good enough.
+
+**Checks:** 1 to 4 of the rule pass. All three numbers of every day were recomputed from the saved networks with separate numpy code (largest difference 3e-9). ruff clean, 315 tests pass, smoke test 6/6. Results folder added to the manifest and backup; earlier entries unchanged and verified.
+**How to repeat:** `.venv-gpu` was made with the laptop's main Python 3.11 (PyTorch 2.6.0+cu126, access to its packages) plus a path file to `src/`. The project's `.venv` was not changed.
+**Evidence:** this entry's commit; `src/irp/cycle_gan.py`, `tests/test_cycle_gan.py` (6 tests), `scripts/run_cycle_gan_pilot.py`; `results/cycle_gan_pilot/`; `docs/figures/cycle_gan_pilot.png`.
+**Thesis section affected:** none until the full experiment is decided (Discussion / Future work otherwise).
+**Open questions:** does Wasif want the full experiment on the final days? It needs its own rule and approval.
+
+## 2026-12-29 — RULE (before any code): does the layout still matter with a Cycle-GAN?
+**Step:** `feat/cycle-gan-full` (EXPLORATORY). The text below is the rule as approved; only its status line and heading levels were changed. Wasif also received the pilot's rule and result before approving this one.
+
+**Status:** approved by Wasif on 29 December 2026, before any code for this step and before any Cycle-GAN had seen a final day.
+**Label:** EXPLORATORY. All four monkeys were already used, so this cannot confirm anything new. No frozen file, result or verdict changes.
+
+### In simple words
+- Our finding so far: if you can practise only 4 directions, choose 4 **spread-out** ones. The skipped directions are then harmed less than with 4 **neighbouring** ones.
+- This held with simple updates. A viva question could be: "Is it still true with a modern deep learning update?"
+- The Cycle-GAN is such an update: a **translator** that rewrites the new day's signals so they look like day 0. The decoder does not change.
+
+```
+ new day:  brain signals --> [Cycle-GAN translator] --> frozen ridge decoder --> movement
+                                     ^
+                     learned from only 4 directions:
+                     spread-out (N E S W)  or  neighbouring (N NE E SE)
+```
+
+**My guess before running:** it will hold. This is not a blind guess: in the pilot, spread-out was better on 13 of 13 development days.
+
+### Question
+When the update is a Cycle-GAN, does learning from 4 spread-out directions still harm the skipped directions less than learning from 4 neighbouring ones?
+
+### The exact rule
+
+#### 1. What stays the same as in the main studies
+- The **36 final days**: Chewie 6, Mihili 10, Jango 12, Spike 8. Same source days, test halves and channels.
+- The frozen ridge decoder.
+- The saved calibration subsets: 8 neighbouring and 2 spread-out sets, **1, 2, 4 and 6 trials per direction** (4, 8, 16 and 24 trials), 3 draws = 120 subsets per day.
+- Harm = error after the update minus error without update, divided by the frozen V_S. Every skipped direction counts equally.
+
+#### 2. The Cycle-GAN: exactly the one from the pilot
+- Same network, losses and signals. **1600 epochs, learning rate 0.001**, for every monkey and every budget. Nothing is tuned again.
+- With fewer trials, the batch gets smaller (always half of the points), so every budget gets the same number of learning steps (3,200).
+- **3 random starts** per subset. The layout difference is worked out for each start, then averaged within a day. Starts are not extra data: the day is the unit.
+
+#### 3. Is it good enough? Decided on day 0 only, before any final day
+The pilot never tried Mihili or the smaller budgets. So the pilot's practice test on day 0 (made-up damage, known answer) is run for **all four monkeys and all four budgets**, with the locked setting. Nothing is chosen here.
+- **Fit to test:** averaged over the four budgets, the error in the directions it learned from is lower than without update, and at most 5% of the runs are broken (same meaning as in the pilot).
+- If not, that monkey is **INCONCLUSIVE** and its final days are not run.
+- This table is saved and committed before any final day is opened.
+
+#### 4. Result per monkey
+D_s = harm(4 spread-out) − harm(4 neighbouring), for each day, over all four budgets. Below 0 means spread-out is safer.
+
+| Label | Rule |
+|---|---|
+| **HOLDS** | D_s below 0 on at least 80% of days (Chewie 5 of 6, Mihili 8 of 10, Jango 10 of 12, Spike 7 of 8) **and** the 95% interval of the mean is fully below 0 |
+| **REVERSED** | D_s above 0 on at least 80% of days **and** the interval is fully above 0 |
+| **NOT SHOWN** | anything else |
+| **INCONCLUSIVE** | not fit to test (section 3), or more than 5% broken runs on its final days |
+
+Interval: 10,000 resamples of days, seed 2026, as before. A broken run stays in the average; only a run whose numbers are not finite is left out, and it is counted and reported.
+
+#### 5. Overall answer
+
+| Monkeys that HOLD | Answer |
+|---|---|
+| 4 | "The effect also holds with this Cycle-GAN, in all four monkeys" |
+| 3 | "It holds in three of four", and the exception is named |
+| 2 or fewer | "Not shown in general with this Cycle-GAN" |
+
+If 2 or more monkeys are INCONCLUSIVE, the overall answer is INCONCLUSIVE. There is no second version of this rule after the result.
+
+#### 6. Reported with no pass or fail
+- Harm of each layout against no update. "Spread-out is safer than neighbouring" is not the same as "updating helps".
+- The change in the directions it learned from.
+- The same numbers for the saved simple updates (means, offset), day by day.
+- D_s for each budget on its own, and how many of the 3 starts would give the same label alone.
+- No claim about which update is best.
+
+#### 7. Checks. Stop if one fails
+1. The means and offset updates through the new script give the saved D_s of all 36 days, within 1e-9.
+2. One pilot day (Chewie day 1), trained again through the new script, gives the pilot's numbers within 0.01 V_S.
+3. Calibration trials never overlap with test trials.
+4. All files in the results manifest are unchanged at the end.
+
+### Limits known now
+- One Cycle-GAN with one setting, not "deep learning" in general.
+- 1600 epochs was chosen with 24 trials. It may be too many or too few for 4 trials.
+- It differs from the paper: no smoothing, no choice of the best epoch with labelled new-day trials, and fewer trials.
+- All final days were already analysed with the other updates and decoders, so they are not fresh evidence.
+- Only the ridge decoder is used, not the MLP or GRU.
+
+### Time and computer
+- Your GPU, in the separate environment from the pilot. No new package.
+- Practice test: about 30 minutes. Final days: about 4 hours. Estimated from the pilot (1.5 minutes per day and budget).
+- Laptop plugged in and lid open. Every finished day and budget is saved, so a restart loses about 2 minutes.
+- Disk: about 0.5 GB for the trained networks.
+
+### Order of work
+1. Wasif approves this rule.
+2. New branch `feat/cycle-gan-full`, starting from the pilot branch. The rule goes into the research log and is committed first.
+3. Script and checks 1 to 3, committed.
+4. Practice table, committed.
+5. Final days, result, picture, log entry, check 4, committed.
+6. Wasif checks the branch before any merge or push.
+
+### Seen before writing this rule
+All results of the pilot, and all earlier results of the final days with ridge, MLP and GRU. For the Cycle-GAN on final days: nothing.
+
+## 2026-12-29 — Cycle-GAN, checks and practice test: all four monkeys are fit to test
+**Step:** `feat/cycle-gan-full` (EXPLORATORY). Rule ca6d704. **Committed before any final day was opened with the Cycle-GAN.**
+**Checks 1 to 3 pass:** means and offset through the new script give the saved D_s of all 36 final days (largest difference 9e-16); the pilot day trained again gives the same numbers (difference below 1e-15); no calibration trial is a test trial.
+**What I found (day 0 only, made-up damage, locked setting):** error change in the directions it learned from, against no update, × V_S; below 0 = it helps:
+
+| Monkey | 1 trial per direction | 2 | 4 | 6 | Mean | Broken runs | Fit to test |
+|---|---|---|---|---|---|---|---|
+| Chewie | −0.180 | −0.198 | −0.211 | −0.208 | **−0.199** | 0% | yes |
+| Mihili | −0.640 | −0.657 | −0.652 | −0.657 | **−0.652** | 0% | yes |
+| Jango | −0.361 | −0.375 | −0.381 | −0.378 | **−0.374** | 0% | yes |
+| Spike | −0.231 | −0.263 | −0.275 | −0.268 | **−0.259** | 0% | yes |
+
+**Plain language:** on the practice test even 4 trials were enough to learn most of the repair. This damage was made up, so real days may be harder.
+**Decision by the rule:** run the final days of all four monkeys.
+**Evidence:** `results/cycle_gan/checks/`, `results/cycle_gan/practice/`; this commit.
+**Thesis section affected:** Implementation (verification).
+**Open questions:** none.
+
+## 2026-12-29 — RESULT (exploratory): the layout effect also holds with this Cycle-GAN, in all four monkeys
+**Step:** `feat/cycle-gan-full` (EXPLORATORY). Rule ca6d704 (approved by Wasif), practice table 64fc333; both committed before any final day was opened with the Cycle-GAN. No frozen file, result or verdict changed.
+**What I found:** D_s = harm(4 spread-out) − harm(4 neighbouring), × V_S, all four budgets; below 0 = spread-out is safer:
+
+| Monkey | Days below 0 (needed) | Mean D_s | 95% interval | Same label from each start alone | Broken runs | Label |
+|---|---|---|---|---|---|---|
+| Chewie | 6 of 6 (5) | **−0.483** | −0.533 to −0.432 | 3 of 3 | 0% | HOLDS |
+| Mihili | 10 of 10 (8) | **−0.276** | −0.295 to −0.256 | 3 of 3 | 0% | HOLDS |
+| Jango | 12 of 12 (10) | **−0.522** | −0.550 to −0.497 | 3 of 3 | 0% | HOLDS |
+| Spike | 8 of 8 (7) | **−0.314** | −0.344 to −0.285 | 3 of 3 | 0% | HOLDS |
+
+**Overall answer by the rule: "The effect also holds with this Cycle-GAN, in all four monkeys."**
+
+![Layout effect with a Cycle-GAN](figures/cycle_gan.png)
+
+**Plain language:** even a deep learning translator is only as good as the directions it has seen. After learning from 4 neighbouring directions, it often made the skipped directions worse than doing nothing. After learning from 4 spread-out directions, it usually made them better.
+
+**Descriptive (no pass or fail).** Mean over days, error change against no update, × V_S, below 0 = better:
+
+| Monkey | Directions it learned from | Skipped, spread-out | Skipped, neighbouring |
+|---|---|---|---|
+| Chewie | −0.347 | −0.268 | +0.215 |
+| Mihili | −0.194 | −0.143 | +0.133 |
+| Jango | −0.381 | −0.276 | +0.246 |
+| Spike | −0.116 | −0.038 | +0.276 |
+
+- **It helped where it had data** on 36 of 36 days.
+- **Skipped directions got worse** on 29 of 36 days after neighbouring directions, and on 6 of 36 days after spread-out ones (by at most 0.08). So spread-out is safer, not perfectly safe.
+- **Budget hardly matters for the difference:** D_s is almost the same with 1, 2, 4 or 6 trials per direction (Chewie −0.50 to −0.46, Mihili −0.28 to −0.27, Jango −0.54 to −0.51, Spike −0.33 to −0.30), and below 0 on all 36 days for each budget. In this test, more trials of the same 4 directions did not replace missing directions.
+- **Next to the simple updates:** mean D_s over the 36 days is −0.401 for the Cycle-GAN, −0.383 for means and −0.130 for offset. With neighbouring directions the offset update harms skipped directions least (−0.070, against +0.216 for the Cycle-GAN). No claim about which update is best.
+
+**Limits:**
+- Not a new confirmation. All 36 days were already used with other updates and decoders, and the pilot had shown the same pattern before.
+- One Cycle-GAN with one setting. It has no smoothing, does not choose its best epoch with labelled trials, and sees fewer trials than in Ma et al. (2023). It is not "deep learning in general".
+- Only with the ridge decoder.
+- The interval describes these days of these four monkeys, not other monkeys.
+
+**Checks:** 1 to 4 of the rule pass. Harm, D_s and the change in learned directions of all 36 days were recomputed from the 144 saved network files with separate numpy code (largest difference 1.2e-9). ruff clean, 315 tests pass, smoke test 6/6. Manifest 1411 → **1781 files**, earlier entries unchanged; results and backup verified. The final days took 2 h 38 min on the laptop GPU.
+**Decision:** none beyond the rule. Suggested thesis wording: "The advantage of spread-out over neighbouring calibration directions was also present when the update was a Cycle-GAN (all 36 days, four monkeys; exploratory)."
+**Evidence:** this entry's commit; `scripts/run_cycle_gan.py`, `src/irp/cycle_gan.py`; `results/cycle_gan/` (in the manifest and backup); `docs/figures/cycle_gan.png`.
+**Thesis section affected:** Results / Discussion (exploratory). FROZEN.md §11 calls Cycle-GAN future work for the frozen studies; that file stays as it is, and this later exploratory test is reported separately.
+**Open questions:** README, explainer 05 and the thesis change log do not mention the Cycle-GAN yet; to do after Wasif has checked the branch.
+
+## 2026-12-29 — README, explainer 05 and thesis change log updated with the Cycle-GAN; merge approved
+**Step:** documentation, `feat/cycle-gan-full` (no analysis; no result or FROZEN file changed)
+**What I did:** added section U9e, two viva answers and the proof links to `docs/explained/05_experiments.md`; added the Cycle-GAN and the GPU environment to `README.md`; added row 37 to the thesis change log (kept outside this repo).
+**Decision:** Wasif approved merging `feat/cycle-gan-full` (it contains `feat/cycle-gan-pilot`) into `main` and pushing it (29 December). Step 3 of the roadmap (Cycle-GAN) is finished, and with it the whole roadmap.
+**Evidence:** this entry's commit.
+**Thesis section affected:** Results / Discussion (exploratory).
+**Open questions:** —

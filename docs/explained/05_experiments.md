@@ -278,7 +278,8 @@ The checks came first: all 12 final sessions pass the exclusion checks, and **no
 - **Layout is the primary test in Study 2** (H1). In Study 1, layout was only descriptive under RQ1.
 - **U** (the plain prediction change) became a test in Study 2 (H4b), because in Study 1 it was as good as R_MA.
 - **RQ3 is descriptive only in Study 2.**
-- **Unchanged:** the Study 1 verdicts (2 of 10) stand as frozen. Cycle-GAN and RQ4 remain future work.
+- **Unchanged:** the Study 1 verdicts (2 of 10) stand as frozen. RQ4 remains future work. Cycle-GAN was future work for the
+  frozen studies; an exploratory test followed later (U9e).
 
 ## 7. Still open
 
@@ -617,6 +618,51 @@ past drift, was not run.
 
 ![Drift pattern, earlier and later days](../figures/drift_pattern.png)
 
+## U9e. EXPLORATORY — does it survive a deep learning update?
+
+**The idea:** the MLP and GRU changed the *decoder*. This time the *update* changes. A Cycle-GAN is a translator: it
+rewrites the new day's signals so they look like day 0. The decoder stays the frozen ridge.
+
+```
+new day --> [forger: translate] --> frozen decoder --> movement
+                    |
+            [detective: real day 0, or translated?]      "cycle" = translate back and get the original again
+```
+
+**How many epochs?** Not a guess. It practised on day 0 only, where I damaged the signals myself, so the right answer was
+known. Of 200, 400, 800, 1600 and 3200 epochs, 1600 was best. It was locked before any later day was used.
+
+**Pilot (29 December, 13 development days): GO.** It learned from only 24 trials and helped the directions it had seen
+on 13 of 13 days.
+
+![Cycle-GAN pilot](../figures/cycle_gan_pilot.png)
+
+**Full test (36 final days, rule written first), all four budgets** (spread-4 minus adjacent-4, below 0 = spread is safer):
+
+| Monkey | Days below 0 | Cycle-GAN | Means | Offset |
+|---|---|---|---|---|
+| Chewie | 6/6 | −0.483 | −0.447 | −0.194 |
+| Mihili | 10/10 | −0.276 | −0.347 | −0.049 |
+| Jango | 12/12 | −0.522 | −0.367 | −0.147 |
+| Spike | 8/8 | −0.314 | −0.405 | −0.158 |
+
+**Answer:** the effect also holds with this Cycle-GAN, in all four monkeys.
+
+**More trials did not replace missing directions:** the difference was almost the same with 1, 2, 4 or 6 trials per
+direction.
+
+**Be careful:**
+- It is a check on days that had been used before, with one Cycle-GAN and one setting. It is not confirmation, and not
+  "deep learning in general".
+- Safer is not always safe: spread still did a little harm on 6 of 36 days (at most 0.08). Neighbouring did harm on 29.
+- Do not say "the Cycle-GAN is the best update". With neighbouring directions, the simple offset update harmed the
+  skipped directions less.
+- The rule of the *pilot* was written while I was out, and I got it afterwards. I approved the rule of the full test
+  before it ran.
+- It differs from the paper (Ma et al. 2023): no smoothing, fewer trials, and no labelled trials to pick the best epoch.
+
+![Layout effect with a Cycle-GAN](../figures/cycle_gan.png)
+
 ## U10. Problems found in this part
 
 | Problem | How found | What I did |
@@ -652,6 +698,9 @@ penalty looked good only on Jango.
   which change: neurons, recording or behaviour.
 - **"Does it only work because your decoder is linear?"** — No. I repeated it with a small neural network (MLP) and
   with a network that has memory (GRU). Each rule was written first, and it held in all four monkeys (exploratory).
+- **"Would a deep learning method solve this?"** — Not the one I tried. A Cycle-GAN helped the directions it had seen, but
+  4 neighbouring directions still harmed the others on 29 of 36 days. Spread was safer on all 36 (exploratory).
+- **"Why 1600 epochs?"** — I chose it on day 0 with made-up damage and locked it before using any later day.
 - **"Why not use past drift to choose the directions?"** — I checked first if the drift pattern comes back. It did in two
   of four monkeys, not in one, and one was too noisy to measure. My rule needed three, so I stopped (exploratory).
 - **"So is spread calibration always safe?"** — No. It is safer than four neighbours on every final day. With the means
@@ -665,19 +714,21 @@ penalty looked good only on Jango.
 > development pilot had not met the criterion for measurable harm, so harm prediction was reported descriptively only.
 > Exploratory analyses showed that updates from spread directions were smaller and better aimed, and that the effect did
 > not depend on the decoder settings, and it also held when the ridge decoder was replaced by a small neural network
-> or by a recurrent network with memory (36 of 36 days each). When the decoder was trained on the same day, the advantage was 13–39%
+> or by a recurrent network with memory, and when the update itself was a Cycle-GAN (36 of 36 days each). When the decoder was trained on the same day, the advantage was 13–39%
 > (mean-matching) and 1–8% (offset) of its size across days. The advantage therefore depended mostly on change between
 > days, although these analyses cannot separate neural drift from changes in recording or behaviour.
 
 ## U14. Where the proof is
 
 - Log: `docs/research_log.md`, entries of 2026-12-22 ("E6", "PILOT", all "Study 3"), 2026-12-23 ("own decoder
-  settings"), 2026-12-24 ("time trend", "within-day control") and 2026-12-29 ("small neural network", "GRU", "drift check")
+  settings"), 2026-12-24 ("time trend", "within-day control") and 2026-12-29 ("small neural network", "GRU", "drift check", "Cycle-GAN")
 - Frozen rules: `FROZEN_v3.md` (tag `study3-frozen`)
 - Code: `src/irp/spike.py`, `study3.py`, `change_split.py`, `gate.py`, `own_settings.py`, `time_trend.py`,
-  `same_day.py`, `mlp_decoder.py`, `gru_decoder.py`, `drift_pattern.py`; scripts `run_spike_*.py`, `run_exploratory3*.py`, `run_gate_pilot*.py`, `run_robustness_tuning.py`,
-  `run_time_trend.py`, `run_same_day.py`, `run_mlp_decoder.py`, `run_gru_decoder.py`, `run_drift_pattern.py`
+  `same_day.py`, `mlp_decoder.py`, `gru_decoder.py`, `drift_pattern.py`, `cycle_gan.py`; scripts `run_spike_*.py`, `run_exploratory3*.py`, `run_gate_pilot*.py`, `run_robustness_tuning.py`,
+  `run_time_trend.py`, `run_same_day.py`, `run_mlp_decoder.py`, `run_gru_decoder.py`, `run_drift_pattern.py`,
+  `run_cycle_gan_pilot.py`, `run_cycle_gan.py`
 - Results: `results/final/Spike/`, `results/spike_ds/final/`, `results/exploratory3/`, `results/gate_pilot/`,
   `results/robustness_tuning/`, `results/time_trend/`, `results/same_day/`,
-  `results/mlp_decoder/`, `results/gru_decoder/`, `results/drift_pattern/`
+  `results/mlp_decoder/`, `results/gru_decoder/`, `results/drift_pattern/`,
+  `results/cycle_gan_pilot/`, `results/cycle_gan/`
 - **Commit IDs in the older part of this file are old IDs.** Look them up in `docs/commit-map-old-to-new.txt`.
