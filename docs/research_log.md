@@ -3826,3 +3826,96 @@ No new package and no training of new networks. One day is loaded at a time to k
 **Evidence:** this entry's commit.
 **Thesis section affected:** Discussion / Future work (exploratory).
 **Open questions:** —
+
+## 2026-12-29 — RULE (before any code): can a small Cycle-GAN be trained with only 24 trials?
+**Step:** `feat/cycle-gan-pilot` (EXPLORATORY PILOT, development days only). Roadmap step 3.
+
+**Status:** written by Claude and committed before any code or run. Wasif asked for the pilot to start while out (29 December) and **had not read this rule before the run**. Wasif reads it afterwards. The full experiment on the final days is not part of this rule and needs Wasif's own approval.
+**Label:** EXPLORATORY. All monkeys were already used. No frozen file, result or verdict changes.
+
+### In simple words
+- The decoder learned on day 0. On a later day the signals look different.
+- A Cycle-GAN is a **translator**: it rewrites the new day's signals so they look like day-0 signals. The decoder itself does not change.
+- It learns by a game. A **forger** (generator) translates; a **detective** (discriminator) tries to tell translated signals from real day-0 signals. "Cycle" means: translate there and back, and you must get the original again.
+
+```
+ new-day signals --> [forger] --> looks like day 0? --> frozen decoder --> movement
+        ^                               |
+        |                               v
+   translate back <------------- [detective]: real day 0 or translated?
+```
+
+- The published method learned from about 90 trials. We have 24. So the first question is only: **does it train properly with so little data?**
+
+**My guess before running:** I do not know. The paper reports useful results from 20 trials, but its trials covered all directions and its signals were smoothed; ours are not.
+
+### 1. Data
+- **Days:** all development days: Chewie 5, Jango 4, Spike 4 = **13 days**. Mihili has none. The script refuses final days.
+- **Budget:** the largest, 6 trials per direction × 4 directions = 24 trials. The saved, frozen subsets are used: 4 spread-out (2 sets) and 4 neighbouring (8 sets), 3 trial draws each = 30 subsets per day.
+- **Test trials:** the second half of the day, as always.
+- **Signals:** what every other update in this project uses: square root of the spike counts in 50 ms bins, kept channels, movement-window bins. No smoothing, because the frozen decoder was trained without it.
+- **Day-0 examples shown to the detective:** only the same directions as the calibration trials, equally often (as for the other updates).
+
+### 2. The network (from the published code of Ma et al. 2023, repository `limblab/adversarial_BCI`)
+
+| Part | Setting |
+|---|---|
+| 2 forgers | 2 hidden layers, as wide as the number of channels, ReLU (also at the output), dropout 0.2 |
+| 2 detectives | 2 hidden layers of the same width, ReLU, dropout 0.2, one output |
+| Losses | detective: squared error; cycle and identity: absolute error, weight 5 each |
+| Optimiser | Adam; the detective learns 10 times faster than the forger |
+| Order | forgers first, then detectives |
+| Batch | half of the calibration points (240, Spike 216; the paper used 256), so 2 steps per epoch |
+| Random starts | 3 per subset, averaged within a day; never counted as extra data |
+
+Not copied: the paper picks the best epoch with labelled trials of the new day. That would use extra data that our other updates do not get.
+
+### 3. How many epochs?
+One epoch = the network sees all 24 trials once. The paper used 400 epochs, but with more trials per epoch, so more learning steps. Copying "400" gives us only 800 steps. More epochs also make memorising easier. So the number is chosen on a **practice test on day 0 only**, before any later day is used:
+- Candidates: **200, 400, 800, 1600, 3200 epochs**, with forger learning rate **0.001 or 0.0001** (the two values that worked in the paper). 10 settings.
+- **Practice test:** split each direction's day-0 trials in time into two halves. One half is "day 0" (the decoder is refitted on it). The other half becomes a **pretend new day** with made-up damage: 25% of the channels are swapped with each other, and each channel loses a random 0 to 50% of its spikes. 24 trials (6 for each of 4 directions) are used to learn, the rest to test. Then the halves change roles. Same 10 direction sets, 3 draws (each with its own damage), 1 start = 60 runs per monkey and learning rate.
+- Damage check before any training: it must raise the error without update by at least 0.10 V_S in each of the three monkeys. If not, 50% of the channels are swapped, in all monkeys.
+- **Choice:** the one setting, the same for all monkeys, with the lowest error in the **calibrated** directions (spread-out and neighbouring count equally, monkeys count equally). A tie goes to fewer epochs. The skipped directions are not looked at for this choice, so it cannot favour a layout.
+- The chosen number is written down and committed, and is **not changed** after later days are seen.
+
+### 4. Gate 1, on the practice test
+Go on to the 13 days only if, with the chosen setting:
+- the error in the calibrated directions is lower than without update in at least 2 of 3 monkeys, and
+- at most 5% of the runs are broken.
+
+Otherwise **STOP: it does not train properly with 24 trials, even when we made the damage ourselves.** (The same runs choose the setting and pass the gate, so this gate is a little generous.)
+
+A run is **broken** if it gives numbers that are not finite, or if its decoded movement in the calibrated directions hardly changes any more (variance below 10% of the variance without update).
+
+### 5. Gate 2, on the 13 development days
+
+| Test | Needed for GO |
+|---|---|
+| a. Runs are not broken | at most 5% of all runs |
+| b. It helps where it had data | error in the calibrated directions below no update on at least **10 of 13 days** (spread-out and neighbouring averaged) |
+| c. Luck of the start is small | typical spread between the 3 starts of a day's layout difference at most **0.10 V_S** (square root of the mean variance over days) |
+
+- **All three: GO**, meaning: worth writing a rule for the full experiment. **Anything else: STOP**, reported as it is; Cycle-GAN stays future work.
+- Why 10 of 13: with a coin flip, 10 or more happens about 5 times in 100. I looked at saved results first: our main simple update ("means") also reaches 10 of 13.
+- **GO does not depend on which layout wins.** Otherwise we would continue only when we like the answer.
+- No second version of this rule after a STOP, and no other settings.
+
+### 6. Reported with no pass or fail
+- The layout difference per day: harm in skipped directions, spread-out minus neighbouring (below 0 = spread-out is safer). A pilot number on already-used days, not a finding.
+- The same measures for the saved simple updates (means, offset) next to it.
+- What the Cycle-GAN does when nothing is damaged (practice test without damage).
+- Time and memory, and the time the full experiment would need.
+
+### 7. Checks. Stop if one fails
+1. No update, means and offset through the new script equal the saved development values within 1e-9.
+2. Training many networks side by side gives the same result as training one alone (test on made-up data).
+3. Calibration trials never overlap with test trials, in the practice test too.
+4. All files in the results manifest are unchanged at the end.
+
+### 8. Limits known now
+- 24 trials without smoothing and with only 4 directions is a harder job than in the paper. A STOP says something about this setting, not about Cycle-GAN in general.
+- The practice damage is made up. Real drift may be different.
+- The development days have been analysed many times. This is a feasibility test, not proof.
+
+### 9. How it runs
+Laptop GPU, in a **separate** environment (`.venv-gpu`), so the project's own PyTorch, which made the GRU results, stays as it is. First a speed test on random numbers. Every finished day is saved, so a restart loses at most one day. Order: this rule, code and tests, practice test and chosen epochs, the 13 days, result; one commit each. No merge and no push.
