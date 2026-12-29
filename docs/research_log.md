@@ -3297,3 +3297,104 @@ The 0.5 line is a choice ("more than half"), not a law; S with its CI is always 
 **Evidence:** this entry's commit.
 **Thesis section affected:** all Results and Discussion parts that use Studies 2 and 3.
 **Open questions:** `README.md` still does not cover Study 3 or the later exploratory work.
+
+
+## 2026-12-29 — RULE (before any code): does the layout effect hold with a small neural network?
+**Step:** `feat/mlp-decoder` (EXPLORATORY). The text below is the rule as approved; only its status line and picture path were changed.
+
+**Status:** approved by Wasif on 29 December 2026, before any code or number of this test existed.
+**Label:** EXPLORATORY. All four monkeys were already used, so this cannot confirm anything new. No frozen file, result or verdict changes.
+
+![Only the decoder changes](figures/mlp_rule.png)
+
+### In simple words
+- A **decoder** turns brain signals into movement. So far it was **ridge regression**: it can only draw straight-line relations.
+- An **MLP** (multi-layer perceptron) is a small neural network. It can also learn curved relations.
+- Someone may ask in the viva: "Does your finding only work because your decoder is so simple?" This test answers that.
+- Everything else stays the same, so any difference comes from the decoder.
+
+**My guess before running:** the effect will probably hold, because the update happens before the decoder, so both decoders receive the same updated signals. That makes this a useful check, not a big new discovery.
+
+### Question
+When the decoder is a small MLP, does updating with 4 spread-out directions still harm the skipped directions less than updating with 4 neighbouring ones?
+
+### The exact rule
+
+#### 1. What stays the same
+- Source days, the 36 final days (Chewie 6, Mihili 10, Jango 12, Spike 8), test halves and channels.
+- Frozen input steps: square root of counts, centring, 40 PCs (38 in Mihili), current time bin plus 3 past bins.
+- The saved calibration subsets: all 8 neighbouring and 2 spread-out rotations, 1, 2, 4 and 6 trials per direction, 3 draws.
+- The updates `means` (main) and `offset` (second), fitted exactly as before. The MLP is never retrained on a later day.
+- Harm = error after the update minus error of the **same** MLP without an update, divided by the frozen V_S. Every skipped direction counts equally.
+
+#### 2. The MLP
+- One hidden layer, 32 units, ReLU, 2 outputs. scikit-learn `MLPRegressor`, already in the project's package list.
+- Adam optimiser, learning rate 0.001, batch size 200, squared error.
+- Inputs are centred and divided by one common number; the target likewise. Both come from the training trials only.
+- **5 random starts** (seeds 0 to 4). D_s is worked out for each start, then averaged within a day. Starts are not extra data: the day is the unit.
+
+#### 3. Training: source day only, one set of settings per monkey
+- Try 4 weight penalties (0.1, 1, 10, 100) and 5 training lengths (10, 20, 40, 80, 160 passes through the data).
+- Score each by R² in 5 blocks of whole trials in time order (the same blocks as the ridge decoder). PCA is refitted inside each block.
+- Choose the highest mean R² over blocks and starts. A tie goes to the shorter training, then the larger penalty.
+- Train once on the whole source day with that choice, then freeze.
+- If the choice is at the edge of the list, report it. The list is not extended.
+
+#### 4. Is the MLP good enough? Decided before opening any later day
+- **Fit to test:** its source-day R² is at most 0.05 below the ridge decoder's (Chewie 0.715, Mihili 0.647, Jango 0.808, Spike 0.736).
+- If not, that monkey is **INCONCLUSIVE**. No more tuning, and no harm numbers are computed for it.
+- This table is saved and committed before step 5 starts.
+
+#### 5. Result per monkey
+D_s = harm(spread-4) − harm(neighbouring-4), for each day. Below 0 means spread-out is safer.
+
+| Label | Rule |
+|---|---|
+| **HOLDS** | D_s below 0 on at least 80% of days (Chewie 5 of 6, Mihili 8 of 10, Jango 10 of 12, Spike 7 of 8) **and** the 95% interval of the mean is fully below 0 |
+| **REVERSED** | D_s above 0 on at least 80% of days **and** the interval is fully above 0 |
+| **NOT SHOWN** | anything else, for a monkey that is fit to test |
+
+Interval: 10,000 resamples of days, seed 2026, as in the main studies.
+
+#### 6. Overall answer, from the `means` update only
+| Monkeys that HOLD | Answer |
+|---|---|
+| 4 | "The effect also holds with this MLP, in all four monkeys" |
+| 3 | "It holds in three of four", and the exception is named |
+| 2 or fewer | "Not shown in general with this MLP" |
+
+If 2 or more monkeys are INCONCLUSIVE, the overall answer is INCONCLUSIVE.
+The `offset` update gets the same labels, reported next to it. It cannot rescue or change the main answer.
+
+#### 7. Reported with no pass or fail
+- Harm of each layout against no update. "Spread is safer than neighbouring" is not the same as "updating helps".
+- R² without any update on the later days, MLP next to ridge.
+- D_s of the MLP next to D_s of ridge, day by day.
+- How many of the 5 starts would give the same label alone.
+- How curved the MLP really is: the share of its source-day output that a straight-line fit cannot copy. If this is near 0, the MLP is almost a ridge decoder and the test says little.
+
+#### 8. Checks. Stop if one fails
+1. The ridge decoder run through the new code gives the saved D_s of all 36 days, both updates, within 1e-9.
+2. Ridge source-day R² equals the saved values within 1e-9.
+3. All files in the results manifest are unchanged at the end.
+
+### Limits known now
+- This tests one small MLP, not "deep learning" in general. The GRU gets its own rule later.
+- The network sees the same 40 PCs as ridge, so it cannot find signals that PCA removed.
+- Ridge settings came from Chewie; the MLP is tuned per monkey. So this is not a fair contest of which decoder is better, and none will be claimed.
+
+### Order of work
+1. Wasif approves this rule.
+2. New branch `feat/mlp-decoder` from `main`. The rule goes into the research log and is committed first.
+3. Code and tests, committed.
+4. Checks 1 and 2, then the source-day table, committed.
+5. Later days, results, figure, log entry.
+6. Wasif checks the branch before any merge or push.
+
+### Details fixed together with the rule (also before any code)
+- **"One common number" for the inputs:** the square root of the mean variance over all inputs of the training trials. For the target: the velocity SD of the training trials (`model.velocity_sd`).
+- **Training lengths** are read along one run of 160 passes (partial_fit, one shuffled pass per call, one random generator per start), so a shorter length is the start of the same run. No early stopping.
+- **Weight penalty** = scikit-learn's `alpha`, which it divides by the batch size.
+- **Fit to test** compares unrounded mean R² over the 5 blocks (MLP: also over the 5 starts) with the saved ridge value.
+- **How curved:** 1 − R² of a least-squares straight-line fit from the inputs to the frozen MLP's own output on the source day, averaged over starts.
+- **Seen before writing this rule:** all ridge results of the four monkeys. For the MLP: only the speed of one training on random numbers (1 to 2 s), no project data.
