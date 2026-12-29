@@ -3645,3 +3645,11 @@ All ridge and MLP results of the four monkeys (the effect held in all four with 
 **Evidence:** this entry's commit; `src/irp/gru_decoder.py`, `tests/test_gru_decoder.py` (8 tests), `scripts/run_gru_decoder.py`; `results/gru_decoder/` (85 s for the later days, 5 workers, ≤ 461 MB each); `docs/figures/gru_decoder.png`.
 **Thesis section affected:** Results / Discussion (exploratory; robustness of the layout effect to the decoder); Limitations.
 **Open questions:** none for this step. Next in the roadmap: the drift check (stop or go), which needs its own rule first.
+
+## 2026-12-29 — README, explainer 05 and thesis change log updated with the GRU check; merge approved
+**Step:** documentation, `feat/gru-decoder` (no analysis; no result or FROZEN file changed)
+**What I did:** Added section U9c, the viva answer and the proof links to `docs/explained/05_experiments.md`; added the GRU check to `README.md`; added row 35 to the thesis change log (kept outside this repo).
+**Decision:** Wasif approved merging `feat/gru-decoder` into `main` and pushing it. Step 1 of the roadmap (neural network decoders) is finished.
+**Evidence:** this entry's commit.
+**Thesis section affected:** Results / Discussion (exploratory).
+**Open questions:** the next roadmap step, the drift check, needs its own rule first.
