@@ -7,3 +7,5 @@ matplotlib>=3.8
 pyyaml>=6.0
 tqdm>=4.66
 pytest>=8.0
+# GRU decoder (irp.gru_decoder). CPU version: pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.6

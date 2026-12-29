@@ -18,7 +18,7 @@ from irp.paths import load_paths
 PATTERNS = ("final", "jango_ds", "exploratory*", "gate_pilot", "spike_audit", "spike_pilot", "spike_ds",
             "development/Spike", "spike_match_counts",
             "calib_subsets", "jango_calib_subsets", "spike_calib_subsets", "robustness_tuning", "time_trend", "same_day",
-            "mlp_decoder")
+            "mlp_decoder", "gru_decoder")
 NAME = "MANIFEST.sha256"
 
 
@@ -58,6 +58,8 @@ def add_folder(root, name, backup=None):
         if bad:
             sys.exit("\n".join(bad))
     new = [f for f in listed_files(root) if f.startswith(name + "/")]
+    if not new:
+        sys.exit(f"nothing to add: no files in {name}, or it is missing from PATTERNS")
     with open(path, "a", encoding="utf-8", newline="\n") as out:
         out.writelines(f"{sha256(root / f)}  {f}\n" for f in new)
     if backup:
