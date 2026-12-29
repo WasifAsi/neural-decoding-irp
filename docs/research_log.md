@@ -3592,3 +3592,24 @@ All ridge and MLP results of the four monkeys (the effect held in all four with 
 **Evidence:** `results/gru_decoder/checks/` (checks.csv, config.json); `tests/test_gru_decoder.py`.
 **Thesis section affected:** Implementation (verification).
 **Open questions:** none.
+
+## 2026-12-29 — GRU, source day: all four monkeys are fit to test
+**Step:** `feat/gru-decoder` (EXPLORATORY), rule section 4. **Committed before any later day was opened with the GRU.**
+**What I did:** Tried the 20 settings with 5 starts in 5 time blocks of each source day (`--stage source`), chose one setting per monkey by the rule, trained once on the whole source day and froze the 5 networks.
+**What I found:**
+
+| Monkey | Penalty | Passes | R² GRU | R² MLP | R² ridge | Pass mark | Fit to test | Output that changes without older signal |
+|---|---|---|---|---|---|---|---|---|
+| Chewie | 1 | 320 (edge) | **0.903** | 0.834 | 0.715 | 0.665 | yes | 32% |
+| Mihili | 1 | 320 (edge) | **0.850** | 0.756 | 0.647 | 0.597 | yes | 50% |
+| Jango | 1 | 320 (edge) | **0.964** | 0.907 | 0.808 | 0.758 | yes | 55% |
+| Spike | 1 | 160 | **0.918** | 0.852 | 0.736 | 0.686 | yes | 41% |
+
+- The GRU decodes the source day better than ridge (+0.16 to +0.20 R²) and the MLP (+0.06 to +0.09) in all four monkeys.
+- 320 passes is the edge of the list in three monkeys. As the rule says, the list is not extended; 160 passes scores almost the same (0.900, 0.847, 0.962).
+- The GRU score is the best of 20 settings on the same blocks, so it is slightly optimistic. The margin above the pass mark (0.21 to 0.25) is much larger than that.
+- The memory is really used: its output changes a lot when it may see only the last 4 bins. This number also contains the "clock" (time since the trial began), which is hidden at the same time, so it is not only about older brain signal.
+**Decision:** continue to the later days with all four monkeys.
+**Evidence:** `results/gru_decoder/source_day/` (source_day.csv, cv/, frozen networks, config.json); 43 min, 5 workers, ≤ 475 MB each.
+**Thesis section affected:** Results (exploratory).
+**Open questions:** none.
