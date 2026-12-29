@@ -25,6 +25,7 @@ A velocity decoder trained on one day's motor-cortex recording loses accuracy on
 | **Study 3** (Spike, isometric wrist, 8 final sessions) | **Done** — `FROZEN_v3.md` frozen 2026-12-22 (tag `study3-frozen`); **all 8 tests PASS**, including the primary layout test S1 (8/8 sessions) |
 | **Exploratory: small neural network decoder** (all 4 monkeys, 36 final days) | **Done** 2026-12-29 — the layout effect also holds when ridge is replaced by a small MLP (4 of 4 monkeys, 36 of 36 days); not confirmation, the days had been used before |
 | **Exploratory: GRU decoder** (network with memory; same 36 days) | **Done** 2026-12-29 — the layout effect also holds with a small GRU (4 of 4 monkeys, 36 of 36 days); not confirmation |
+| **Exploratory: drift check** (does the drift pattern of earlier days come back?) | **Done** 2026-12-29 — **STOP** by the rule: similar in 2 of 4 monkeys (Chewie, Mihili), not in Jango, not measurable in Spike; choosing directions from past drift is not pursued |
 | Thesis writing | **Now** |
 
 **Study 1 in brief.** Drift on the final sessions is far above noise, not explained by behaviour and mostly a gain change. The mean-matching adapter harms omitted directions in 82% (Chewie) and 73% (Mihili) of 2- and 4-direction calibrations. The harm score predicts harmful calibrations on Chewie (AUROC 0.77; method-agnostic 0.82) but not on Mihili (0.58 / 0.62); it does not beat a plain prediction-change measure U, and the selective restriction does not beat uniform shrinkage (RQ3). Exploratory analyses suggested that the **layout** of calibrated directions matters.
@@ -90,6 +91,7 @@ python scripts/run_jango_ds.py --role final --workers 4   # Study 2 H1-H3 (direc
 python scripts/run_jango_table.py             # Study 2: all 15 tests + sensitivity -> results/final/Jango/table/
 python scripts/run_mlp_decoder.py --stage check --workers 4   # exploratory MLP: then --stage source, then --stage later
 python scripts/run_gru_decoder.py --stage check --workers 4   # exploratory GRU (needs the MLP results): same three stages
+python scripts/run_drift_pattern.py --stage check   # exploratory drift check: then --stage measure, then --stage compare
 python scripts/checks/inspect_mat.py [file]   # what is inside one .mat file
 python scripts/checks/plot_reaches.py         # reach plots, frame map, label-shift test -> results/reach_check/
 python scripts/checks/check_trials_channels.py  # direction units, electrodes, block-of-8 -> results/trial_channel_check/

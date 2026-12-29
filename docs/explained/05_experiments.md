@@ -586,6 +586,37 @@ the source day only and is then frozen.
 
 ![Layout effect, ridge, MLP and GRU](../figures/gru_decoder.png)
 
+## U9d. EXPLORATORY — does the drift of the first days tell us about later days?
+
+**The idea:** if drift hits the same directions in the same way every time, past drift could tell us which directions to
+calibrate next time. So first ask only: does the pattern come back?
+
+**The test (29 December, rule written first):** for each reach direction, draw one arrow: how the decoder's average
+mistake changed since the source day. Eight arrows are the pattern of a day. Take out what all directions share (shift,
+shrink, turn). Then compare the average pattern of the earlier days with each later day: 1 = same, 0 = unrelated.
+
+**First check, can we measure it?** Two halves of one day must agree by at least 0.5. Chewie, Mihili and Jango pass.
+Spike's earlier days give 0.475, so Spike is CANNOT TELL.
+
+| Monkey | Similarity, earlier with later days | Best wrong match | Label |
+|---|---|---|---|
+| Chewie | 0.80 | 0.72 | SIMILAR |
+| Mihili | 0.77 | 0.54 | SIMILAR |
+| Jango | 0.32 | 0.56 | NOT SIMILAR |
+| Spike | 0.26 | 0.16 | CANNOT TELL |
+
+**Answer: STOP.** The rule needed 3 similar monkeys and only 2 were. The next step, choosing a neighbouring block from
+past drift, was not run.
+
+**Be careful:**
+- Do not say "drift is random". In two monkeys the pattern came back weeks later.
+- Do not say "drift keeps moving one way" either. All patterns start from one source day, and an unusual source day alone
+  could make later days look alike.
+- The two similar monkeys did reaching and the other two did the wrist task. We saw this afterwards and cannot say if the
+  task is the reason.
+
+![Drift pattern, earlier and later days](../figures/drift_pattern.png)
+
 ## U10. Problems found in this part
 
 | Problem | How found | What I did |
@@ -621,6 +652,8 @@ penalty looked good only on Jango.
   which change: neurons, recording or behaviour.
 - **"Does it only work because your decoder is linear?"** — No. I repeated it with a small neural network (MLP) and
   with a network that has memory (GRU). Each rule was written first, and it held in all four monkeys (exploratory).
+- **"Why not use past drift to choose the directions?"** — I checked first if the drift pattern comes back. It did in two
+  of four monkeys, not in one, and one was too noisy to measure. My rule needed three, so I stopped (exploratory).
 - **"So is spread calibration always safe?"** — No. It is safer than four neighbours on every final day. With the means
   adapter it can still be worse than no update. With offset it was better than no update on 35 of 36 final days.
 
@@ -639,12 +672,12 @@ penalty looked good only on Jango.
 ## U14. Where the proof is
 
 - Log: `docs/research_log.md`, entries of 2026-12-22 ("E6", "PILOT", all "Study 3"), 2026-12-23 ("own decoder
-  settings"), 2026-12-24 ("time trend", "within-day control") and 2026-12-29 ("small neural network", "GRU")
+  settings"), 2026-12-24 ("time trend", "within-day control") and 2026-12-29 ("small neural network", "GRU", "drift check")
 - Frozen rules: `FROZEN_v3.md` (tag `study3-frozen`)
 - Code: `src/irp/spike.py`, `study3.py`, `change_split.py`, `gate.py`, `own_settings.py`, `time_trend.py`,
-  `same_day.py`, `mlp_decoder.py`, `gru_decoder.py`; scripts `run_spike_*.py`, `run_exploratory3*.py`, `run_gate_pilot*.py`, `run_robustness_tuning.py`,
-  `run_time_trend.py`, `run_same_day.py`, `run_mlp_decoder.py`, `run_gru_decoder.py`
+  `same_day.py`, `mlp_decoder.py`, `gru_decoder.py`, `drift_pattern.py`; scripts `run_spike_*.py`, `run_exploratory3*.py`, `run_gate_pilot*.py`, `run_robustness_tuning.py`,
+  `run_time_trend.py`, `run_same_day.py`, `run_mlp_decoder.py`, `run_gru_decoder.py`, `run_drift_pattern.py`
 - Results: `results/final/Spike/`, `results/spike_ds/final/`, `results/exploratory3/`, `results/gate_pilot/`,
   `results/robustness_tuning/`, `results/time_trend/`, `results/same_day/`,
-  `results/mlp_decoder/`, `results/gru_decoder/`
+  `results/mlp_decoder/`, `results/gru_decoder/`, `results/drift_pattern/`
 - **Commit IDs in the older part of this file are old IDs.** Look them up in `docs/commit-map-old-to-new.txt`.
