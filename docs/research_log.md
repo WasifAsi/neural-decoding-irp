@@ -3766,3 +3766,20 @@ I write a **separate** rule for you to approve: does past drift pick a neighbour
 6. Wasif checks the branch before any merge or push.
 
 No new package and no training of new networks. One day is loaded at a time to keep memory low.
+
+## 2026-12-29 — Drift check, first table: can the pattern be measured? (saved before any earlier-against-later number)
+**Step:** `feat/drift-check` (EXPLORATORY). Rule 7ba031c, code ed2952d (committed before running).
+**Check 1 passed:** the new code gives the saved no-update error of every direction on all 49 days (largest difference 1.8e-15). Checks 2 and 3 are tests in `tests/test_drift_pattern.py` (pass).
+**What I found:** similarity of two halves of the same day (1 = same, 0 = unrelated; both columns must be at least 0.5):
+
+| Monkey | Later days, average (lowest to highest) | Earlier-days pattern | Measurable? |
+|---|---|---|---|
+| Chewie | 0.888 (0.833 to 0.928) | 0.891 | yes |
+| Mihili | 0.827 (0.697 to 0.895) | 0.798 | yes |
+| Jango | 0.819 (0.698 to 0.905) | 0.788 | yes |
+| Spike | 0.746 (0.386 to 0.895) | **0.475** | **no: CANNOT TELL** |
+
+**Decision:** by the rule Spike is CANNOT TELL, although it misses the line by only 0.025. The line is not moved. GO is still possible, but only if Chewie, Mihili and Jango are all SIMILAR.
+**Evidence:** `results/drift_pattern/` (check1.csv, measurable.csv, same_day_*.csv); this commit.
+**Thesis section affected:** Results / Discussion (exploratory).
+**Open questions:** —
