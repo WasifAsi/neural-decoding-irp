@@ -3429,3 +3429,35 @@ The `offset` update gets the same labels, reported next to it. It cannot rescue 
 **Evidence:** `results/mlp_decoder/source_day/` (source_day.csv, cv/, frozen networks, config.json); 153 s, 4 workers, ≤ 269 MB each.
 **Thesis section affected:** Results (exploratory).
 **Open questions:** none.
+
+## 2026-12-29 — RESULT (exploratory): the layout effect also holds with a small neural network
+**Step:** `feat/mlp-decoder`. Rule 46bb7ad, code 87efff0, entry check bf7b106, all committed before this result.
+**What I did:** Ran the frozen networks on the 36 final days with the same calibration subsets and updates as ridge (`--stage later`). The networks were never retrained.
+**Why:** to answer "does the finding only work because the decoder is a straight line?"
+**What I found:** D_s = harm(spread-4) − harm(neighbouring-4), × V_S, below 0 = spread-out is safer.
+
+| Update | Monkey | Days below 0 | MLP mean [95%] | Ridge mean [95%] | Label (MLP) |
+|---|---|---|---|---|---|
+| means (decides) | Chewie | 6/6 | **−0.407** [−0.504, −0.320] | −0.447 [−0.520, −0.370] | HOLDS |
+| means (decides) | Mihili | 10/10 | **−0.413** [−0.443, −0.380] | −0.347 [−0.371, −0.321] | HOLDS |
+| means (decides) | Jango | 12/12 | **−0.423** [−0.458, −0.387] | −0.367 [−0.403, −0.332] | HOLDS |
+| means (decides) | Spike | 8/8 | **−0.472** [−0.515, −0.432] | −0.405 [−0.439, −0.370] | HOLDS |
+| offset | Chewie | 6/6 | −0.177 [−0.226, −0.136] | −0.194 [−0.243, −0.150] | HOLDS |
+| offset | Mihili | 10/10 | −0.053 [−0.067, −0.041] | −0.049 [−0.062, −0.038] | HOLDS |
+| offset | Jango | 12/12 | −0.143 [−0.176, −0.114] | −0.147 [−0.178, −0.118] | HOLDS |
+| offset | Spike | 8/8 | −0.152 [−0.180, −0.124] | −0.158 [−0.192, −0.125] | HOLDS |
+
+**Overall answer by the rule: "The effect also holds with this MLP, in all four monkeys."** Each of the 5 starts alone gives the same label, everywhere.
+
+![Layout effect, ridge and MLP](figures/mlp_decoder.png)
+
+**Descriptive (no pass or fail):**
+- **Harm against no update, means:** spread-out −0.08 to −0.31 on average (it helps; below 0 on 5/6, 10/10, 12/12, 7/8 days), neighbouring +0.10 to +0.40 (it harms). So spread-out with means is not safe on every day (2 of 36 days above 0).
+- **Harm against no update, offset:** spread-out is below 0 on all 36 days with the MLP. Neighbouring: −0.41 (Mihili) to +0.07 (Spike).
+- **R² without update on later days, MLP / ridge:** Chewie 0.22 / 0.16, Mihili **0.20 / 0.31**, Jango 0.50 / 0.32, Spike 0.39 / 0.36. The network is better on the source day in every monkey, but on later days it is on average worse for Mihili (worse on 6 of 10 days). A better same-day decoder is not always better after days have passed.
+**What this does not show:** it is one small network that sees the same 40 PCs as ridge (38 in Mihili), not deep learning in general. All days had been used before, so this is not confirmation. Which decoder is better is not claimed.
+**Checks:** D_s of all 36 days recomputed with separate code (largest difference 2e-16). ruff clean, 292 tests pass, smoke test 6/6. Manifest 1,001 → **1110 files**, the earlier 1,001 lines and files unchanged; results and backup verified.
+**Decision:** none on the thesis wording yet.
+**Evidence:** this entry's commit; `src/irp/mlp_decoder.py`, `tests/test_mlp_decoder.py` (8 tests), `scripts/run_mlp_decoder.py`; `results/mlp_decoder/` (98 s for the later days, 4 workers, ≤ 294 MB each); `docs/figures/mlp_decoder.png`.
+**Thesis section affected:** Results / Discussion (exploratory; robustness of the layout effect to the decoder); Limitations.
+**Open questions:** does it hold for a network with memory (GRU)? It needs its own rule first.
